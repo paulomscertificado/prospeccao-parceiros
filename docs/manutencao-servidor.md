@@ -21,6 +21,7 @@ agendamentos `servidor/ms-manutencao.*` e `servidor/ms-manutencao-conferir.*`. T
 | **Todo dia às 07:15 e 3 minutos depois de o servidor ligar** | **Conferência**: serviços, agendamentos, endereços, cadeado, disco e cópias; serviço parado é reiniciado | `ms-manutencao-conferir.timer` |
 | **Todo domingo às 03:00** | **Manutenção semanal**: cópias, todas as atualizações, limpeza, reinício se precisar e conferência | `ms-manutencao.timer` |
 | Todo dia depois das 8h (com o computador da MS ligado) | Baixa as cópias do servidor e manda para o Google Drive | `dados/chamar_cron.ps1` (no computador) |
+| **A cada 5 minutos, no Google (fora do servidor)** | **Aviso de fora**: abre a tela de entrada; fora do ar por cerca de 10 minutos = e-mail | Apps Script "Aviso do servidor MS" (abaixo) |
 
 Domingo às 03:00 não tem campanha saindo (a Renovação só sai de segunda a sexta, das 10h às 18h, e o WhatsApp automático
 no horário comercial) e fica longe do teste de restauração (04:40) e das cópias diárias (06:10).
@@ -79,9 +80,41 @@ O sistema lê a situação a cada 5 minutos e avisa a plataforma (Admin Master e
 | `evento:manutencao:AAAA-MM-DD` | um passo da semanal não terminou (cópia, atualização, limpeza) | **um e-mail só**, sem lembrete nem "resolvido"; aparece por 24 h |
 | `manutencao:instalacao` | no servidor, o arquivo da situação não existe ou não dá para ler | lembrete a cada 12 h |
 
-Limite: se o servidor inteiro cair, ou o site não voltar, o aviso não sai, porque quem manda o e-mail é o próprio
+Limite: se o servidor inteiro cair, ou o site não voltar, esses avisos não saem, porque quem manda o e-mail é o próprio
 sistema. A conferência tenta reiniciar o site antes, e os avisos de sempre (WhatsApp parado, agendador parado) avisam
-quando ele volta.
+quando ele volta. Para a queda inteira existe o aviso de fora, no Google (próxima seção).
+
+## Aviso de fora do servidor (Google Apps Script)
+
+Pedido da Maria em 28/11/2026 ("Sim, quero" para um aviso também quando o servidor inteiro cair). Roda no Google, fora
+do servidor, então avisa mesmo com o servidor desligado.
+
+- **Onde está**: projeto "Aviso do servidor MS" no Apps Script da conta Google do Paulo Marinho
+  (paulo@mscertificados.com.br):
+  https://script.google.com/home/projects/1wEnbbyvc4WlXbiJ8ossnGcX3DD9cUFcDOyO-MNRrBoxXm-pgT33FbCJQ/edit
+- **Código**: `servidor/aviso_google.gs` é a cópia guardada aqui; a que roda é a do Google. Mudou o arquivo: colar de novo
+  no editor do Apps Script e salvar (Ctrl+S). Testes: `testes/test_aviso_google.py` (roda o `.gs` no Node, com um
+  Google de mentira; nada sai do computador).
+- **Como funciona** (agendamento `conferir`, a cada 5 minutos): abre `https://sistema.mscertificados.com.br/login`, que
+  também consulta o banco. Na primeira falha tenta de novo 20 segundos depois. Fora do ar em 2 conferências seguidas
+  (cerca de 10 minutos) = e-mail "⚠️ Sistema fora do ar", com o erro, o que fica parado e o que fazer (abrir o site,
+  painel da Hostinger > VPS > Iniciar, chamar o Claude); lembrete "⚠️ Continua fora do ar" a cada 3 horas; quando volta,
+  "✅ Sistema de volta" com quanto tempo ficou fora. O reinício da manutenção de domingo (cerca de 1 minuto) e as
+  publicações não viram aviso. O estado fica nas propriedades do projeto (`estado`).
+- **Quem recebe**: `AVISAR = []` = o dono da conta (Paulo Marinho). Para mais pessoas, pôr os e-mails em `AVISAR` no
+  editor do Google e salvar (e aqui também).
+- **Testar**: no editor, escolher a função `testar` e clicar em Executar = e-mail "[TESTE] Aviso do servidor".
+- **Desligar**: escolher `desligar` e Executar. **Ligar de novo**: `instalar` (apaga o agendamento antigo, cria um novo
+  e manda o e-mail "Aviso do servidor ligado").
+- **Onde ver**: no Apps Script, "Execuções" (cada conferência) e "Acionadores" (o agendamento `conferir`); no servidor,
+  os pedidos aparecem em `/var/log/caddy/acesso.log` com o programa "Google-Apps-Script".
+- **Por que uma tentativa só quando já está fora do ar**: o Google limita o tempo que os agendamentos podem rodar por
+  dia (6 horas na conta do Google Workspace), e com o servidor desligado cada tentativa espera até 1 minuto pela
+  resposta: 288 conferências por dia x 1 minuto ficam abaixo do limite.
+- **Permissões** (dadas pela Maria na conta do Paulo em 28/11/2026; o Google avisa "app não verificado" porque o projeto
+  é nosso): acessar serviço externo (abrir o site), enviar e-mail, rodar sem ninguém por perto (o agendamento) e ver o
+  e-mail da conta (para quem mandar). Na tela do Google, marcar "Selecionar tudo": as caixinhas vêm desmarcadas e, só
+  com "Continuar", o Google não libera nada e o editor volta a pedir a autorização (aconteceu na primeira vez).
 
 ## Comandos úteis (no servidor, como root)
 
@@ -104,3 +137,4 @@ registra a instalação (`ms_manutencao.py instalar`; até a primeira semanal, o
 - 27-28/11/2026: manutenção avulsa pedida pela Maria (kernel 7.0.0-44 e 13 atualizações, reinício às 03:00 de 28/11),
   que deu origem à agenda.
 - 28/11/2026: agenda instalada (semanal aos domingos às 03:00 e conferência diária às 07:15).
+- 28/11/2026, 19:18: aviso de fora ligado no Google (o primeiro pedido dele chegou ao servidor e recebeu 200).
