@@ -1,0 +1,10 @@
+[Unit]
+Description=Manutencao semanal do servidor (copias, atualizacoes, limpeza, reinicio se precisar e conferencia)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Roda como root (apt e reinicio). Doc: docs/manutencao-servidor.md
+ExecStart=/usr/bin/python3 /usr/local/sbin/ms_manutencao.py semanal
+TimeoutStartSec=2h

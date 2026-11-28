@@ -10,6 +10,7 @@
 | [configuracao.md](configuracao.md) | 3. IA · 4. WhatsApp · 5. E-mail · 6. APIs externas (Receita, Google Places, OpenStreetMap, BrasilAPI) |
 | [deploy-vercel.md](deploy-vercel.md) | **Publicar na Vercel**: o que muda na nuvem, trabalhos em etapas, agendador, ponte do WhatsApp, passo a passo |
 | [migracao-hostinger.md](migracao-hostinger.md) | **Servidor da Hostinger** (opção B, 17/11/2026): kit `servidor/`, configurações conferidas, ensaio, roteiro da noite da virada, portão, como voltar e como publicar depois |
+| [manutencao-servidor.md](manutencao-servidor.md) | **Manutenção programada do servidor** (28/11/2026): agenda de tudo o que roda sozinho, a semanal de domingo às 03:00 (cópias, atualizações, limpeza, reinício só se precisar), a conferência diária, onde ver e os avisos por e-mail |
 | [deploy.md](deploy.md) | 10. Como colocar o sistema em produção (Docker + PostgreSQL + HTTPS) |
 | [arquitetura.md](arquitetura.md) | Decisões técnicas, fluxo, banco de dados (schema), segurança |
 | [white-label.md](white-label.md) | **White label**: várias ARs (marcas) na mesma plataforma, as 7 fases, Fase 1 (a AR entra nos dados, `migrar_ar.py`) |

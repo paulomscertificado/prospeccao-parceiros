@@ -1,0 +1,106 @@
+# Manutenção programada do servidor
+
+Pedido da Maria em 28/11/2026: "crie uma agenda de manutenções programada, dentro do servidor, para sempre estar
+fazendo". O servidor da Hostinger (`sistema.mscertificados.com.br`, ver [migracao-hostinger.md](migracao-hostinger.md))
+cuida de si mesmo: toda semana se atualiza e se limpa, reinicia só quando precisa e confere todo dia se está tudo no ar.
+
+Código: `servidor/ms_manutencao.py` (só biblioteca padrão do Python; roda com o `python3` do Ubuntu, como root) e os
+agendamentos `servidor/ms-manutencao.*` e `servidor/ms-manutencao-conferir.*`. Testes:
+`testes/test_manutencao_servidor.py` (com um servidor de mentira: nada roda no Linux de verdade).
+
+## Agenda: tudo o que roda sozinho no servidor
+
+| Quando | O quê | Agendamento |
+|---|---|---|
+| A cada minuto | Relógio da Prospecção (filas, respostas; os avisos por e-mail a cada 5 min) | `prospeccao-relogio.timer` |
+| A cada 5 minutos | Selo da auditoria do Assinador | `assinador-licencas-selo.timer` |
+| A cada 6 horas (00:15, 06:15, 12:15, 18:15) | Cópia das licenças do Assinador | `assinador-licencas-copia.timer` |
+| Todo dia às 04:40 | Teste de restauração da cópia das licenças | `assinador-licencas-limpeza.timer` |
+| Todo dia às 06:10 e 06:30 | Cópias da Prospecção e do WhatsApp Leads | `prospeccao-copia.timer`, `whatsapp-leads-copia.timer` |
+| Todo dia (horário sorteado, ~06:00) | Atualizações de **segurança**, sem reiniciar | `apt-daily*.timer` (unattended-upgrades) |
+| **Todo dia às 07:15 e 3 minutos depois de o servidor ligar** | **Conferência**: serviços, agendamentos, endereços, cadeado, disco e cópias; serviço parado é reiniciado | `ms-manutencao-conferir.timer` |
+| **Todo domingo às 03:00** | **Manutenção semanal**: cópias, todas as atualizações, limpeza, reinício se precisar e conferência | `ms-manutencao.timer` |
+| Todo dia depois das 8h (com o computador da MS ligado) | Baixa as cópias do servidor e manda para o Google Drive | `dados/chamar_cron.ps1` (no computador) |
+
+Domingo às 03:00 não tem campanha saindo (a Renovação só sai de segunda a sexta, das 10h às 18h, e o WhatsApp automático
+no horário comercial) e fica longe do teste de restauração (04:40) e das cópias diárias (06:10).
+
+## A manutenção semanal, passo a passo (`ms_manutencao.py semanal`)
+
+1. **Cópias de segurança novas** (Prospecção, WhatsApp Leads e licenças), antes de mexer em qualquer coisa.
+2. **Atualizações**: `apt-get update` e `apt-get upgrade --with-new-pkgs` (nunca remove pacote; os arquivos de
+   configuração do servidor ficam os nossos, `--force-confold`). Atualização que ficou pela metade: `dpkg --configure -a`.
+3. **Limpeza**: kernels antigos (só pacotes de kernel com a versão no nome, nunca o kernel em uso; qualquer outro pacote
+   sem uso fica e aparece como aviso no registro), `apt-get clean` e os registros do sistema (journal) acima de 1 GB.
+4. **Reinício só quando precisa**: o Ubuntu pediu (`/var/run/reboot-required`) ou o `needrestart` mostra kernel novo,
+   microcódigo novo ou serviço rodando com biblioteca antiga. Antes de reiniciar, espera até 30 minutos se houver uma
+   publicação, migração ou atualização rodando (`instalar_sistema`, `alembic`, `apt-get`, `dpkg`,
+   `/usr/bin/unattended-upgrade`...) ou alguém conectado por SSH; se continuar ocupado, o reinício fica para o domingo
+   seguinte (fica no registro, não é problema). O reinício leva cerca de 1 minuto: todos os serviços e agendamentos
+   voltam sozinhos e os números do WhatsApp reconectam.
+5. **Conferência** (abaixo): na hora ou, se reiniciou, 3 minutos depois de ligar (essa conferência fecha o registro da
+   semanal).
+
+O agendamento da semanal não tem `Persistent`: se o servidor estiver desligado no domingo às 03:00, a manutenção fica
+para o domingo seguinte. Nunca roda fora de hora (por exemplo logo depois de ligar numa terça-feira à tarde).
+
+## A conferência (`ms_manutencao.py conferir --consertar`)
+
+- **Serviços**: site (`prospeccao`), `whatsapp-leads`, banco (`postgresql@17-main`), `caddy`, `assinador-licencas`,
+  `assinador-validacao`, `fail2ban` e `ufw`. Parado e habilitado: reinicia uma vez. Desabilitado: foi de propósito, não
+  mexe (só anota).
+- **Agendamentos** habilitados que pararam: liga de novo.
+- **Unidades com falha** (`systemctl --failed`), menos o relógio, que roda a cada minuto e se resolve sozinho.
+- **Endereços**: `/login`, `/api/saude` e `/assinador/api/v1/ready` precisam responder 200 (3 tentativas).
+- **Cadeado** (certificado) do site: com menos de 14 dias para vencer, algo travou a renovação automática do Caddy.
+- **Disco**: 85% ou mais.
+- **Cópias de segurança**: Prospecção e WhatsApp Leads com até 30 horas, licenças com até 13 horas.
+
+O motivo fica registrado: `diaria`, `depois_do_reinicio` (da semanal), `ligou` (o servidor ligou fora da manutenção:
+queda, painel da Hostinger...), `semanal` ou `avulsa` (rodada à mão).
+
+## Onde ver o que aconteceu
+
+- Resumo: `sudo python3 /usr/local/sbin/ms_manutencao.py situacao` (última semanal, última conferência e as últimas
+  semanais).
+- Tudo, com a saída do apt: `/var/log/ms-manutencao.log` (logrotate mensal, 12 meses).
+- Situação em JSON, lida pelos avisos: `/var/lib/ms-manutencao/ultima.json` (o histórico guarda as 12 últimas semanais).
+- Próximas rodadas: `systemctl list-timers 'ms-manutencao*'`.
+
+## Avisos por e-mail (`app/alertas.py`, `_problemas_da_manutencao`)
+
+O sistema lê a situação a cada 5 minutos e avisa a plataforma (Admin Master e a lista de Configurações > Avisos):
+
+| Chave | Quando | Repete |
+|---|---|---|
+| `manutencao:parada` | a semanal não roda há 8 dias ou a conferência há 50 horas | lembrete a cada 12 h; "resolvido" quando volta |
+| `manutencao:presa` | a semanal começou e não terminou em 3 horas (por exemplo: reiniciou e a conferência não rodou) | idem |
+| `manutencao:servidor` | a última conferência achou problema que não conseguiu consertar sozinha | idem; "resolvido" na conferência seguinte sem problema |
+| `evento:manutencao:AAAA-MM-DD` | um passo da semanal não terminou (cópia, atualização, limpeza) | **um e-mail só**, sem lembrete nem "resolvido"; aparece por 24 h |
+| `manutencao:instalacao` | no servidor, o arquivo da situação não existe ou não dá para ler | lembrete a cada 12 h |
+
+Limite: se o servidor inteiro cair, ou o site não voltar, o aviso não sai, porque quem manda o e-mail é o próprio
+sistema. A conferência tenta reiniciar o site antes, e os avisos de sempre (WhatsApp parado, agendador parado) avisam
+quando ele volta.
+
+## Comandos úteis (no servidor, como root)
+
+- Ensaio, sem mudar nada (mostra o que a semanal faria agora): `python3 /usr/local/sbin/ms_manutencao.py ensaio`
+- Conferir agora, só olhando: `python3 /usr/local/sbin/ms_manutencao.py conferir`
+- Conferir e consertar: `systemctl start ms-manutencao-conferir.service`
+- Rodar a semanal agora (**pode reiniciar o servidor**): `systemctl start ms-manutencao.service`
+- Pausar a semanal: `systemctl disable --now ms-manutencao.timer` (a próxima publicação, `instalar_sistema.sh`, liga de
+  novo; depois de 8 dias sem rodar chega o aviso "parada"). Voltar: `systemctl enable --now ms-manutencao.timer`.
+- Mudar o dia ou a hora: trocar o `OnCalendar` de `servidor/ms-manutencao.timer` e publicar.
+
+## Instalação
+
+Pelo `servidor/instalar_sistema.sh` (passo 4/6), em toda publicação: copia o `ms_manutencao.py` para
+`/usr/local/sbin/` (tirando o `\r` do Windows), instala as 4 unidades e o logrotate, cria `/var/lib/ms-manutencao` e
+registra a instalação (`ms_manutencao.py instalar`; até a primeira semanal, os prazos dos avisos contam da instalação).
+
+## Histórico
+
+- 27-28/11/2026: manutenção avulsa pedida pela Maria (kernel 7.0.0-44 e 13 atualizações, reinício às 03:00 de 28/11),
+  que deu origem à agenda.
+- 28/11/2026: agenda instalada (semanal aos domingos às 03:00 e conferência diária às 07:15).

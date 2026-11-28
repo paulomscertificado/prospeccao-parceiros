@@ -1,0 +1,11 @@
+[Unit]
+Description=Manutencao semanal do servidor todo domingo as 03:00
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00
+AccuracySec=1s
+# Sem Persistent: se o servidor estiver desligado no domingo, fica para o seguinte (nunca reinicia em horario de uso)
+Persistent=false
+
+[Install]
+WantedBy=timers.target

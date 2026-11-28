@@ -11,14 +11,20 @@ A cada 5 minutos (rotinas.rodada) o sistema confere:
 - o agendador que ficou mais de 30 minutos sem rodar (aviso quando ele volta);
 - a cópia de segurança (backup) feita no computador da plataforma parada há mais de 3 dias e meio;
 - a API de licenças do Assinador MS (assinador-ms/api_licencas, no mesmo servidor) sem responder em 2 conferências
-  seguidas (desde 26/11/2026; o aviso vai só para a MS: Admin Master e administradores da AR MS).
+  seguidas (desde 26/11/2026; o aviso vai só para a MS: Admin Master e administradores da AR MS);
+- a manutenção programada do servidor (servidor/ms_manutencao.py, desde 28/11/2026): parada, presa, um passo da
+  manutenção de domingo que não terminou ou a conferência achando serviço parado, endereço fora do ar, cadeado
+  vencendo, disco cheio ou cópia de segurança atrasada (o aviso vai para a plataforma: Admin Master e a lista).
 
 Cada problema vira UM e-mail para os administradores (ou para a lista em Configurações), um lembrete a cada 12 horas
-enquanto durar e um e-mail de "resolvido" quando volta ao normal. Também aparece no sino do sistema.
-Só roda na nuvem (no computador local o sistema é uma cópia de testes)."""
+enquanto durar e um e-mail de "resolvido" quando volta ao normal. Também aparece no sino do sistema. O que já passou
+(chave "evento:", como um passo da manutenção de domingo que não terminou) vira um e-mail só, sem lembrete nem
+"resolvido". Só roda na nuvem (no computador local o sistema é uma cópia de testes)."""
 
+import json
 import logging
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import httpx
 from sqlalchemy import func, select, text
@@ -41,6 +47,18 @@ ESPERA_NUMERO = timedelta(minutes=15)
 FALHAS_SEGUIDAS = 3
 BURACO_DO_AGENDADOR = timedelta(minutes=30)
 BACKUP_ATRASADO = timedelta(hours=84)  # 3 dias e meio (o fim de semana sem backup não avisa)
+SEM_LEMBRETE = ("evento:",)              # o que já passou: avisa uma vez só
+SEM_RESOLVIDO = ("pausado:", "evento:")  # some sem e-mail de "resolvido" (vale para o dia / já passou)
+MANUTENCAO_SEM_SEMANAL = timedelta(days=8)        # a semanal roda todo domingo às 03:00 (servidor/ms_manutencao.py)
+MANUTENCAO_SEM_CONFERENCIA = timedelta(hours=50)  # a conferência roda todo dia às 07:15 e 3 min depois de ligar
+MANUTENCAO_PRESA = timedelta(hours=3)             # começou e não terminou (ou reiniciou e a conferência não rodou)
+MANUTENCAO_EVENTO = timedelta(hours=24)           # passo da semanal que não terminou: aparece por 24 h
+LINK_MANUTENCAO = "/configuracoes?aba=integracoes#avisos"
+DOC_MANUTENCAO = "passo a passo em prospeccao-parceiros/docs/manutencao-servidor.md"
+MOTIVOS_DA_CONFERENCIA = {"depois_do_reinicio": "depois do reinício da manutenção de domingo",
+                          "ligou": "logo depois de o servidor ligar, fora da manutenção",
+                          "diaria": "conferência diária", "semanal": "manutenção de domingo",
+                          "avulsa": "conferência feita à mão"}
 NOMES_ROTINAS = {"fila_email": "fila de e-mails", "fila_whatsapp": "fila do WhatsApp",
                  "sincronizar_whatsapp": "leitura das respostas do WhatsApp", "ler_emails": "leitura das respostas por e-mail",
                  "empresas_novas": "busca diária de Empresas novas", "renovacao": "campanha diária de Renovação", "rotina_hora": "rotina de hora em hora",
@@ -151,6 +169,104 @@ def conferir_licencas(db) -> bool | None:
     return False
 
 
+# ---------------------------------------------------------------- Manutenção programada do servidor (28/11/2026)
+
+def _data_local(texto) -> datetime | None:
+    """Data do arquivo da manutenção na hora local sem fuso, como agora() (aceita também com fuso)."""
+    data = _ler_data(texto)
+    if data is not None and data.tzinfo is not None:
+        data = data.astimezone().replace(tzinfo=None)
+    return data
+
+
+def situacao_da_manutencao() -> tuple[dict | None, str]:
+    """O arquivo que a manutenção programada do servidor grava (config.MANUTENCAO_SITUACAO).
+    (None, '') = não existe; (None, erro) = não deu para ler."""
+    caminho = Path(config.MANUTENCAO_SITUACAO)
+    try:
+        dados = json.loads(caminho.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None, ""
+    except (OSError, ValueError) as erro:
+        return None, f"Não consegui ler o arquivo {caminho} ({type(erro).__name__})."
+    return (dados, "") if isinstance(dados, dict) else (None, f"O arquivo {caminho} está num formato inesperado.")
+
+
+def _lista(itens: list, maximo: int = 8) -> str:
+    linhas = [f"- {item}" for item in itens[:maximo]]
+    if len(itens) > maximo:
+        linhas.append(f"- e mais {len(itens) - maximo}")
+    return "\n".join(linhas)
+
+
+def _problemas_da_manutencao(agora_: datetime) -> dict[str, dict]:
+    """A manutenção programada do servidor (servidor/ms_manutencao.py): parada, presa, um passo da manutenção de
+    domingo que não terminou (aviso único, chave "evento:") ou a conferência achando problema. Fora do servidor o
+    arquivo não existe e nada é avisado; no servidor (produção) arquivo que não existe = manutenção não instalada."""
+    dados, erro = situacao_da_manutencao()
+    if dados is None:
+        if not erro and not config.PRODUCAO:
+            return {}
+        return {"manutencao:instalacao": {
+            "titulo": "Servidor: a manutenção programada não está funcionando",
+            "texto": (erro or "A manutenção programada do servidor não está instalada.")
+            + " Sem ela, as atualizações, a limpeza e a conferência automática dos serviços não acontecem.\n\n"
+            f"O que fazer: avisar quem cuida do sistema ({DOC_MANUTENCAO}).",
+            "link": LINK_MANUTENCAO}}
+    achados: dict[str, dict] = {}
+    semanal = dados.get("semanal") or {}
+    conferencia = dados.get("conferencia") or {}
+    instalada = _data_local(dados.get("instalada_em"))
+    inicio = _data_local(semanal.get("inicio"))
+    ultima_semanal = inicio or instalada
+    ultima_conferencia = _data_local(conferencia.get("quando")) or instalada
+    parado = []
+    if ultima_semanal is None or agora_ - ultima_semanal > MANUTENCAO_SEM_SEMANAL:
+        parado.append("a manutenção de domingo (03:00) "
+                      + (f"não roda desde {ultima_semanal:%d/%m}" if ultima_semanal else "nunca rodou"))
+    if ultima_conferencia is None or agora_ - ultima_conferencia > MANUTENCAO_SEM_CONFERENCIA:
+        parado.append("a conferência diária (07:15) "
+                      + (f"não roda desde {ultima_conferencia:%d/%m às %H:%M}" if ultima_conferencia else "nunca rodou"))
+    if parado:
+        achados["manutencao:parada"] = {
+            "titulo": "Servidor: a manutenção programada parou",
+            "texto": "No servidor, " + " e ".join(parado) + ". Sem ela, as atualizações, a limpeza e a conferência "
+            "automática dos serviços não acontecem.\n\nO que fazer: avisar quem cuida do sistema para conferir os "
+            f"agendamentos ms-manutencao ({DOC_MANUTENCAO}).",
+            "link": LINK_MANUTENCAO}
+    situacao = semanal.get("situacao")
+    if situacao in ("em_andamento", "reiniciando") and inicio is not None and agora_ - inicio > MANUTENCAO_PRESA:
+        achados["manutencao:presa"] = {
+            "titulo": "Servidor: a manutenção de domingo não terminou",
+            "texto": f"A manutenção de {inicio:%d/%m às %H:%M} "
+            + ("reiniciou o servidor, mas a conferência de depois do reinício não rodou." if situacao == "reiniciando"
+               else "começou e não terminou.")
+            + f" Vale conferir se o sistema está funcionando normalmente.\n\nO que fazer: avisar quem cuida do sistema "
+            f"({DOC_MANUTENCAO}).",
+            "link": LINK_MANUTENCAO, "desde": inicio.isoformat()}
+    fim = _data_local(semanal.get("fim"))
+    passos = semanal.get("problemas") or []
+    if passos and inicio is not None and fim is not None and agora_ - fim <= MANUTENCAO_EVENTO:
+        achados[f"evento:manutencao:{inicio:%Y-%m-%d}"] = {
+            "titulo": f"Servidor: um passo da manutenção de {inicio:%d/%m} não terminou",
+            "texto": "Na manutenção de domingo:\n" + _lista(passos) + "\n\nO servidor continua funcionando e a "
+            "manutenção do próximo domingo tenta de novo. Se repetir, avisar quem cuida do sistema "
+            f"({DOC_MANUTENCAO}).",
+            "link": LINK_MANUTENCAO, "desde": fim.isoformat()}
+    quando = _data_local(conferencia.get("quando"))
+    erros = conferencia.get("problemas") or []
+    if erros and quando is not None and agora_ - quando <= MANUTENCAO_SEM_CONFERENCIA:
+        consertado = conferencia.get("consertado") or []
+        motivo = MOTIVOS_DA_CONFERENCIA.get(conferencia.get("motivo"), conferencia.get("motivo") or "conferência")
+        achados["manutencao:servidor"] = {
+            "titulo": "Servidor: a conferência automática encontrou problema",
+            "texto": f"Na conferência de {quando:%d/%m às %H:%M} ({motivo}), o servidor estava assim:\n" + _lista(erros)
+            + (f"\n\nJá resolvido sozinho:\n{_lista(consertado)}" if consertado else "")
+            + f"\n\nO que fazer: avisar quem cuida do sistema ({DOC_MANUTENCAO}).",
+            "link": LINK_MANUTENCAO, "desde": quando.isoformat()}
+    return achados
+
+
 def problemas_agora(db) -> dict[str, dict]:
     """{chave: {"titulo", "texto", "link", "desde"}} dos problemas de agora. "desde" = quando começou (se souber)."""
     from . import mensagens
@@ -254,6 +370,8 @@ def problemas_agora(db) -> dict[str, dict]:
             "assinador-licencas no servidor (passo a passo em assinador-ms/docs/licencas/operacao.md).",
             "link": "/configuracoes?aba=integracoes#avisos", "desde": licencas.get("desde", ""), "ar": _ar_ms(db)}
 
+    achados.update(_problemas_da_manutencao(agora_))
+
     desde = agora_ - timedelta(hours=1)
     falhas, total = db.execute(select(
         func.count(Mensagem.id).filter(Mensagem.status == "falhou"), func.count(Mensagem.id)).where(
@@ -324,7 +442,7 @@ def verificar(db=None) -> dict:
             _avisar(db, f"⚠️ {p['titulo']}", p["texto"], p["link"], p.get("ar"), p.get("todos", False))
             registro["avisado_em"] = agora_.isoformat()
             feito["novos"] += 1
-        elif avisado is not None and agora_ - avisado >= REPETIR:
+        elif avisado is not None and agora_ - avisado >= REPETIR and not chave.startswith(SEM_LEMBRETE):
             _avisar(db, f"⚠️ Continua: {p['titulo']}", f"Começou há {_duracao(desde, agora_)}.\n\n{p['texto']}", p["link"],
                     p.get("ar"), p.get("todos", False))
             registro["avisado_em"] = agora_.isoformat()
@@ -332,7 +450,7 @@ def verificar(db=None) -> dict:
         estado[chave] = registro
     for chave in [c for c in estado if c not in atuais]:
         anterior = estado.pop(chave)
-        if anterior.get("avisado_em") and not chave.startswith("pausado:"):
+        if anterior.get("avisado_em") and not chave.startswith(SEM_RESOLVIDO):
             desde = _ler_data(anterior.get("desde")) or agora_
             _avisar(db, f"✅ Resolvido: {anterior['titulo']}",
                     f"Voltou ao normal às {agora_:%H:%M} de {agora_:%d/%m} (durou {_duracao(desde, agora_)}).",

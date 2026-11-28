@@ -82,6 +82,9 @@ ALERTAS_LIGADOS = os.environ.get("ALERTAS_LIGADOS", "0") == "1"
 # 5 minutos (alertas.conferir_licencas). Vazio = não confere (o padrão fora do servidor; os testes simulam a resposta).
 LICENCAS_READY_URL = os.environ.get("LICENCAS_READY_URL",
                                     "http://127.0.0.1:8040/api/v1/ready" if NA_NUVEM else "").strip()
+# Manutenção programada do servidor (servidor/ms_manutencao.py, 28/11/2026): a situação da última manutenção semanal e
+# da última conferência, que os avisos leem (alertas._problemas_da_manutencao). Fora do servidor o arquivo não existe.
+MANUTENCAO_SITUACAO = os.environ.get("MANUTENCAO_SITUACAO", "/var/lib/ms-manutencao/ultima.json")
 # Segundos que cada chamada do agendador pode trabalhar (a Vercel corta em maxDuration do vercel.json).
 SEGUNDOS_POR_RODADA = int(os.environ.get("SEGUNDOS_POR_RODADA", "240"))
 

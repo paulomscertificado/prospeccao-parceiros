@@ -1,0 +1,10 @@
+[Unit]
+Description=Conferencia do servidor (servicos, enderecos, cadeado, disco e copias; reinicia servico parado)
+After=network-online.target postgresql.service caddy.service prospeccao.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Roda como root (reinicia servico parado). Doc: docs/manutencao-servidor.md
+ExecStart=/usr/bin/python3 /usr/local/sbin/ms_manutencao.py conferir --consertar
+TimeoutStartSec=30min

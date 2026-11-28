@@ -54,15 +54,26 @@ else
     echo "ATENÇÃO: o código do WhatsApp Leads não está em $W (servidor/pc/enviar_codigo.sh)."
 fi
 
-echo "== 4/6 Serviços (site, relógio, cópias de segurança)"
+echo "== 4/6 Serviços (site, relógio, cópias de segurança, manutenção programada)"
 for u in prospeccao.service prospeccao-relogio.service prospeccao-relogio.timer prospeccao-copia.service \
-         prospeccao-copia.timer whatsapp-leads-copia.service whatsapp-leads-copia.timer; do
+         prospeccao-copia.timer whatsapp-leads-copia.service whatsapp-leads-copia.timer \
+         ms-manutencao.service ms-manutencao.timer ms-manutencao-conferir.service ms-manutencao-conferir.timer; do
     install -m 644 $S/$u /etc/systemd/system/$u
 done
 [ -f $W/servidor/whatsapp-leads.service ] && install -m 644 $W/servidor/whatsapp-leads.service /etc/systemd/system/whatsapp-leads.service
+# Manutenção programada do servidor (28/11/2026, pedido da Maria; docs/manutencao-servidor.md): todo domingo às 03:00
+# cópias, atualizações, limpeza e reinício só se precisar; conferência 3 min depois de ligar e todo dia às 07:15.
+sed 's/\r$//' $S/ms_manutencao.py > /usr/local/sbin/ms_manutencao.py.novo
+chmod 755 /usr/local/sbin/ms_manutencao.py.novo
+mv -f /usr/local/sbin/ms_manutencao.py.novo /usr/local/sbin/ms_manutencao.py
+printf '%s\n' '/var/log/ms-manutencao.log {' '    monthly' '    rotate 12' '    compress' '    missingok' \
+    '    notifempty' '}' > /etc/logrotate.d/ms-manutencao
+install -d -m 755 /var/lib/ms-manutencao
+python3 /usr/local/sbin/ms_manutencao.py instalar
 systemctl daemon-reload
-systemctl enable prospeccao.service prospeccao-copia.timer whatsapp-leads-copia.timer >/dev/null
-systemctl start prospeccao-copia.timer whatsapp-leads-copia.timer
+systemctl enable prospeccao.service prospeccao-copia.timer whatsapp-leads-copia.timer \
+    ms-manutencao.timer ms-manutencao-conferir.timer >/dev/null
+systemctl start prospeccao-copia.timer whatsapp-leads-copia.timer ms-manutencao.timer ms-manutencao-conferir.timer
 
 echo "== 5/6 Site com cadeado (Caddy) em https://${DOMINIO}${ANTIGOS[*]:+ (e ${ANTIGOS[*]} levando para ele)}"
 sed -e "s/__DOMINIO__/${DOMINIO}/g" -e '/^__REDIRECIONAMENTOS__$/d' $S/Caddyfile.modelo > /etc/caddy/Caddyfile

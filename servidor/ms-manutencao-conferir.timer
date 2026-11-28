@@ -1,0 +1,11 @@
+[Unit]
+Description=Conferencia do servidor 3 minutos depois de ligar e todo dia as 07:15
+
+[Timer]
+OnBootSec=3min
+OnCalendar=*-*-* 07:15:00
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target
