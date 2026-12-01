@@ -1,0 +1,106 @@
+# SDR MS (prospeccao-parceiros): ficha do projeto
+
+## O que é
+Sistema web da MS Certificação Digital (e de marcas parceiras, em white label) para prospectar escritórios de
+contabilidade e torná-los parceiros que indicam clientes, vender certificado digital para empresas recém-abertas
+(Empresas novas) e avisar clientes do vencimento do certificado (Renovação). Campanhas por WhatsApp e e-mail, IA SDR,
+conversas, oportunidades, vendas, comissões e painel do Admin Master.
+Python + FastAPI + SQLAlchemy + Jinja2. PostgreSQL no servidor; SQLite no computador e nos testes. Código, telas e
+textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada mudança de tela ou regra.
+
+## Mapa
+- `app/main.py`: o app FastAPI; registra as rotas de `app/rotas/` e, no servidor, prepara o banco antes de cada pedido.
+- `app/banco.py`: conexão, `sessao()`, `agora()`, configurações (`ler_config`/`gravar_config`, por marca) e
+  `migrar_colunas` (coluna nova nasce sozinha). `app/modelos.py`: todas as tabelas. `app/config.py`: padrões e fuso.
+- `app/rotas/`: uma por área: `sdr` (campanhas), `envios`, `fila` (Minha fila), `conversas`, `whatsapp`, `oficial`
+  (API oficial), `empresas_novas`, `renovacao`, `leads`, `agenda`, `comercial`, `painel` (dashboard), `admin`
+  (configurações), `master` (Admin Master), `permissoes`, `auth`, `api` (`/api/cron`, `/api/saude`), `portal`, `visuais`.
+- `app/campanhas.py`: montar e aprovar campanhas, filas automáticas de e-mail e WhatsApp, janela de envio, regras de atraso.
+- `app/cadencias.py` (toques e horários); `app/vagas.py` e `app/vagas_email.py` (vagas por número e por marca).
+- `app/rotinas.py`: o relógio (rodada a cada minuto e rotina de hora). `app/trabalhos.py`: tarefas longas em etapas.
+- `app/sdr.py` (IA SDR e envio de WhatsApp), `app/ia.py` (Anthropic), `app/mensagens.py` (limites e registro de envios).
+- `app/empresas_novas.py` (busca na CNPJá), `app/renovacao.py`, `app/feriados.py`, `app/whatsapp_oficial.py` (Meta),
+  `app/conexoes.py` (números de WhatsApp), `app/alertas.py` (avisos por e-mail).
+- `app/ars.py`, `app/isolamento.py`, `app/marca.py`: white label (marcas = AR). `app/autorizacao.py`: permissões.
+- `app/integracoes/`: `email_smtp`, `email_imap`, `whatsapp_leads` (ponte com o WhatsApp Leads), `whatsapp_cloud`, `dns_email`.
+- `app/templates/` e `app/static/`: telas Jinja2, CSS e JS.
+- `testes/`: pytest (cerca de 110 arquivos); `conftest.py` cria um banco SQLite temporário.
+- `servidor/`: instalação e rotinas do servidor (`instalar_servidor.sh`, `instalar_sistema.sh`, unidades systemd,
+  `Caddyfile.modelo`, `ms_manutencao.py`, `aviso_google.gs`); `servidor/pc/`: scripts que rodam no computador da MS.
+- `docs/`: `migracao-hostinger.md` (servidor e publicação), `manutencao-servidor.md`, `arquitetura.md`,
+  `white-label.md`, `ia-sdr.md`, `renovacao.md`, `whatsapp-oficial.md`, `permissoes.md`.
+- Raiz: `.bat`/`.py` de uso no computador (instalar, iniciar, testar, backup, importar...); `api/index.py` e
+  `vercel.json` (a Vercel só redireciona o endereço antigo); `.github/workflows/vigia.yml`.
+
+## Fluxos principais
+- Campanha: criada (Nova campanha da IA SDR/parceiros, "Buscar agora" das Empresas novas ou Renovação) → `gerando`
+  (montagem em etapas) → `aguardando_aprovacao` (toques `rascunho`) → aprovar (`campanhas.aprovar`) → `ativa` (toques
+  `pendente`, colocados nas vagas do número) → toque enviado vira `feita`. Com a configuração `aprovacao_obrigatoria`
+  em "0", a campanha é aprovada ao ficar pronta. Cadência padrão da IA SDR: 4 toques (D1, D3, D7, D12).
+- Relógio: o servidor chama `/api/cron` a cada minuto; `rotinas.rodada` roda as filas (e-mail, WhatsApp, API oficial),
+  lê e-mails (5 min), Empresas novas e Renovação (15 min), avisos (5 min) e a rotina de hora (feriados, replanejar
+  vagas, limpezas).
+- Fila de e-mail: um por vez (3 a 4 min), limites por hora, dia, domínio e campanha. Fila de WhatsApp: um por número a
+  cada 8 a 12 min, limites por número (dia, hora, contatos frios) e 20 h entre dois envios do mesmo canal para a mesma
+  empresa. WhatsApp com mais de 2 dias de atraso não sai sozinho.
+- Números de WhatsApp: cada pessoa tem o seu (ou usa um compartilhado). Quem envia é o app separado WhatsApp Leads
+  (mesmo servidor), pela ponte. A Renovação pode sair pela API oficial da Meta.
+- Vagas (`app/vagas.py`): ao aprovar, cada WhatsApp entra numa vaga do número (pelo ritmo, no horário de envio da
+  marca). De hora em hora, os atrasados de dias anteriores e as horas lotadas vão para a próxima vaga.
+- Telas: Envios (enviados, próximos, regras), Minha fila, Conversas, Oportunidades, Empresas novas, Renovação,
+  Campanhas, Configurações e Painel master (Admin Master: a plataforma e as marcas).
+- White label: cada marca (AR, tabela `tenants`) tem configurações próprias (`configuracoes_ar`) e visual
+  (`marcas_ar`); o filtro por marca nas consultas é automático (`isolamento.py`).
+
+## Banco de dados (tabelas principais)
+- `leads` (empresas e contatos), `campanhas`, `tarefas` (toques das campanhas e agenda: data, hora, canal, status),
+  `mensagens` (envios e respostas), `historico` (linha do tempo do lead), `oportunidades` (lead que respondeu).
+- `usuarios`, `equipes`, `papeis`, `permissoes_papel`, `excecoes_permissao`, `conexoes_whatsapp`, `contas_email`,
+  `contas_whatsapp_oficial`.
+- `configuracoes` (plataforma), `configuracoes_ar`, `tenants`, `marcas_ar`, `acessos_master`.
+- `mensagens_whatsapp`/`anexos_whatsapp` (cópia das conversas), `ponte_whatsapp` (fila para o WhatsApp Leads),
+  `trabalhos` e `travas` (tarefas longas e trava entre cópias do sistema).
+- `parceiros`, `clientes`, `produtos`, `vendas`, `certificados` (Renovação), `cadencias`/`passos_cadencia`, `logs`
+  (auditoria), `notificacoes`, `base_conhecimento` (respostas da IA).
+
+## Servidor e publicação
+- Roda num VPS da Hostinger (Ubuntu) desde 18/11/2026: PostgreSQL local, Caddy (HTTPS), serviço `prospeccao`
+  (uvicorn), com o WhatsApp Leads e o Assinador MS no mesmo servidor. Endereço e detalhes em `docs/migracao-hostinger.md`.
+  O Supabase antigo ficou de reserva.
+- Rotinas (systemd, `servidor/*.timer`): relógio a cada minuto; cópias às 06:10 (Prospecção) e 06:30 (WhatsApp
+  Leads); manutenção semanal no domingo às 03:00 (cópias, atualizações, limpeza, reinício se precisar); conferência
+  diária às 07:15 e 3 min depois de ligar (`docs/manutencao-servidor.md`).
+- Avisos: `app/alertas.py` (e-mail aos administradores: filas paradas, cópia que falhou, manutenção, API de licenças do
+  Assinador); `.github/workflows/vigia.yml` confere `/api/saude` a cada 30 min; um Apps Script do Google
+  (`servidor/aviso_google.gs`) avisa se o servidor inteiro cair. O computador da MS baixa as cópias diárias e manda
+  para o Google Drive (`servidor/pc/baixar_copias.py`).
+- Publicar: testes → commit → push na `main` → no computador da MS (tem a chave SSH e a pasta `whatsapp-leads`):
+  `bash servidor/pc/enviar_codigo.sh <IP>` e depois `instalar_sistema.sh` no servidor (comandos exatos em
+  `docs/migracao-hostinger.md`, "Depois da virada"). O push NÃO publica sozinho. `enviar_codigo.sh` manda o
+  `git archive HEAD`: só vai o que está commitado.
+- Coluna nova: `banco.migrar_colunas` cria no PostgreSQL no primeiro acesso depois da publicação (o mais seguro é
+  nullable e sem default).
+
+## Comandos
+- Testes (PowerShell): `$env:PYTHONIOENCODING="utf-8"; .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider testes`
+  (cerca de 10 min) ou `testar.bat`. Para um arquivo, troque `testes` pelo caminho dele.
+- Preparar (uma vez): `instalar.bat` cria o `.venv` e instala `requirements-dev.txt` (o sistema e o pytest).
+- Rodar local: `iniciar.bat` → http://localhost:8001 (cria `dados/` com banco e chaves locais).
+
+## Cuidados
+- Repositório público: nada de senhas, chaves, IPs, e-mails ou dados de clientes. `dados/` e `.env` ficam fora do git.
+- Não importe o app fora do pytest (ex.: `python -c "import app..."`) na pasta do projeto: ele cria `dados/` com banco e
+  chaves novos.
+- Hora de Brasília (`config.py` fixa UTC-3): `date.today()` e `banco.agora()` são a hora local. Nos testes, o "agora" é
+  trocado por módulo (monkeypatch em `fila.agora`, `vagas.agora`...); não há freezegun.
+- Testes usam SQLite e a produção PostgreSQL: SQL específico de um banco pode quebrar no outro.
+- As filas e as vagas leem `Tarefa.data`/`hora`; `vagas.replanejar` regrava data e hora dos atrasados de hora em hora.
+- O planejador de vagas conta pelo ritmo (6 por hora no horário de envio), não pelos limites por dia do número (total e
+  contatos frios) nem pelo da campanha, que a fila respeita: o que passa disso sobra para o dia seguinte.
+- No servidor, não liste processos com `ps`: a linha do relógio mostra um segredo.
+- Assinador MS: projeto separado (pasta `assinador-ms`, fora deste repositório e do GitHub), no mesmo servidor (API de
+  licenças e validação online em `/assinaturas`). O SDR MS só confere se ele está no ar e baixa as cópias das licenças;
+  o Caddy deste projeto importa a configuração que o instalador do Assinador põe.
+- Commits em português: título "Área: resumo", depois o pedido com a data e a lista do que mudou.
+
+Mantenha esta ficha atualizada quando mudar arquivos, rotas, tabelas, rotinas ou a publicação.
