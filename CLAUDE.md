@@ -26,7 +26,8 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
 - `app/templates/` e `app/static/`: telas Jinja2, CSS e JS.
 - `testes/`: pytest (cerca de 110 arquivos); `conftest.py` cria um banco SQLite temporário.
 - `servidor/`: instalação e rotinas do servidor (`instalar_servidor.sh`, `instalar_sistema.sh`, unidades systemd,
-  `Caddyfile.modelo`, `ms_manutencao.py`, `aviso_google.gs`); `servidor/pc/`: scripts que rodam no computador da MS.
+  `Caddyfile.modelo`, `ms_manutencao.py`, `aviso_google.gs`); `servidor/pc/`: scripts que rodam no computador
+  (Git Bash), como o `enviar_codigo.sh` da publicação.
 - `docs/`: `migracao-hostinger.md` (servidor e publicação), `manutencao-servidor.md`, `arquitetura.md`,
   `white-label.md`, `ia-sdr.md`, `renovacao.md`, `whatsapp-oficial.md`, `permissoes.md`.
 - Raiz: `.bat`/`.py` de uso no computador (instalar, iniciar, testar, backup, importar...); `api/index.py` e
@@ -74,10 +75,12 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   Assinador); `.github/workflows/vigia.yml` confere `/api/saude` a cada 30 min; um Apps Script do Google
   (`servidor/aviso_google.gs`) avisa se o servidor inteiro cair. O computador da MS baixa as cópias diárias e manda
   para o Google Drive (`servidor/pc/baixar_copias.py`).
-- Publicar: testes → commit → push na `main` → no computador da MS (tem a chave SSH e a pasta `whatsapp-leads`):
-  `bash servidor/pc/enviar_codigo.sh <IP>` e depois `instalar_sistema.sh` no servidor (comandos exatos em
-  `docs/migracao-hostinger.md`, "Depois da virada"). O push NÃO publica sozinho. `enviar_codigo.sh` manda o
-  `git archive HEAD`: só vai o que está commitado.
+- Publicar: testes → commit → push na `main` → num computador com a chave SSH do servidor (`~/.ssh/ms_servidor`):
+  `bash servidor/pc/enviar_codigo.sh <IP>` e depois, no servidor, `instalar_sistema.sh sistema.mscertificados.com.br
+  srv2170631.hstgr.cloud` (os dois endereços; comandos exatos em `docs/migracao-hostinger.md`, "Publicar"). O push NÃO
+  publica sozinho. `enviar_codigo.sh` manda a `main` do GitHub (o que não teve push não vai), mostra o que entra no ar,
+  marca a versão em `/opt/prospeccao/VERSAO` e guarda a anterior em `/root/prospeccao-anterior`; o WhatsApp Leads só
+  vai se a pasta `whatsapp-leads` estiver ao lado.
 - Coluna nova: `banco.migrar_colunas` cria no PostgreSQL no primeiro acesso depois da publicação (o mais seguro é
   nullable e sem default).
 

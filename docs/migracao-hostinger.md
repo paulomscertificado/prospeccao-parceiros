@@ -17,7 +17,7 @@ Tudo que roda está em `servidor/` (testes em `testes/test_servidor_hostinger.py
 | `redefinir_senha.sh [--conferir]` | servidor (root, com terminal) | Senha nova (provisória) para um usuário do sistema no ar: o `redefinir_senha.py` como o usuário `prospeccao`, com as configurações do site. É o que a opção 1 do `redefinir_senha.bat` roda por `ssh -t` (26/11/2026). `--conferir` só abre o banco |
 | `prospeccao*.service/.timer`, `whatsapp-leads-copia.*`, `Caddyfile.modelo` | servidor | Site (uvicorn em 127.0.0.1:8001, `api.index:app`), relógio a cada minuto (`/api/cron`), cópias diárias 06:10 e 06:30 |
 | `pc/preparar_migracao.py <endereço>` | computador da MS | Monta as configurações em `dados/migracao/` (tem senhas; só mostra nomes) |
-| `pc/enviar_codigo.sh <IP>` | computador da MS (Git Bash) | Manda o código dos dois sistemas (sem dados). Também é o jeito de publicar depois da virada |
+| `pc/enviar_codigo.sh <IP> [versão]` | computador com a chave do servidor (Git Bash) | Manda o código sem os dados: a `main` do GitHub e, se a pasta dele estiver ao lado, o WhatsApp Leads. Também é o jeito de publicar depois da virada (02/12/2026: mostra o que entra no ar e guarda a versão anterior) |
 | `pc/enviar_configuracao.sh <IP>` | computador da MS (Git Bash) | Põe as configurações no servidor e apaga `dados/migracao` daqui |
 | `pc/enviar_whatsapp_dados.sh <IP>` | computador da MS (Git Bash) | Na virada: leva banco, sessões e mídias do WhatsApp Leads (recusa se o daqui estiver ligado) |
 | `pc/chamar_cron_servidor.ps1` | computador da MS | Nova versão do `dados/chamar_cron.ps1` depois da virada: não religa o WhatsApp Leads, baixa as cópias do servidor para o Drive, relógio só de reserva |
@@ -135,8 +135,26 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
 - O servidor foi reiniciado na noite da virada por uma atualização do sistema (libc6): tudo voltou sozinho em menos
   de 1 minuto. Atualização que pede reinício: `ls /var/run/reboot-required`; reiniciar de madrugada.
 
-- **Publicar** uma versão nova: testes, commit e push (a Vercel só redireciona), depois `bash servidor/pc/enviar_codigo.sh
-  IP` e `ssh root@IP "bash /opt/prospeccao/servidor/instalar_sistema.sh ENDERECO"`.
+- **Publicar** uma versão nova: testes, commit e push na `main` (a Vercel só redireciona). Depois, num computador com
+  a chave `~/.ssh/ms_servidor` cadastrada no servidor, na pasta `prospeccao-parceiros` (Git Bash):
+
+  ```bash
+  bash servidor/pc/enviar_codigo.sh IP
+  ssh -i ~/.ssh/ms_servidor root@IP "bash /opt/prospeccao/servidor/instalar_sistema.sh sistema.mscertificados.com.br srv2170631.hstgr.cloud"
+  ```
+
+  O primeiro manda a `main` do GitHub (o que não teve push não vai) e mostra o que entra no ar; o WhatsApp Leads só vai
+  se a pasta `whatsapp-leads` estiver ao lado desta (senão o do servidor fica como está). O segundo instala e reinicia:
+  sempre com os dois endereços, senão o srv2170631 deixa de levar para o novo. A versão no ar fica marcada em
+  `/opt/prospeccao/VERSAO` (commit e hora).
+- **Voltar** para a versão anterior: o código que estava no ar fica em `/root/prospeccao-anterior` (só o da última
+  publicação). `ssh -i ~/.ssh/ms_servidor root@IP "rsync -a --delete --exclude /dados --exclude /.venv
+  /root/prospeccao-anterior/ /opt/prospeccao/"` e o mesmo `instalar_sistema.sh`. Ou mandar uma versão mais antiga da
+  `main`: `bash servidor/pc/enviar_codigo.sh IP <commit>`.
+- **Outro computador** para publicar (02/12/2026: o da MS quebrou e a publicação passou a sair de outro): no Git Bash,
+  `ssh-keygen -t ed25519 -f ~/.ssh/ms_servidor -N ""`; cadastrar o conteúdo de `~/.ssh/ms_servidor.pub` no painel da
+  Hostinger (VPS, Chaves SSH; as chaves já cadastradas continuam valendo) e testar com
+  `ssh -i ~/.ssh/ms_servidor root@IP "uname -a"`.
 - Registros: `journalctl -u prospeccao`, `-u prospeccao-relogio`, `-u whatsapp-leads`; acessos em `/var/log/caddy/`.
 - **Etapa 4 (30 dias depois, com o OK da Maria):** pausar o Supabase (guardar antes o último `/root/migracao/*.dump`) e
   manter a Vercel só redirecionando.
