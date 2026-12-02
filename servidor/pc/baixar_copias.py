@@ -2,31 +2,39 @@
 de licenças do Assinador MS (desde 26/11/2026), guarda neste computador e manda para o Google Drive, como era antes da
 migração. Assim sempre existe uma cópia FORA do servidor.
 
-As cópias são feitas no servidor todo dia às 06:10 e 06:30 (criptografadas, com a senha de dados/senha_backup.txt).
-Chamado 1 vez por dia pelo chamar_cron.ps1 (versão do servidor). Uso manual, na pasta prospeccao-parceiros:
-    .venv\\Scripts\\python.exe servidor\\pc\\baixar_copias.py
+As cópias são feitas no servidor todo dia às 06:10 e 06:30, as das licenças a cada 6 h (criptografadas, com a senha de
+dados/senha_backup.txt do servidor). Chamado 1 vez por dia pelo dados/chamar_cron.ps1 (cópia do
+chamar_cron_servidor.ps1), que a tarefa do Windows "SDR MS\\Copias do servidor" roda de hora em hora. Desde 02/12/2026
+quem faz isso é o computador que publica (o da MS quebrou): docs/migracao-hostinger.md, "Cópias fora do servidor".
+Uso manual, na pasta prospeccao-parceiros:
+    .venv\\Scripts\\python.exe servidor\\pc\\baixar_copias.py               (as 3 mais novas de cada sistema)
+    .venv\\Scripts\\python.exe servidor\\pc\\baixar_copias.py --ultimas 14  (depois de dias sem rodar)
 Precisa de SERVIDOR_IP em dados/agendador.txt e da chave ~/.ssh/ms_servidor.
+
+Neste computador as cópias ficam em dados/backups (as do WhatsApp Leads e as das licenças em subpastas), nunca na
+pasta de outro projeto ao lado desta: o enviar_codigo.sh mandaria uma pasta whatsapp-leads vazia para o servidor, e a
+pasta assinador-ms espera o código. No Google Drive: "Meu Drive\\Backup Sistema MS", cada sistema na sua pasta. O que
+já está no Drive não é baixado de novo.
 """
 from __future__ import annotations
 
-import os
+import argparse
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(RAIZ))
-WL_DADOS = RAIZ.parent / "whatsapp-leads" / "dados"
-LICENCAS_LOCAL = RAIZ.parent / "assinador-ms" / "dados" / "copias-licencas"
 CHAVE = Path.home() / ".ssh" / "ms_servidor"
-SISTEMAS = (  # (pasta no servidor, prefixo dos arquivos, pasta neste computador)
-    ("/opt/prospeccao/dados/backups", "nuvem_", RAIZ / "dados" / "backups"),
-    ("/opt/whatsapp-leads/dados/backups", "whatsapp_", WL_DADOS / "backups"),
+SISTEMAS = (  # (pasta no servidor, prefixo dos arquivos, subpasta de dados/backups, pasta no Google Drive)
+    ("/opt/prospeccao/dados/backups", "nuvem_", "", "Prospeccao"),
+    ("/opt/whatsapp-leads/dados/backups", "whatsapp_", "whatsapp-leads", "WhatsApp Leads"),
     # API de licenças do Assinador MS (cópia a cada 6 h, mesma senha e mesmo formato; assinador-ms/api_licencas)
-    ("/var/backups/assinador-licencas", "licencas_", LICENCAS_LOCAL),
+    ("/var/backups/assinador-licencas", "licencas_", "assinador-licencas", "Assinador Licencas"),
 )
+PASTA_NO_DRIVE = "Backup Sistema MS"
 FICAM = 14
+ULTIMAS = 3  # as mais novas de cada sistema, a cada vez: cobre o computador desligado por 2 dias
 
 
 def programa(nome: str) -> str:
@@ -53,18 +61,14 @@ def ip_do_servidor() -> str:
     return ""
 
 
-def pasta_do_drive_whatsapp() -> Path | None:
-    """A mesma regra do whatsapp-leads/fazer_backup.py."""
-    escolhida = os.environ.get("WL_BACKUP_PASTA_FORA", "").strip().strip('"')
-    if escolhida:
-        return Path(escolhida)
+def pasta_do_drive() -> Path | None:
+    """A pasta das cópias no Google Drive para computador ("<letra>:\\Meu Drive\\Backup Sistema MS", a mesma do
+    computador da MS). None = o Google Drive não está instalado ou não está aberto."""
     for letra in "GHIJKLMNOPQRSTUVWXYZ":
         for nome in ("Meu Drive", "My Drive"):
             drive = Path(f"{letra}:/{nome}")
-            if (drive / "Backup Sistema MS").is_dir():
-                return drive / "Backup Sistema MS" / "WhatsApp Leads"
             if drive.is_dir():
-                return drive / "Backups WhatsApp Leads MS"
+                return drive / PASTA_NO_DRIVE
     return None
 
 
@@ -74,19 +78,25 @@ def limpar(pasta: Path, prefixo: str) -> None:
         antiga.unlink(missing_ok=True)
 
 
-def main() -> int:
-    from fazer_backup import pasta_fora_do_pc  # Prospecção (lê BACKUP_PASTA_FORA do .env)
-
+def main(argumentos: list[str] | None = None) -> int:
+    linha = argparse.ArgumentParser(description="Baixa as cópias do servidor e manda para o Google Drive.")
+    linha.add_argument("--ultimas", type=int, default=ULTIMAS,
+                       help=f"quantas cópias mais novas de cada sistema (padrão {ULTIMAS}, no máximo {FICAM})")
+    quantas = max(1, min(linha.parse_args(argumentos).ultimas, FICAM))
     ip = ip_do_servidor()
     if not ip:
         print("Falta SERVIDOR_IP em dados/agendador.txt. Nada foi feito.")
         return 1
-    prospeccao_fora = pasta_fora_do_pc()
-    fora = {"nuvem_": prospeccao_fora, "whatsapp_": pasta_do_drive_whatsapp(),
-            "licencas_": prospeccao_fora.parent / "Assinador Licencas" if prospeccao_fora else None}
+    no_drive = pasta_do_drive()
     baixadas, erros = [], []
-    for remota, prefixo, local in SISTEMAS:
-        r = subprocess.run([programa("ssh"), *opcoes(), f"root@{ip}", f"ls -1t {remota}/{prefixo}*.cripto 2>/dev/null | head -3"],
+    if no_drive is None:
+        erros.append('Google Drive: não achei o "Meu Drive" (o Google Drive para computador está aberto?). '
+                     "As cópias ficaram só neste computador.")
+    for remota, prefixo, subpasta, pasta_drive in SISTEMAS:
+        local = RAIZ / "dados" / "backups" / subpasta
+        drive = no_drive / pasta_drive if no_drive is not None else None
+        r = subprocess.run([programa("ssh"), *opcoes(), f"root@{ip}",
+                            f"ls -1t {remota}/{prefixo}*.cripto 2>/dev/null | head -{quantas}"],
                            capture_output=True, text=True, timeout=60)
         if r.returncode not in (0, 2) and r.stderr:
             erros.append(f"{prefixo}: {r.stderr.strip()[:200]}")
@@ -95,7 +105,8 @@ def main() -> int:
         for caminho in [l.strip() for l in r.stdout.splitlines() if l.strip()]:
             nome = caminho.rsplit("/", 1)[-1]
             destino = local / nome
-            if not destino.is_file():
+            ja_no_drive = drive is not None and (drive / nome).is_file()
+            if not destino.is_file() and not ja_no_drive:
                 b = subprocess.run([programa("scp"), *opcoes(), f"root@{ip}:{caminho}", str(destino)],
                                    capture_output=True, text=True, timeout=600)
                 if b.returncode != 0:
@@ -103,15 +114,17 @@ def main() -> int:
                     destino.unlink(missing_ok=True)
                     continue
                 baixadas.append(nome)
-            drive = fora[prefixo]
-            if drive is not None:
+            if drive is not None and not ja_no_drive:
                 try:
                     drive.mkdir(parents=True, exist_ok=True)
-                    if not (drive / nome).is_file():
-                        shutil.copy2(destino, drive / nome)
-                    limpar(drive, prefixo)
+                    shutil.copy2(destino, drive / nome)
                 except OSError as erro:
                     erros.append(f"Google Drive: {str(erro)[:200]}")
+        if drive is not None:
+            try:
+                limpar(drive, prefixo)
+            except OSError as erro:
+                erros.append(f"Google Drive: {str(erro)[:200]}")
         limpar(local, prefixo)
     print(f"Baixadas: {', '.join(baixadas) or 'nenhuma nova'}.")
     for erro in erros:

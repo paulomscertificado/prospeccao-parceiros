@@ -122,6 +122,83 @@ def test_copias_baixadas_ficam_so_as_mais_novas(tmp_path):
     assert (tmp_path / "whatsapp_2026-11-01.db.cripto").exists()  # cada sistema limpa só as suas
 
 
+def _servidor_de_mentira(monkeypatch, baixar, no_servidor: dict[str, list[str]]) -> list[list[str]]:
+    """Troca o ssh (lista as cópias de no_servidor) e o scp (grava "copia" no destino). Devolve os comandos."""
+    comandos = []
+
+    def rodar(comando, **_):
+        comandos.append(comando)
+        if Path(comando[0]).stem == "ssh":
+            pasta = next(p for p in no_servidor if f"ls -1t {p}/" in comando[-1])
+            return subprocess.CompletedProcess(comando, 0, "".join(f"{pasta}/{n}\n" for n in no_servidor[pasta]), "")
+        Path(comando[-1]).write_text("copia", encoding="utf-8")
+        return subprocess.CompletedProcess(comando, 0, "", "")
+
+    monkeypatch.setattr(baixar.subprocess, "run", rodar)
+    return comandos
+
+
+def test_copias_ficam_nesta_pasta_e_no_drive_sem_baixar_o_que_o_drive_ja_tem(monkeypatch, tmp_path):
+    """02/12/2026: o computador que baixa as cópias não tem as pastas whatsapp-leads e assinador-ms com o código. As
+    cópias ficam em dados/backups (nunca numa pasta ao lado, que o enviar_codigo.sh mandaria para o servidor) e no
+    Drive em "Backup Sistema MS", como no computador da MS."""
+    baixar = _modulo("servidor/pc/baixar_copias.py", "baixar_copias_drive")
+    raiz, drive = tmp_path / "prospeccao-parceiros", tmp_path / "Meu Drive" / "Backup Sistema MS"
+    (raiz / "dados").mkdir(parents=True)
+    (raiz / "dados" / "agendador.txt").write_text("SERVIDOR_IP=10.0.0.1\n", encoding="utf-8")
+    (drive / "Prospeccao").mkdir(parents=True)
+    (drive / "Prospeccao" / "nuvem_2026-12-01.db.cripto").write_text("ja estava", encoding="utf-8")
+    comandos = _servidor_de_mentira(monkeypatch, baixar, {
+        "/opt/prospeccao/dados/backups": ["nuvem_2026-12-02.db.cripto", "nuvem_2026-12-01.db.cripto"],
+        "/opt/whatsapp-leads/dados/backups": ["whatsapp_2026-12-02.db.cripto"],
+        "/var/backups/assinador-licencas": ["licencas_2026-12-02_061500.cripto"]})
+    monkeypatch.setattr(baixar, "RAIZ", raiz)
+    monkeypatch.setattr(baixar, "pasta_do_drive", lambda: drive)
+
+    assert baixar.main(["--ultimas", "14"]) == 0
+    copias = raiz / "dados" / "backups"
+    assert (copias / "nuvem_2026-12-02.db.cripto").is_file()
+    assert not (copias / "nuvem_2026-12-01.db.cripto").exists()  # já estava no Drive: não baixa de novo
+    assert (copias / "whatsapp-leads" / "whatsapp_2026-12-02.db.cripto").is_file()
+    assert (copias / "assinador-licencas" / "licencas_2026-12-02_061500.cripto").is_file()
+    for pasta, nome in (("Prospeccao", "nuvem_2026-12-02.db.cripto"), ("WhatsApp Leads", "whatsapp_2026-12-02.db.cripto"),
+                        ("Assinador Licencas", "licencas_2026-12-02_061500.cripto")):
+        assert (drive / pasta / nome).read_text(encoding="utf-8") == "copia"
+    assert (drive / "Prospeccao" / "nuvem_2026-12-01.db.cripto").read_text(encoding="utf-8") == "ja estava"
+    assert sorted(a.name for a in tmp_path.iterdir()) == ["Meu Drive", "prospeccao-parceiros"]  # nada ao lado
+    listas = [c[-1] for c in comandos if Path(c[0]).stem == "ssh"]
+    assert len(listas) == 3 and all(lista.endswith("| head -14") for lista in listas)
+    assert len([c for c in comandos if Path(c[0]).stem == "scp"]) == 3
+
+    comandos.clear()  # de novo: nada a baixar nem a copiar; sem --ultimas, as 3 mais novas
+    assert baixar.main([]) == 0
+    assert [c[-1][-7:] for c in comandos] == ["head -3"] * 3
+
+
+def test_sem_google_drive_as_copias_ficam_aqui_e_a_tarefa_tenta_de_novo(monkeypatch, tmp_path, capsys):
+    baixar = _modulo("servidor/pc/baixar_copias.py", "baixar_copias_sem_drive")
+    (tmp_path / "dados").mkdir()
+    (tmp_path / "dados" / "agendador.txt").write_text("SERVIDOR_IP=10.0.0.1\n", encoding="utf-8")
+    _servidor_de_mentira(monkeypatch, baixar, {"/opt/prospeccao/dados/backups": ["nuvem_2026-12-02.db.cripto"],
+                                               "/opt/whatsapp-leads/dados/backups": [],
+                                               "/var/backups/assinador-licencas": []})
+    monkeypatch.setattr(baixar, "RAIZ", tmp_path)
+    monkeypatch.setattr(baixar, "pasta_do_drive", lambda: None)
+    assert baixar.main([]) == 1  # erro: o chamar_cron.ps1 tenta de novo em 2 horas
+    assert (tmp_path / "dados" / "backups" / "nuvem_2026-12-02.db.cripto").is_file()
+    assert "Google Drive" in capsys.readouterr().out
+
+
+def test_tarefa_do_computador_so_chama_o_relogio_com_cron_secret():
+    """Desde 02/12/2026 o computador que baixa as cópias não chama o relógio de reserva: o servidor chama sozinho e,
+    como ele não se apresenta como o cron da Vercel, a reserva não seria dispensada (app/relogio.py)."""
+    bruto = (SERVIDOR / "pc" / "chamar_cron_servidor.ps1").read_bytes()
+    assert bruto.isascii()  # o PowerShell 5.1 lê arquivo sem BOM como ANSI
+    texto = bruto.decode("ascii")
+    guarda = texto.index('if (-not $cfg["SITE"] -or -not $cfg["CRON_SECRET"]) { exit }')
+    assert texto.index("baixar_copias.py") < guarda < texto.index("Invoke-WebRequest")
+
+
 def test_arquivos_do_servidor_com_fim_de_linha_do_linux_e_bash_valido():
     do_linux = [a for a in SERVIDOR.rglob("*") if a.is_file() and (
         a.suffix in (".sh", ".service", ".timer") or a.name.startswith("Caddyfile"))]

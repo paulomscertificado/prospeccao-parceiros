@@ -20,8 +20,8 @@ Tudo que roda está em `servidor/` (testes em `testes/test_servidor_hostinger.py
 | `pc/enviar_codigo.sh <IP> [versão]` | computador com a chave do servidor (Git Bash) | Manda o código sem os dados: a `main` do GitHub e, se a pasta dele estiver ao lado, o WhatsApp Leads. Também é o jeito de publicar depois da virada (02/12/2026: mostra o que entra no ar e guarda a versão anterior) |
 | `pc/enviar_configuracao.sh <IP>` | computador da MS (Git Bash) | Põe as configurações no servidor e apaga `dados/migracao` daqui |
 | `pc/enviar_whatsapp_dados.sh <IP>` | computador da MS (Git Bash) | Na virada: leva banco, sessões e mídias do WhatsApp Leads (recusa se o daqui estiver ligado) |
-| `pc/chamar_cron_servidor.ps1` | computador da MS | Nova versão do `dados/chamar_cron.ps1` depois da virada: não religa o WhatsApp Leads, baixa as cópias do servidor para o Drive, relógio só de reserva |
-| `pc/baixar_copias.py` | computador da MS | Baixa as cópias do dia (Prospecção e WhatsApp Leads) e manda para o Google Drive |
+| `pc/chamar_cron_servidor.ps1` | computador das cópias (o da MS; desde 02/12/2026, o que publica) | Nova versão do `dados/chamar_cron.ps1` depois da virada: não religa o WhatsApp Leads, baixa as cópias do servidor para o Drive; relógio de reserva só com `CRON_SECRET` (desligado desde 02/12/2026) |
+| `pc/baixar_copias.py` | computador das cópias (o da MS; desde 02/12/2026, o que publica) | Baixa as cópias do dia (Prospecção, WhatsApp Leads e licenças do Assinador) e manda para o Google Drive ("Cópias fora do servidor", abaixo) |
 | `vercel_redirecionar.json` | Vercel | `vercel.json` de depois da virada: o endereço antigo leva para o novo (links de descadastro dos e-mails já enviados continuam valendo) |
 
 ## Configurações (conferido em 17/11/2026)
@@ -155,6 +155,31 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
   `ssh-keygen -t ed25519 -f ~/.ssh/ms_servidor -N ""`; cadastrar o conteúdo de `~/.ssh/ms_servidor.pub` no painel da
   Hostinger (VPS, Chaves SSH; as chaves já cadastradas continuam valendo) e testar com
   `ssh -i ~/.ssh/ms_servidor root@IP "uname -a"`.
+- **Cópias fora do servidor** (desde 02/12/2026 no computador que publica: o da MS quebrou, e as cópias do Google
+  Drive tinham parado em 28/11). A tarefa do Windows `SDR MS\Copias do servidor` roda de hora em hora, a partir das
+  08:15, o `dados/chamar_cron.ps1` (cópia de `servidor/pc/chamar_cron_servidor.ps1`), que 1 vez por dia chama o
+  `servidor/pc/baixar_copias.py`: as 3 cópias mais novas de cada sistema vão para `dados/backups` (as do WhatsApp
+  Leads e das licenças em subpastas) e para `Meu Drive\Backup Sistema MS\` (`Prospeccao`, `WhatsApp Leads`,
+  `Assinador Licencas`); ficam as 14 mais novas de cada. Resultado: linha "copias" em `dados/agendador.log` e
+  `dados/backups/baixar_saida.txt`. Depois de dias sem rodar: `.venv\Scripts\python.exe servidor\pc\baixar_copias.py
+  --ultimas 14`. As cópias só abrem com a senha do `dados/senha_backup.txt` do servidor: ela precisa estar guardada
+  também fora dele.
+  O relógio de reserva ficou desligado (sem `CRON_SECRET` no `dados/agendador.txt`): o servidor já chama o relógio a
+  cada minuto e a conferência diária religa se ele parar; e a chamada do computador não fica só de reserva, porque o
+  `app/relogio.py` só a dispensa quando quem chamou foi o cron da Vercel (faria rodadas a mais).
+  Para montar em outro computador: a chave do item acima, o `.venv` (`instalar.bat`), o Google Drive para computador
+  aberto com a conta da MS, `dados/agendador.txt` com a linha `SERVIDOR_IP=IP`, o `chamar_cron_servidor.ps1` copiado
+  para `dados/chamar_cron.ps1` e a tarefa (PowerShell, na pasta `prospeccao-parceiros`; o `conhost --headless` roda
+  sem abrir janela):
+
+  ```powershell
+  $ps1 = Join-Path (Get-Location) "dados\chamar_cron.ps1"
+  $acao = New-ScheduledTaskAction -Execute "conhost.exe" -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$ps1`""
+  $gatilho = New-ScheduledTaskTrigger -Daily -At 08:15
+  $gatilho.Repetition = (New-ScheduledTaskTrigger -Once -At 08:15 -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Hours 15)).Repetition
+  $ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
+  Register-ScheduledTask -TaskPath "\SDR MS\" -TaskName "Copias do servidor" -Action $acao -Trigger $gatilho -Settings $ajustes
+  ```
 - Registros: `journalctl -u prospeccao`, `-u prospeccao-relogio`, `-u whatsapp-leads`; acessos em `/var/log/caddy/`.
 - **Etapa 4 (30 dias depois, com o OK da Maria):** pausar o Supabase (guardar antes o último `/root/migracao/*.dump`) e
   manter a Vercel só redirecionando.

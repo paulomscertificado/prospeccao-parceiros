@@ -50,7 +50,7 @@ def no_servidor() -> int:
     if not ip or not acesso.CHAVE.is_file():
         falta = "o SERVIDOR_IP no arquivo dados/agendador.txt" if not ip else f"a chave do servidor ({acesso.CHAVE})"
         print(f"Este computador não tem o acesso ao servidor do sistema: falta {falta}. Nada foi mudado.")
-        print("Use o computador da MS que baixa as cópias de segurança do sistema, ou peça ajuda ao suporte.")
+        print("Use o computador que baixa as cópias de segurança do sistema, ou peça ajuda ao suporte.")
         return 1
     print(f"Entrando no servidor do sistema ({ip}). As perguntas a seguir vêm de lá.", flush=True)
     resultado = subprocess.run([acesso.programa("ssh"), "-t", *acesso.opcoes(), f"root@{ip}", NO_SERVIDOR])

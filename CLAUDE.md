@@ -26,8 +26,8 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
 - `app/templates/` e `app/static/`: telas Jinja2, CSS e JS.
 - `testes/`: pytest (cerca de 110 arquivos); `conftest.py` cria um banco SQLite temporário.
 - `servidor/`: instalação e rotinas do servidor (`instalar_servidor.sh`, `instalar_sistema.sh`, unidades systemd,
-  `Caddyfile.modelo`, `ms_manutencao.py`, `aviso_google.gs`); `servidor/pc/`: scripts que rodam no computador
-  (Git Bash), como o `enviar_codigo.sh` da publicação.
+  `Caddyfile.modelo`, `ms_manutencao.py`, `aviso_google.gs`); `servidor/pc/`: scripts que rodam no computador,
+  como o `enviar_codigo.sh` da publicação (Git Bash) e o `baixar_copias.py` das cópias.
 - `docs/`: `migracao-hostinger.md` (servidor e publicação), `manutencao-servidor.md`, `arquitetura.md`,
   `white-label.md`, `ia-sdr.md`, `renovacao.md`, `whatsapp-oficial.md`, `permissoes.md`.
 - Raiz: `.bat`/`.py` de uso no computador (instalar, iniciar, testar, backup, importar...); `api/index.py` e
@@ -73,8 +73,12 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   diária às 07:15 e 3 min depois de ligar (`docs/manutencao-servidor.md`).
 - Avisos: `app/alertas.py` (e-mail aos administradores: filas paradas, cópia que falhou, manutenção, API de licenças do
   Assinador); `.github/workflows/vigia.yml` confere `/api/saude` a cada 30 min; um Apps Script do Google
-  (`servidor/aviso_google.gs`) avisa se o servidor inteiro cair. O computador da MS baixa as cópias diárias e manda
-  para o Google Drive (`servidor/pc/baixar_copias.py`).
+  (`servidor/aviso_google.gs`) avisa se o servidor inteiro cair.
+- Cópias fora do servidor: desde 02/12/2026 é o computador que publica (o da MS quebrou) que baixa as cópias de todo
+  dia (Prospecção, WhatsApp Leads e licenças do Assinador) para `dados/backups` e para o Google Drive
+  (`Meu Drive\Backup Sistema MS`): tarefa do Windows `SDR MS\Copias do servidor`, de hora em hora a partir das 08:15,
+  → `dados/chamar_cron.ps1` → `servidor/pc/baixar_copias.py` (`docs/migracao-hostinger.md`, "Cópias fora do
+  servidor"). O relógio de reserva do computador ficou desligado (sem `CRON_SECRET` em `dados/agendador.txt`).
 - Publicar: testes → commit → push na `main` → num computador com a chave SSH do servidor (`~/.ssh/ms_servidor`):
   `bash servidor/pc/enviar_codigo.sh <IP>` e depois, no servidor, `instalar_sistema.sh sistema.mscertificados.com.br
   srv2170631.hstgr.cloud` (os dois endereços; comandos exatos em `docs/migracao-hostinger.md`, "Publicar"). O push NÃO

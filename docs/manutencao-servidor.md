@@ -20,7 +20,7 @@ agendamentos `servidor/ms-manutencao.*` e `servidor/ms-manutencao-conferir.*`. T
 | Todo dia (horário sorteado, ~06:00) | Atualizações de **segurança**, sem reiniciar | `apt-daily*.timer` (unattended-upgrades) |
 | **Todo dia às 07:15 e 3 minutos depois de o servidor ligar** | **Conferência**: serviços, agendamentos, endereços, cadeado, disco e cópias; serviço parado é reiniciado | `ms-manutencao-conferir.timer` |
 | **Todo domingo às 03:00** | **Manutenção semanal**: cópias, todas as atualizações, limpeza, reinício se precisar e conferência | `ms-manutencao.timer` |
-| Todo dia depois das 8h (com o computador da MS ligado) | Baixa as cópias do servidor e manda para o Google Drive | `dados/chamar_cron.ps1` (no computador) |
+| Todo dia depois das 8h (com o computador que publica ligado; até 28/11/2026 era o da MS) | Baixa as cópias do servidor (Prospecção, WhatsApp Leads e licenças) e manda para o Google Drive | Tarefa do Windows `SDR MS\Copias do servidor` → `dados/chamar_cron.ps1` (no computador; `docs/migracao-hostinger.md`, "Cópias fora do servidor") |
 | **A cada 5 minutos, no Google (fora do servidor)** | **Aviso de fora**: abre a tela de entrada; fora do ar por cerca de 10 minutos = e-mail | Apps Script "Aviso do servidor MS" (abaixo) |
 
 Domingo às 03:00 não tem campanha saindo (a Renovação só sai de segunda a sexta, das 10h às 18h, e o WhatsApp automático

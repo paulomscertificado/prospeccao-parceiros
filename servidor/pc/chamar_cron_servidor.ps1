@@ -1,10 +1,12 @@
 # Versao do dados\chamar_cron.ps1 para DEPOIS da virada para o servidor da Hostinger (docs\migracao-hostinger.md).
 # Na virada, este arquivo e copiado por cima de dados\chamar_cron.ps1; a tarefa do Agendador continua a mesma.
+# Desde 02/12/2026 (o computador da MS quebrou) roda no computador que publica, pela tarefa do Windows
+# "SDR MS\Copias do servidor", de hora em hora a partir das 08:15 (docs\migracao-hostinger.md, "Copias fora do servidor").
 # O que muda em relacao a versao da Vercel:
 # - o WhatsApp Leads NAO e mais religado neste computador (ele roda no servidor; dois ligados = mesmo numero em dois lugares);
 # - as copias de seguranca sao feitas no servidor; aqui so baixamos as de cada dia e mandamos para o Google Drive;
-# - o relogio do sistema roda no proprio servidor a cada minuto; este computador so chama de reserva (?reserva=1).
-# Le SITE, CRON_SECRET e SERVIDOR_IP de dados\agendador.txt e guarda o resultado em dados\agendador.log.
+# - o relogio do sistema roda no proprio servidor a cada minuto; a reserva daqui (?reserva=1) so com CRON_SECRET.
+# Le SERVIDOR_IP (e, para a reserva, SITE e CRON_SECRET) de dados\agendador.txt; guarda o resultado em dados\agendador.log.
 $pasta = Split-Path -Parent $MyInvocation.MyCommand.Path
 $cfg = @{}
 Get-Content (Join-Path $pasta "agendador.txt") | Where-Object { $_ -match "^[A-Z_]+=" } | ForEach-Object {
@@ -20,8 +22,8 @@ if ($wlAberto) {
     Add-Content -Path $log -Value ("{0:dd/MM HH:mm:ss} ATENCAO: o WhatsApp Leads esta ligado NESTE computador; feche-o (ele roda no servidor)" -f (Get-Date)) -Encoding utf8
 }
 
-# Copias de seguranca: 1 vez por dia, depois das 08:00, baixa do servidor as de hoje (Prospeccao e WhatsApp Leads)
-# e manda para o Google Drive. Se falhar, tenta de novo so depois de 2 horas.
+# Copias de seguranca: 1 vez por dia, depois das 08:00, baixa do servidor as de hoje (Prospeccao, WhatsApp Leads e
+# licencas do Assinador) e manda para o Google Drive. Se falhar, tenta de novo so depois de 2 horas.
 $backups = Join-Path $pasta "backups"
 $baixadaHoje = Join-Path $backups ("baixada_{0:yyyy-MM-dd}.txt" -f (Get-Date))
 $tentativa = Join-Path $backups "ultima_tentativa_baixar.txt"
@@ -34,14 +36,21 @@ if ((Get-Date).Hour -ge 8 -and -not (Test-Path $baixadaHoje) -and $podeTentar -a
     $p = Start-Process -FilePath $python -ArgumentList "-W", "ignore", "servidor\pc\baixar_copias.py" -WorkingDirectory $projeto `
         -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $backups "baixar_saida.txt") `
         -RedirectStandardError (Join-Path $backups "baixar_erros.txt")
-    if ($p.WaitForExit(600000) -and $p.ExitCode -eq 0) {
+    $null = $p.Handle  # segura o processo: sem isso o ExitCode pode voltar vazio
+    $ok = $p.WaitForExit(600000) -and $p.ExitCode -eq 0
+    $resultado = if ($ok) { "ok" } else { "ERRO (veja backups\baixar_saida.txt; tenta de novo em 2 horas)" }
+    Add-Content -Path $log -Value ("{0:dd/MM HH:mm:ss} copias: {1}" -f (Get-Date), $resultado) -Encoding utf8
+    if ($ok) {
         Set-Content -Path $baixadaHoje -Value ((Get-Date).ToString("o")) -Encoding utf8
         Get-ChildItem $backups -Filter "baixada_*.txt" | Where-Object { $_.Name -ne (Split-Path -Leaf $baixadaHoje) } | Remove-Item -ErrorAction SilentlyContinue
     }
 }
 
-# Reserva do relogio: o servidor chama a cada minuto; esta chamada so trabalha se ele parar (app/relogio.py).
-# Economia: pula se chamou ha menos de 50 s; fora do horario comercial, so a cada 5 minutos.
+# Reserva do relogio (?reserva=1): so com SITE e CRON_SECRET em agendador.txt. Desligada desde 02/12/2026: o servidor
+# chama o relogio sozinho a cada minuto (a conferencia diaria religa se ele parar), e esta chamada nao fica so de
+# reserva: o app/relogio.py so dispensa a reserva quando quem chamou ha pouco foi o cron da Vercel, entao ela faz
+# rodadas a mais. Economia: pula se chamou ha menos de 50 s; fora do horario comercial, so a cada 5 minutos.
+if (-not $cfg["SITE"] -or -not $cfg["CRON_SECRET"]) { exit }
 $marca = Join-Path $pasta "ultima_chamada.txt"
 $agora = Get-Date
 if (Test-Path $marca) {
