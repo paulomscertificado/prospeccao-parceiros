@@ -850,6 +850,12 @@ class Tarefa(DaAR, Base):
     canal: Mapped[str] = mapped_column(String(20), default="whatsapp")
     data: Mapped[date] = mapped_column(Date, index=True)
     hora: Mapped[str] = mapped_column(String(5), default="09:00")
+    # Toque que já estava atrasado e o sistema remarcou sozinho (vagas.replanejar, vagas_email.replanejar, feriados,
+    # feriados da Renovação, nova tentativa da API oficial): o dia e a hora que ele perdeu (a primeira vez); a Agenda
+    # (remarcar) e a correção de e-mail (campanhas.corrigir_email) limpam. Só para as telas
+    # Envios e Minha fila continuarem mostrando o atraso (pedido da Maria em 30/11/2026: "você está misturando os
+    # programados com os atrasados"). As filas e as vagas seguem data/hora, como antes.
+    atrasado_desde: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     acao: Mapped[str] = mapped_column(String(250), default="")
     assunto: Mapped[str] = mapped_column(String(200), default="")
     mensagem: Mapped[str] = mapped_column(Text, default="")

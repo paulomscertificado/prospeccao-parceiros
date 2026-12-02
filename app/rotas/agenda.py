@@ -255,6 +255,7 @@ def acao_tarefa(request: Request, tarefa_id: int, acao: str, resultado: str = Fo
         if nova:
             t.data = nova
             t.hora = (hora or t.hora)[:5]
+            t.atrasado_desde = None  # a pessoa escolheu o novo dia: deixa de aparecer como atrasado remarcado
             avisar(request, f"Remarcada para {nova:%d/%m/%Y}.")
     elif acao == "invalido" and lead:
         t.status, t.concluida_em, t.resultado = "feita", agora(), "Contato inválido"

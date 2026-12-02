@@ -1396,6 +1396,42 @@ DIAS_ATRASO_AUTOMATICO = 2  # toque com mais atraso que isto não sai sozinho (e
 # toques marcados para o mesmo dia, ou dois atrasados soltos juntos, com 3 minutos de diferença), com
 # horas_entre_contatos_email = 0 na nuvem. Cada canal tem o seu controle: um e-mail não segura o WhatsApp.
 HORAS_MINIMAS_FILA_AUTOMATICA = 20
+# Telas Envios e Minha fila (pedido da Maria em 30/11/2026: "você está misturando os programados com os atrasados"): o
+# toque está ATRASADO quando passou mais que isto da hora marcada e ele ainda não saiu, de hoje ou de outro dia. A fila
+# manda um WhatsApp a cada 8 a 12 minutos em cada número: sem a folga, quase todo envio apareceria atrasado por alguns
+# minutos antes de sair. Mudou? Mude também o "30 minutos" dos textos de envios.html, fila.html e do LEIAME.
+TOLERANCIA_ATRASO = timedelta(minutes=30)
+
+
+def momento_do_toque(dia: date, hora: str | None) -> datetime:
+    """O dia e a hora marcados do toque. Hora vazia ou inválida: 09:00, como as telas mostram."""
+    try:
+        return datetime(dia.year, dia.month, dia.day, int((hora or "")[:2]), int((hora or "")[3:5]))
+    except ValueError:
+        return datetime(dia.year, dia.month, dia.day, 9, 0)
+
+
+def atrasado_desde(t: Tarefa, momento: datetime) -> datetime | None:
+    """Desde quando o toque que ainda não saiu está atrasado (a hora que ele perdeu), ou None se não está. O que o
+    sistema remarcou porque estava atrasado continua atrasado, desde a primeira hora perdida (t.atrasado_desde)."""
+    if t.atrasado_desde is not None:
+        return t.atrasado_desde
+    marcado = momento_do_toque(t.data, t.hora)
+    return marcado if marcado < momento - TOLERANCIA_ATRASO else None
+
+
+def guardar_atraso(t: Tarefa, dia_antes: date, hora_antes: str | None, momento: datetime,
+                   falhou: bool = False) -> None:
+    """O sistema mudou sozinho o dia ou a hora do toque pendente `t`, que estava marcado para dia_antes às hora_antes.
+    Se ele já estava atrasado, guarda a hora que ele perdeu (só a primeira), para as telas continuarem mostrando o
+    atraso. `falhou`: o toque tentou sair na hora dele e não saiu (a nova tentativa vai para mais tarde): já conta como
+    atrasado, sem esperar a folga. Só para as telas: as filas e as vagas seguem t.data/t.hora."""
+    if t.status != "pendente" or t.atrasado_desde is not None or (t.data, t.hora) == (dia_antes, hora_antes):
+        return
+    antes = momento_do_toque(dia_antes, hora_antes)
+    ja_atrasado = (antes <= momento) if falhou else (antes < momento - TOLERANCIA_ATRASO)
+    if ja_atrasado:
+        t.atrasado_desde = antes
 
 
 def horas_minimas_automatico(db, canal: str = "whatsapp") -> int:
@@ -1925,7 +1961,8 @@ def corrigir_email(db, camp: Campanha, lead: Lead, novo: str, usuario: Usuario) 
         for t in parados:
             t.data = t.data + atraso
     for t in parados:
-        t.status, t.concluida_em, t.resultado = novo_status, None, ""
+        # o dia novo é da correção do time: o toque não fica como "remarcado pelo sistema" (30/11/2026)
+        t.status, t.concluida_em, t.resultado, t.atrasado_desde = novo_status, None, "", None
         feito["reativados"] += 1
 
     if devolvido and novo_status == "pendente":

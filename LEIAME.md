@@ -349,9 +349,18 @@ numa conversa sem fim. Se o mesmo lead mandar várias mensagens, tudo fica na me
 **Minha fila (menu):** mostra os seus disparos num lugar só, em 4 abas. Clicar no **nome da empresa** (ou no nome da
 campanha logo abaixo) abre a **campanha** daquele envio, já nas mensagens daquela empresa (em destaque); o mesmo vale
 na tela **Envios** e na **Agenda**. Quem não pode abrir aquela campanha vai para a ficha do lead. As abas:
-- **Próximos envios:** o que ainda vai sair, separado por dia (Atrasados, Hoje, Amanhã, os próximos dias) e na ordem
-  em que vai sair. Cada envio mostra a situação em destaque (ex.: "Aguardando seu clique", "WhatsApp em branco",
+- **Próximos envios:** o que ainda vai sair, separado por dia (Atrasados, Hoje, Amanhã, os próximos dias), pela hora
+  marcada. Cada envio mostra a situação em destaque (ex.: "Aguardando seu clique", "WhatsApp em branco",
   "Programado") e o botão certo: **Enviar** ou **Cadastrar WhatsApp**/**Cadastrar e-mail**, quando falta o contato.
+  **Atrasado** (desde 30/11/2026) é o envio que passou **mais de 30 minutos da hora marcada** e ainda não saiu, de hoje
+  ou de outro dia: ele fica só em **Atrasados**, em vermelho, com a hora que perdeu e há quanto tempo ("atrasado há
+  2 h", "atrasado há 3 dias"). O atrasado que o sistema **remarcou** sozinho para a próxima vaga (de hora em hora, por
+  feriado de quem envia, ou porque a API oficial recusou e ele tenta de novo mais tarde) continua em Atrasados, com a
+  situação **Remarcado**, a hora que perdeu e quando sai agora (ex.: "Era para 27/11 às 10:41 e não saiu: o sistema
+  remarcou para hoje às 16:21"). Se ele depende de você (um clique, um WhatsApp ou e-mail em branco), a situação mostra
+  o que falta. **Programado** é o que ainda não chegou na hora marcada (ao lado, quando ele sai). Quem remarca um envio
+  na **Agenda** escolhe o novo dia: ele deixa de aparecer como atrasado. Os envios remarcados antes de 30/11/2026 não
+  guardaram a hora que perderam: aparecem pela hora nova.
   Ao lado de **Programado** e de **Fora do horário** aparece **quando o envio sai sozinho** (ex.: "sai amanhã às
   08:41"): o horário marcado, ou quando completam 20 horas do último WhatsApp (ou e-mail) para a empresa, sempre dentro
   do horário de envio, em dia útil (a Renovação também respeita o horário e os feriados dela). A fila manda um por vez
@@ -362,9 +371,10 @@ na tela **Envios** e na **Agenda**. Quem não pode abrir aquela campanha vai par
   filtros da tela (pessoa, canal, campanha, período). O que não tem hora para sair (espera o seu clique ou um ajuste,
   como o WhatsApp em branco) aparece embaixo, separado. A fila manda um por vez em cada número, com pausas: numa hora
   cheia, parte sai na hora seguinte (as campanhas aprovadas desde 23/11/2026 já entram nas vagas do número).
-  Para achar um envio, use os filtros: **Quando** (todos, hoje e atrasados, atrasados, hoje, amanhã, próximos dias),
-  **Situação**, a **campanha** e a **busca pelo nome da empresa**. Cada filtro mostra quantos envios há nele;
-  **Limpar filtros** volta a mostrar tudo.
+  Para achar um envio, use os filtros: **Quando** (todos, atrasados, hoje, amanhã, próximos dias: depois de amanhã),
+  **Situação**, a **campanha** e a **busca pelo nome da empresa**. Cada filtro mostra quantos envios há nele. No
+  **Quando**, cada envio fica em um só período: atrasados + hoje + amanhã + próximos dias = todos. **Limpar filtros**
+  volta a mostrar tudo.
   **Cancelar:** o botão vermelho **Cancelar** de cada envio tira só aquele envio da fila (ele não sai mais; os outros
   toques da empresa continuam). Com um filtro escolhido aparece também **Cancelar os N envios mostrados**, para
   cancelar de uma vez, por exemplo, todos os atrasados de uma campanha. O sistema pede confirmação antes.
@@ -373,7 +383,7 @@ na tela **Envios** e na **Agenda**. Quem não pode abrir aquela campanha vai par
 - **Registro dos disparos:** disparos e testes.
 
 Os números do topo também são atalhos: clique em **Atrasados** para ver só os atrasados, em **Para sair hoje** para
-ver os de hoje e os atrasados. Admin e gestor podem ver a fila de outra pessoa ou da equipe toda.
+ver os de hoje que ainda estão no horário. Admin e gestor podem ver a fila de outra pessoa ou da equipe toda.
 
 **Oportunidades (menu 🔥):** os leads que responderam. O número vermelho ao lado de **Oportunidades** no menu é
 quantas oportunidades **novas** esperam atendimento na sua marca (as mesmas da aba **Novas**); os avisos do sininho
@@ -1142,7 +1152,7 @@ permissão, a conta para de enviar na hora.
 | "Connection unexpectedly closed" ao testar o e-mail | É senha errada: o Google fecha a conexão em vez de avisar. Use a **senha de app** de 16 letras (não a senha normal) |
 | "O Google recusou a senha" | Use a **senha de app** (16 letras) da conta de envio, não a senha normal (Configurações > E-mail mostra o passo a passo) |
 | E-mails caindo no spam | Configurações > E-mail mostra o que falta no DNS (DKIM e DMARC); comece com poucos e-mails por dia |
-| Ver se o e-mail/WhatsApp já foi para o lead | Menu **Envios**, em abas: **Enviados** (tudo o que saiu, separado por dia, com a situação: na fila, enviada, não saiu, respondeu; e os testes da campanha, marcados com 🧪, que vão só para quem testou) e **Próximos envios** (o que ainda vai sair, com o motivo: a hora mostrada é a programada; "atrasado" + "Aguardando seu clique" quer dizer que ainda não saiu). Filtros por período, situação, canal, campanha e nome da empresa; o número **Aguardando seu clique** no topo mostra o que precisa de um clique hoje. Na campanha: **Andamento por empresa**. Na ficha do lead: **Envios para este lead** |
+| Ver se o e-mail/WhatsApp já foi para o lead | Menu **Envios**, em abas: **Enviados** (tudo o que saiu, separado por dia, com a situação: na fila, enviada, não saiu, respondeu; e os testes da campanha, marcados com 🧪, que vão só para quem testou) e **Próximos envios** (o que ainda vai sair, com o motivo: "atrasado" = passou mais de 30 minutos da hora marcada e ainda não saiu, mostrado com a hora que perdeu, também quando o sistema o remarcou; "Programado" = a hora marcada ainda não chegou). Filtros por período, situação, canal, campanha e nome da empresa; o número **Aguardando seu clique** no topo mostra o que precisa de um clique hoje. Na campanha: **Andamento por empresa**. Na ficha do lead: **Envios para este lead** |
 | Arquivar ou excluir uma campanha | Na lista de campanhas (ou dentro da campanha): **Arquivar** tira da lista (veja em "Arquivadas"); **Excluir** apaga a campanha e cancela o que estava programado. As empresas continuam em Leads. Cada pessoa vê e mexe só nas próprias campanhas (administrador e gestor veem todas) |
 | Não vejo as campanhas da equipe | A lista abre em **Só as minhas**. Clique em **Todas** e escolha **Toda a equipe** no seletor à direita (ou clique em **Ver as campanhas da equipe**, que aparece quando a lista está vazia). As arquivadas ficam em **Arquivadas**, e as da Renovação, na tela **Renovação**. Cada usuário vê só as campanhas da própria marca, e o vendedor só as dele |
 | Onde envio os WhatsApps da campanha? | Dentro da campanha aprovada, em **WhatsApp de hoje**: um botão por mensagem, sai pelo seu número |

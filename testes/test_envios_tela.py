@@ -58,7 +58,7 @@ def test_envios_mostra_teste_da_campanha_e_o_que_espera_clique(cliente):
     proximos = _aba(cliente.get(f"/envios?aba=proximos&campanha={camp_id}").text, "proximos")
     assert "Leandro Frio Envios Tela" in proximos and "Aguardando seu clique" in proximos and "atrasado há 1 dia" in proximos
     assert "Enviar por WhatsApp" in proximos
-    assert 'href="/envios?aba=proximos&amp;quando=ate_hoje&amp;situacao=clique"' in pagina  # atalho no topo
+    assert 'href="/envios?aba=proximos&amp;situacao=clique"' in pagina  # atalho no topo
 
     so_testes = _aba(cliente.get("/envios?status=teste").text, "enviados")
     assert "Teste da campanha" in so_testes and "Contábil Enviada Ontem Tela" not in so_testes
@@ -66,8 +66,11 @@ def test_envios_mostra_teste_da_campanha_e_o_que_espera_clique(cliente):
     assert "Leandro Frio Envios Tela" in _aba(da_campanha, "proximos")
     # busca sem acento acha "Contábil"
     assert "Contábil Enviada Ontem Tela" in _aba(cliente.get("/envios?busca=contabil enviada ontem").text, "enviados")
-    clique = _aba(cliente.get(f"/envios?aba=proximos&situacao=clique&quando=ate_hoje&campanha={camp_id}").text, "proximos")
+    clique = _aba(cliente.get(f"/envios?aba=proximos&situacao=clique&quando=atrasados&campanha={camp_id}").text,
+                  "proximos")
     assert "Leandro Frio Envios Tela" in clique
+    hoje = _aba(cliente.get(f"/envios?aba=proximos&quando=hoje&campanha={camp_id}").text, "proximos")
+    assert "Leandro Frio Envios Tela" not in hoje  # o atrasado fica só em Atrasados (30/11/2026)
     with sessao() as db:  # não deixa o toque na fila dos outros testes
         camp = db.get(Campanha, camp_id)
         camp.status = "pausada"

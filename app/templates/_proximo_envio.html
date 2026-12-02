@@ -76,8 +76,9 @@
 {# Um toque que ainda vai sair: hora, empresa, canais (ver e editar a mensagem), situação e o botão certo. #}
 {% macro linha_proximo(p, voltar) %}{% set t = p.t %}{% set canais_t = canais_do_toque(t) %}
 <div class="linha-fila linha-prox">
-  <div class="quando {{ 'atrasado' if p.atrasado }}"><span class="hora-grande">{{ t.hora or '09:00' }}</span><br>{{ t.data.strftime('%d/%m/%Y') }}
-    {% if p.atrasado %}<br>atrasado há {{ p.dias }} dia{{ 's' if p.dias > 1 }}{% endif %}</div>
+  {# atrasado: a hora que ele perdeu (no remarcado pelo sistema, a de antes de remarcar) e há quanto tempo #}
+  <div class="quando {{ 'atrasado' if p.atrasado }}">{% if p.atrasado %}<span class="hora-grande">{{ p.atrasado_desde.strftime('%H:%M') }}</span><br>{{ p.atrasado_desde.strftime('%d/%m/%Y') }}
+    <br>{{ p.atraso }}{% else %}<span class="hora-grande">{{ t.hora or '09:00' }}</span><br>{{ t.data.strftime('%d/%m/%Y') }}{% endif %}</div>
   <div>{% if t.lead %}{{ link_do_aviso(t.campanha_id, t.lead.id, t.lead.empresa, True) }}{% else %}—{% endif %}
     <div class="pequeno suave">{{ link_da_campanha(t.campanha_id, t.lead_id, nomes_camp.get(t.campanha_id, '')) }} · {{ config.ANGULOS.get(t.angulo, t.acao) }}</div></div>
   <div class="canais-toque">{% for c in canais_t %}{% set at = texto_do_canal(t, c) %}

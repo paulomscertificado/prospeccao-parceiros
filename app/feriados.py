@@ -329,7 +329,12 @@ def adiar_se_feriado(db, t, pessoa=None, hoje: date | None = None) -> str:
     limite = _limite_da_renovacao(db, t)
     if limite is not None and data >= limite:
         return ""
+    from . import campanhas
+    from .banco import agora
+
+    antes = (t.data, t.hora)
     t.data, t.hora = data, hora
+    campanhas.guardar_atraso(t, *antes, agora())  # o atrasado continua aparecendo como atrasado (30/11/2026)
     return nome
 
 
@@ -341,11 +346,12 @@ def remarcar(db, hoje: date | None = None, pessoas: set[int] | None = None) -> i
     mudaram."""
     from sqlalchemy.orm import selectinload
 
-    from . import cadencias, conexoes
-    from .banco import usar_config_da_ar
+    from . import cadencias, campanhas, conexoes
+    from .banco import agora, usar_config_da_ar
     from .modelos import Campanha, Tarefa
 
     hoje = hoje or date.today()
+    momento = agora()
     ate = hoje + timedelta(days=DIAS_REMARCAR)
     anos = tuple(sorted({hoje.year, ate.year}))
     candidatos = _dias_que_podem_ser_feriado(db, anos)
@@ -373,6 +379,7 @@ def remarcar(db, hoje: date | None = None, pessoas: set[int] | None = None) -> i
         antes[t.id] = (t.data, t.hora or "")
         t.data, t.hora = cadencias.dia_e_hora_futuros(db, t.data, minimo=minimo, maximo=maximo,
                                                       feriados=frozenset(da_pessoa(db, pessoa, anos)))
+        campanhas.guardar_atraso(t, *antes[t.id], momento)  # o atrasado continua aparecendo como atrasado
         grupos.add((t.campanha_id, t.lead_id))
         mudou += 1
     usar_config_da_ar(db, None)

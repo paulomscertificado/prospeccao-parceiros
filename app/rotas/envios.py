@@ -161,12 +161,13 @@ def tela_envios(request: Request, canal: str = "", status: str = "", campanha: s
                      or_(Tarefa.canal.in_(canais),
                          *([Tarefa.mensagem_whatsapp != ""] if "whatsapp" in canais else []),
                          *([Tarefa.mensagem_email != ""] if "email" in canais else [])),
-                     Tarefa.data <= hoje + timedelta(days=7)))
+                     # o atrasado que o sistema remarcou aparece em Atrasados mesmo com a vaga nova longe (30/11/2026)
+                     or_(Tarefa.data <= hoje + timedelta(days=7), Tarefa.atrasado_desde.is_not(None))))
     if ids_visiveis is not None:
         prox_q = prox_q.where(or_(Lead.vendedor_id.in_(sorted(ids_visiveis)), Campanha.usuario_id.in_(sorted(ids_visiveis))))
     if lead_id:
         prox_q = prox_q.where(Tarefa.lead_id == lead_id)
-    tarefas = db.execute(prox_q.options(selectinload(Tarefa.lead)).order_by(Tarefa.data, Tarefa.hora, Tarefa.id)
+    tarefas = db.execute(prox_q.options(selectinload(Tarefa.lead)).order_by(*fila.ORDEM_DA_FILA)  # atrasados primeiro
                          .limit(fila.LIMITE_PENDENTES)).scalars().all()
     no_horario = mensagens.dentro_do_horario(db)
     conversaram = campanhas.leads_que_conversaram(db, [t.lead_id for t in tarefas if t.canal == "whatsapp"])

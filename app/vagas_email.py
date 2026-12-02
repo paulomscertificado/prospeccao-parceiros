@@ -450,7 +450,11 @@ def replanejar(db, hoje: date | None = None, so_campanhas: set | None = None) ->
                 return ((lista[0].campanha_id, lista[0].lead_id) not in comecou,
                         min((t.data, t.hora or "", t.id or 0) for t in lista))
 
+            antes = {t.id: (t.data, t.hora) for t in tarefas}
             movidos += planejar(db, tarefas, hoje, ordem=ordem)["movidos"]
+            momento = agora()
+            for t in tarefas:  # o atrasado que mudou de lugar continua aparecendo como atrasado (30/11/2026)
+                campanhas.guardar_atraso(t, *antes[t.id], momento)
     finally:
         usar_config_da_ar(db, anterior)
     if movidos:

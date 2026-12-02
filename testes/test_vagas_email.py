@@ -312,6 +312,11 @@ def test_replanejar_leva_atrasados_e_dia_lotado(cliente):
         movidos = vagas_email.replanejar(db, so_campanhas=ids)
         assert movidos >= 7
         assert atrasado.data >= hoje and zap_ja_saiu.data >= hoje  # atrasados: para a próxima vaga
+        # o atrasado remarcado guarda a hora que perdeu: as telas continuam mostrando o atraso (30/11/2026)
+        assert atrasado.atrasado_desde == datetime(ontem.year, ontem.month, ontem.day, 10, 41)
+        assert zap_ja_saiu.atrasado_desde == datetime(ontem.year, ontem.month, ontem.day, 11, 58)
+        assert espera_zap.atrasado_desde is None  # não mudou de lugar: o atraso aparece pela própria data
+        assert seguinte.atrasado_desde is None  # só andou para manter o espaço: não estava atrasado
         assert (seguinte.data - atrasado.data).days >= 2  # o e-mail seguinte manteve o espaço
         assert espera_zap.data == ontem  # sai já, sem esperar o WhatsApp (17/11/2026)
         assert parado_renovacao.data == ontem  # Renovação: renovacao.ajustar_a_etapa cuida (tem prazo)

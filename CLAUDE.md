@@ -48,13 +48,17 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   (mesmo servidor), pela ponte. A Renovação pode sair pela API oficial da Meta.
 - Vagas (`app/vagas.py`): ao aprovar, cada WhatsApp entra numa vaga do número (pelo ritmo, no horário de envio da
   marca). De hora em hora, os atrasados de dias anteriores e as horas lotadas vão para a próxima vaga.
+- Atrasado x Programado (Envios e Minha fila, `app/rotas/fila.py`): atrasado = passou mais de 30 min da hora marcada
+  (`campanhas.TOLERANCIA_ATRASO`) ou foi remarcado pelo sistema (`Tarefa.atrasado_desde`, gravado por
+  `campanhas.guardar_atraso`); filtros Atrasados | Hoje | Amanhã | Próximos dias sem repetir.
 - Telas: Envios (enviados, próximos, regras), Minha fila, Conversas, Oportunidades, Empresas novas, Renovação,
   Campanhas, Configurações e Painel master (Admin Master: a plataforma e as marcas).
 - White label: cada marca (AR, tabela `tenants`) tem configurações próprias (`configuracoes_ar`) e visual
   (`marcas_ar`); o filtro por marca nas consultas é automático (`isolamento.py`).
 
 ## Banco de dados (tabelas principais)
-- `leads` (empresas e contatos), `campanhas`, `tarefas` (toques das campanhas e agenda: data, hora, canal, status),
+- `leads` (empresas e contatos), `campanhas`, `tarefas` (toques das campanhas e agenda: data, hora, canal, status;
+  `atrasado_desde` = a hora que o toque perdeu, só para as telas),
   `mensagens` (envios e respostas), `historico` (linha do tempo do lead), `oportunidades` (lead que respondeu).
 - `usuarios`, `equipes`, `papeis`, `permissoes_papel`, `excecoes_permissao`, `conexoes_whatsapp`, `contas_email`,
   `contas_whatsapp_oficial`.

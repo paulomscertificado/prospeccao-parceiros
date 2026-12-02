@@ -264,6 +264,10 @@ def test_replanejar_leva_atrasados_e_hora_lotada(cliente):
             _toque(db, auto, dono, hoje - timedelta(days=4), "09:13", status="feita", lead=t.lead)
         movidos = vagas.replanejar(db, so_campanhas={auto.id, clique.id, renovacao.id})
         assert movidos >= 1 and atrasado.data >= hoje
+        # o atrasado remarcado guarda a hora que perdeu: as telas continuam mostrando o atraso (30/11/2026)
+        assert atrasado.atrasado_desde == datetime(ontem.year, ontem.month, ontem.day, 10, 41)
+        assert seguinte.atrasado_desde is None  # só andou para manter o espaço: não estava atrasado
+        assert all(t.atrasado_desde is None for t in lotada)  # hora lotada num dia que ainda vem: não é atraso
         assert (seguinte.data - atrasado.data).days >= 2  # o toque seguinte manteve o espaço
         assert parado_clique.data == ontem      # campanha que espera o clique: o atraso é o clique
         assert parado_renovacao.data == ontem   # Renovação: renovacao.ajustar_a_etapa cuida (tem prazo)

@@ -49,10 +49,10 @@
 </form>
 
 <div class="kpis-fila">
-  <a class="kpi destaque kpi-link" href="{{ url_fila(aba='proximos', periodo='ate_hoje', situacao='', campanha='', busca='') }}" title="Ver os toques de hoje e os atrasados">
-    <div class="rotulo">Para sair hoje</div><div class="valor">{{ resumo.hoje }}</div><div class="detalhe">toques de hoje e atrasados</div></a>
+  <a class="kpi destaque kpi-link" href="{{ url_fila(aba='proximos', periodo='hoje', situacao='', campanha='', busca='') }}" title="Ver os toques de hoje que ainda vão sair">
+    <div class="rotulo">Para sair hoje</div><div class="valor">{{ resumo.hoje }}</div><div class="detalhe">toques de hoje, ainda no horário</div></a>
   <a class="kpi kpi-link" href="{{ url_fila(aba='proximos', periodo='atrasados', situacao='', campanha='', busca='') }}" title="Ver só os atrasados">
-    <div class="rotulo">Atrasados</div><div class="valor" style="{{ 'color:var(--erro)' if resumo.atrasados }}">{{ resumo.atrasados }}</div><div class="detalhe">de dias anteriores</div></a>
+    <div class="rotulo">Atrasados</div><div class="valor" style="{{ 'color:var(--erro)' if resumo.atrasados }}">{{ resumo.atrasados }}</div><div class="detalhe">passaram da hora e não saíram</div></a>
   <a class="kpi kpi-link" href="{{ url_fila(aba='fila') }}" title="Ver o que está na fila do WhatsApp agora">
     <div class="rotulo">Na fila do WhatsApp</div><div class="valor">{{ resumo.na_fila }}</div><div class="detalhe">saindo um por vez</div></a>
   <a class="kpi kpi-link" href="{{ url_fila(aba='historico') }}" title="Ver o histórico dos envios">
@@ -93,7 +93,7 @@
     {% for chave, info in SITUACOES.items() %}{% if contagem_situacao[chave] or situacao == chave %}
     <a class="chip-f {{ 'ativo' if situacao == chave }}" href="{{ url_fila(situacao=chave) }}"><span class="ponto {{ info[1] }}"></span>{{ info[0] }} <span class="n">{{ contagem_situacao[chave] }}</span></a>{% endif %}{% endfor %}
   </div>
-  <p class="pequeno suave" style="margin:4px 0 0">Toques das campanhas ativas: atrasados, de hoje e dos próximos 7 dias, na ordem em que vão sair.
+  <p class="pequeno suave" style="margin:4px 0 0">Toques das campanhas ativas: atrasados, de hoje e dos próximos 7 dias, pela hora marcada. <b>Atrasado</b>: passou mais de 30 minutos da hora marcada e ainda não saiu (o que o sistema remarcou para a próxima vaga continua em Atrasados, com a hora que perdeu). <b>Programado</b>: a hora marcada ainda não chegou (ao lado, quando ele sai). Cada envio aparece em um só período: a soma dá o Todos.
     {% if filtrando %}Mostrando <b>{{ [total_filtrados, limite_mostrar]|min }}</b> de {{ pendentes|length }}.{% endif %}
     {% if total_filtrados > limite_mostrar %}<b>Aparecem os {{ limite_mostrar }} primeiros de {{ total_filtrados }}:</b> use os filtros para achar os outros.{% endif %}</p>
   {% if filtrando %}<div style="margin:8px 0 0">{{ cancelar_mostrados(ids_mostrados, '/fila' ~ ('?' ~ request.url.query if request.url.query else '')) }}</div>{% endif %}
@@ -102,7 +102,7 @@
   {% if por_hora.dias or sem_hora %}
   <div class="por-hora">
     <h3>Quantos saem por hora</h3>
-    <p class="pequeno suave" style="margin:0 0 6px">Pelo horário previsto de cada envio, com os filtros de cima. A fila manda um
+    <p class="pequeno suave" style="margin:0 0 6px">Pelo horário previsto de cada envio, com os filtros de cima, nos próximos 7 dias. A fila manda um
       por vez, com pausas: numa hora cheia, parte sai na hora seguinte.</p>
     {% for d in por_hora.dias %}
     <details {{ 'open' if loop.index <= 2 }}>

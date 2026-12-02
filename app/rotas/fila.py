@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timedelta
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import autorizacao, campanhas, config, mensagens, sdr, util
@@ -28,15 +28,21 @@ def _numero_da_pessoa(db, usuario: Usuario) -> str:
 
 
 ABAS = ("proximos", "fila", "historico", "registro")
-PERIODOS = [("todos", "Todos"), ("ate_hoje", "Hoje e atrasados"), ("atrasados", "Atrasados"), ("hoje", "Hoje"),
-            ("amanha", "Amanhã"), ("proximos", "Próximos dias")]
+# Quando: cada toque fica em um só (a soma dá o Todos). Atrasado = passou mais de campanhas.TOLERANCIA_ATRASO da hora
+# marcada e ainda não saiu, ou foi remarcado pelo sistema porque estava atrasado; fica só em Atrasados. Pedido da Maria
+# em 30/11/2026 ("você está misturando os programados com os atrasados.... está calculando errado"): antes havia "Hoje
+# e atrasados" (os de hoje que ainda iam sair junto com os atrasados) e "Próximos dias" contava também os de amanhã.
+PERIODOS = [("todos", "Todos"), ("atrasados", "Atrasados"), ("hoje", "Hoje"), ("amanha", "Amanhã"),
+            ("proximos", "Próximos dias")]
 # Situação de cada toque que ainda não saiu: (rótulo curto do filtro, cor do selo). Nesta ordem na tela.
+# "Programado" é só o que ainda vai sair no horário marcado; o atrasado que o sistema remarcou é "Remarcado".
 SITUACOES = {
     "clique": ("Aguardando seu clique", "selo-alerta"),
     "sem_whatsapp": ("WhatsApp em branco", "selo-erro"),
     "sem_email": ("Sem e-mail", "selo-erro"),
     "email_manual": ("E-mail só pelo Disparar", "selo-alerta"),
     "horario": ("Fora do horário", "selo-baixo"),
+    "remarcado": ("Remarcado", "selo-alerta"),
     "programado": ("Programado", "selo-azul"),
     "rodada": ("Sai na próxima rodada", "selo-ok"),
     "sozinho": ("Sai sozinho", "selo-ok"),
@@ -45,6 +51,18 @@ SITUACOES = {
 DIAS_SEMANA = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
 LIMITE_PENDENTES = 600  # toques olhados por vez (atrasados primeiro)
 LIMITE_MOSTRAR = 200    # toques mostrados de uma vez (a página não pode ficar pesada; os filtros acham o resto)
+# Ordem dos toques nas telas (Minha fila e Envios): pelo dia e pela hora que o toque perdeu ou, se não perdeu, pelos
+# marcados. Assim todos os atrasados vêm primeiro, o mais antigo antes, e os limites acima nunca cortam um atrasado no
+# lugar de um que está no horário (no dia de hoje, quem passou da hora vem antes de quem ainda está no horário). O
+# remarcado pelo sistema (atrasado_desde, numa vaga nova às vezes dias à frente) entra pela hora que perdeu; os outros
+# seguem pelo dia e pela hora marcados, como antes. "HH:MM" de atrasado_desde: o texto da data e hora (AAAA-MM-DD
+# HH:MM:SS, no SQLite e no PostgreSQL), a partir do 12º caractere.
+ORDEM_DA_FILA = (func.coalesce(func.date(Tarefa.atrasado_desde), Tarefa.data),
+                 func.coalesce(func.substr(cast(Tarefa.atrasado_desde, String), 12, 5), Tarefa.hora), Tarefa.id)
+
+
+# O e-mail das Empresas novas espera o WhatsApp da empresa só até acabar o dia dele (_previsao)
+SEM_ESPERAR = "se o WhatsApp não sair até o fim do dia do e-mail, o e-mail sai sem esperar"
 
 
 def _marcado(t: Tarefa) -> datetime:
@@ -73,10 +91,20 @@ def _previsao(t: Tarefa, recentes, recentes_email, espera_whatsapp, automaticas,
         mudou = (f"sai quando completar {horas} h do último {'e-mail' if t.canal == 'email' else 'WhatsApp'} para a "
                  "empresa (nunca dois no mesmo dia)")
     if t.canal == "email" and t.id in espera_whatsapp:
-        zaps = [p for m, p in (previsto_zap or {}).get((t.campanha_id, t.lead_id), []) if m <= _marcado(t)]
-        if not zaps:
-            return None, ""  # o WhatsApp da empresa ainda não tem horário: o e-mail sai depois dele
-        base = max([base] + zaps)
+        antes = [(m, p) for m, p in (previsto_zap or {}).get((t.campanha_id, t.lead_id), []) if m <= _marcado(t)]
+        if not antes:
+            return None, ""  # os WhatsApps da empresa não estão na lista: sem como saber quando ele sai
+        # a fila de e-mail segura o e-mail enquanto a empresa tem WhatsApp antes dele (com até 2 dias de atraso no dia
+        # do e-mail), mas só até acabar o dia do e-mail: depois disso ele sai sem esperar
+        # (campanhas._whatsapp_da_empresa_pendente). O WhatsApp sem horário (espera um clique ou um ajuste) segura o
+        # e-mail até lá (30/11/2026)
+        limite = t.data - timedelta(days=campanhas.DIAS_ATRASO_AUTOMATICO)
+        saidas = [p for m, p in antes if m.date() >= limite]
+        if saidas:
+            fim_do_dia = datetime.combine(t.data + timedelta(days=1), time(0, 0))
+            espera_ate = min(fim_do_dia, max(p or fim_do_dia for p in saidas))
+            if espera_ate > base:  # quem dá a hora é o WhatsApp (ou o fim do dia), não as 20 h do e-mail
+                base, mudou = espera_ate, (SEM_ESPERAR if espera_ate == fim_do_dia else "")
     renovacao = isinstance(automaticas, dict) and automaticas.get(t.campanha_id) == "renovacao"
     previsto = janela.proxima(base, renovacao, t.canal)
     if previsto and previsto > base + timedelta(minutes=1) and not mudou:
@@ -139,11 +167,14 @@ def situacao_e_previsao(t: Tarefa, hoje: date, no_horario: bool, conversaram: se
         if not email_auto:
             return "email_manual", "Envio automático de e-mail desligado: use Disparar campanha e-mail", None
         if not no_horario:
-            return "horario", "Aguardando o horário de envio", previsto
+            espera = f" e o WhatsApp desta empresa; {SEM_ESPERAR}" if mudou == SEM_ESPERAR else ""
+            return "horario", "Aguardando o horário de envio" + espera, previsto
         if t.data == hoje and (t.hora or "00:00") > agora().strftime("%H:%M"):
-            return "programado", f"Programado para hoje às {t.hora}{depois}", previsto
+            depois_do_zap = " (depois do WhatsApp desta empresa)" if t.id in espera_whatsapp else ""
+            return "programado", f"Programado para hoje às {t.hora}{depois_do_zap}{depois}", previsto
         if t.id in espera_whatsapp:
-            return "programado", "Sai sozinho depois do WhatsApp desta empresa (o WhatsApp tem prioridade)", previsto
+            return ("programado", "Sai sozinho depois do WhatsApp desta empresa (o WhatsApp tem prioridade)" + depois,
+                    previsto)
         if lead.id in recentes_email:
             return "programado", ("Sai sozinho depois: a empresa recebeu e-mail há menos de "
                                   f"{campanhas.HORAS_MINIMAS_FILA_AUTOMATICA} h (nunca dois no mesmo dia)"), previsto
@@ -166,6 +197,9 @@ def situacao_e_previsao(t: Tarefa, hoje: date, no_horario: bool, conversaram: se
             return "sozinho", f"Sai sozinho: {campanhas.motivo_automatico(automaticas, t.campanha_id)} (um por vez, com pausas)", None
         return "sozinho", "Sai sozinho (contato já conversou com a empresa)", None
     if t.campanha_id in automaticas:
+        if not whats_auto:  # não é atraso: a fila automática do WhatsApp está desligada (30/11/2026)
+            return "clique", ('Aguardando seu clique: "A fila manda o WhatsApp sozinha" está desligado em '
+                              "Configurações"), None
         return "clique", (f"Aguardando seu clique: atrasado mais de {campanhas.DIAS_ATRASO_AUTOMATICO} dias, "
                           "não sai sozinho"), None
     return "clique", "Aguardando seu clique (WhatsApp de hoje ou Disparar campanha WhatsApp)", None
@@ -181,26 +215,67 @@ def _situacao(t: Tarefa, hoje: date, no_horario: bool, conversaram: set[int], em
     return chave, motivo
 
 
+def texto_do_atraso(desde: datetime, momento: datetime) -> str:
+    """"atrasado há 3 dias" (de outro dia), "atrasado há 2 h" ou "atrasado há 45 min" (de hoje)."""
+    dias = (momento.date() - desde.date()).days
+    if dias > 0:
+        return f"atrasado há {dias} dia{'s' if dias > 1 else ''}"
+    minutos = max(0, int((momento - desde).total_seconds()) // 60)
+    return f"atrasado há {minutos // 60} h" if minutos >= 60 else f"atrasado há {minutos} min"
+
+
 def itens_da_fila(tarefas, hoje: date, no_horario: bool, conversaram, email_auto: bool, whats_auto: bool, automaticas,
                   com_anterior, recentes, espera_whatsapp, recentes_email, janela=None) -> list[dict]:
     """Situação, explicação e horário previsto de saída de cada toque (Minha fila e Envios), na ordem recebida. Os
-    WhatsApps são calculados primeiro: o e-mail das Empresas novas que espera o WhatsApp da empresa sai depois dele."""
+    WhatsApps são calculados primeiro: o e-mail das Empresas novas que espera o WhatsApp da empresa sai depois dele.
+    Atrasado (pedido da Maria em 30/11/2026): passou mais de campanhas.TOLERANCIA_ATRASO da hora marcada e ainda não
+    saiu, de hoje ou de outro dia, ou foi remarcado pelo sistema porque estava atrasado (campanhas.atrasado_desde).
+    "Programado" fica só para o que ainda vai sair no horário: o atrasado que espera as 20 h ou o WhatsApp da empresa
+    aparece como "Sai sozinho" (com o horário previsto ao lado) e o remarcado pelo sistema como "Remarcado"."""
     calculado, previsto_zap = {}, {}
+    momento = agora()
     for t in sorted(tarefas, key=lambda t: t.canal != "whatsapp"):
         chave, motivo, previsto = situacao_e_previsao(
             t, hoje, no_horario, conversaram, email_auto, whats_auto, automaticas, com_anterior, recentes,
             espera_whatsapp, recentes_email, janela, previsto_zap)
-        if previsto and t.canal == "whatsapp":
-            previsto_zap.setdefault((t.campanha_id, t.lead_id), []).append((_marcado(t), previsto))
+        if t.canal == "whatsapp" and t.data >= hoje - timedelta(days=campanhas.DIAS_ATRASO_AUTOMATICO):
+            # quando o WhatsApp sai, para o e-mail das Empresas novas que espera por ele (a fila de e-mail segura o
+            # e-mail enquanto a empresa tem WhatsApp antes dele, com até 2 dias de atraso): o previsto, agora (sai na
+            # próxima rodada da fila) ou None (espera um clique ou um ajuste: o e-mail também espera) (30/11/2026)
+            saida = previsto or (max(_marcado(t), momento) if chave in SAEM_NA_RODADA else None)
+            previsto_zap.setdefault((t.campanha_id, t.lead_id), []).append((_marcado(t), saida))
         calculado[t.id] = (chave, motivo, previsto)
     itens = []
     for t in tarefas:
-        chave, motivo, previsto = calculado[t.id]
+        calculada, motivo, previsto = calculado[t.id]
+        chave = calculada
+        desde = campanhas.atrasado_desde(t, momento)
+        if desde is not None and t.atrasado_desde is not None:  # estava atrasado e o sistema remarcou
+            agora_sai = quando_sai(campanhas.momento_do_toque(t.data, t.hora), hoje)
+            era = f"Era para {desde:%d/%m} às {desde:%H:%M} e não saiu: o sistema remarcou para {agora_sai}"
+            marcado = next((m for m in (f"Programado para hoje às {t.hora}",
+                                        f"Programado para {t.data:%d/%m} às {t.hora or '09:00'}")
+                            if calculada == "programado" and motivo.startswith(m)), None)
+            motivo = (era + motivo[len(marcado):]) if marcado else f"{era}. {motivo}"
+            if chave in REMARCADO_SAI_SOZINHO:  # o que depende de você (clique, contato em branco...) fica à mostra
+                chave = "remarcado"
+        elif desde is not None and chave == "programado":
+            chave = "sozinho"  # passou da hora: sai sozinho depois (20 h do último envio ou depois do WhatsApp)
         rotulo, classe = SITUACOES[chave]
         itens.append({"t": t, "situacao": chave, "rotulo": rotulo, "classe": classe, "motivo": motivo,
                       "previsto": quando_sai(previsto, hoje) if previsto else "", "previsto_em": previsto,
-                      "atrasado": t.data < hoje, "dias": (hoje - t.data).days})
+                      "atrasado": desde is not None, "atrasado_desde": desde,
+                      "atraso": texto_do_atraso(desde, momento) if desde is not None else "",
+                      "dias": (hoje - desde.date()).days if desde is not None else 0,
+                      # sem horário previsto, o "Quantos saem por hora" conta agora só o que sai na próxima rodada
+                      # (pela situação calculada: o atrasado que vira "Sai sozinho" sem horário continua sem hora)
+                      "sai_na_rodada": calculada in SAEM_NA_RODADA})
     return itens
+
+
+# Remarcado pelo sistema, com uma destas situações, aparece como "Remarcado" (vai sair sozinho na vaga nova); com as
+# outras (clique, WhatsApp ou e-mail em branco, automação parada...) a situação mostra o que falta para ele sair.
+REMARCADO_SAI_SOZINHO = {"programado", "horario", "rodada", "sozinho"}
 
 
 SAEM_NA_RODADA = {"rodada", "sozinho"}  # saem sozinhos na próxima rodada da fila, sem horário calculado
@@ -210,19 +285,24 @@ def por_hora(itens: list[dict], hoje: date) -> dict:
     """Quantos WhatsApps e quantos e-mails saem em cada hora, dia a dia, pela previsão de saída de cada envio (a mesma
     do "sai amanhã às 08:41"), e quantos não têm hora para sair (esperam um clique ou um ajuste, como o WhatsApp em
     branco). Pedido da Maria em 23/11/2026: "coloque dados de quantas mensagens vão sair por hora, quantos e-mails
-    também". A fila manda um por vez, com pausas: numa hora cheia, parte sai na hora seguinte."""
+    também". A fila manda um por vez, com pausas: numa hora cheia, parte sai na hora seguinte. Mostra os próximos 7
+    dias, como a lista: o que sai depois (um remarcado para uma vaga longe, ou um e-mail do 7º dia que fica para o dia
+    seguinte) não entra, para não fazer um dia pela metade (30/11/2026)."""
     dias: dict[date, dict[int, dict[str, int]]] = {}
     sem_hora = {"whatsapp": 0, "email": 0}
     agora_ = agora()
+    ate = hoje + timedelta(days=7)
     for p in itens:
         t = p["t"]
         if t.canal not in sem_hora:
             continue
         momento = p.get("previsto_em")
-        if momento is None and p["situacao"] in SAEM_NA_RODADA:
+        if momento is None and p.get("sai_na_rodada", p["situacao"] in SAEM_NA_RODADA):
             momento = max(_marcado(t), agora_)
         if momento is None:
             sem_hora[t.canal] += 1
+            continue
+        if momento.date() > ate:
             continue
         dias.setdefault(momento.date(), {}).setdefault(momento.hour, {"whatsapp": 0, "email": 0})[t.canal] += 1
     blocos = []
@@ -236,30 +316,35 @@ def por_hora(itens: list[dict], hoje: date) -> dict:
 
 
 def _no_periodo(p: dict, periodo: str, hoje: date) -> bool:
+    """Atrasados, Hoje, Amanhã e Próximos dias não se repetem: cada toque fica em um só e a soma dá o Todos (30/11/2026).
+    O atrasado (passou da hora marcada, ou o sistema o remarcou porque estava atrasado) fica só em Atrasados, mesmo
+    que a vaga nova seja hoje ou num dia seguinte."""
+    if periodo == "todos":
+        return True
+    if p["atrasado"]:
+        return periodo == "atrasados"
     d = p["t"].data
-    if periodo == "ate_hoje":
-        return d <= hoje
-    if periodo == "atrasados":
-        return d < hoje
     if periodo == "hoje":
-        return d == hoje
+        return d <= hoje
     if periodo == "amanha":
         return d == hoje + timedelta(days=1)
     if periodo == "proximos":
-        return d > hoje
-    return True
+        return d > hoje + timedelta(days=1)
+    return periodo != "atrasados"  # opção desconhecida: sem filtro
 
 
 def _agrupar_por_dia(itens: list[dict], hoje: date) -> list[dict]:
-    """Atrasados num grupo só; depois um grupo por dia (Hoje, Amanhã, Quinta-feira...), na ordem do envio."""
+    """Atrasados num grupo só (o mais antigo primeiro); depois um grupo por dia (Hoje, Amanhã, Quinta-feira...), na
+    ordem do envio."""
     grupos = []
-    atrasados = [p for p in itens if p["atrasado"]]
+    atrasados = sorted((p for p in itens if p["atrasado"]), key=lambda p: p["atrasado_desde"])
     if atrasados:
-        grupos.append({"titulo": "Atrasados", "detalhe": "de dias anteriores", "atrasado": True, "itens": atrasados})
+        grupos.append({"titulo": "Atrasados", "detalhe": "passaram da hora marcada e ainda não saíram", "atrasado": True,
+                       "itens": atrasados})
     por_dia: dict[date, list] = {}
     for p in itens:
-        if not p["atrasado"]:
-            por_dia.setdefault(p["t"].data, []).append(p)
+        if not p["atrasado"]:  # de ontem perto da meia-noite, ainda na folga: fica em Hoje, como no filtro
+            por_dia.setdefault(max(p["t"].data, hoje), []).append(p)
     for d in sorted(por_dia):
         titulo, detalhe = _titulo_do_dia(d, hoje)
         grupos.append({"titulo": titulo, "detalhe": detalhe, "atrasado": False, "itens": por_dia[d]})
@@ -314,9 +399,10 @@ def minha_fila(request: Request, de: str = "", canal: str = "", aba: str = "prox
                          *([Tarefa.mensagem_whatsapp != ""] if "whatsapp" in canais else []),
                          *([Tarefa.mensagem_email != ""] if "email" in canais else [])),
                      Tarefa.canal.in_(["email", "whatsapp"]),
-                     Tarefa.data <= hoje + timedelta(days=7)))
+                     # o atrasado que o sistema remarcou aparece em Atrasados mesmo com a vaga nova longe (30/11/2026)
+                     or_(Tarefa.data <= hoje + timedelta(days=7), Tarefa.atrasado_desde.is_not(None))))
     tarefas = db.execute(do_alvo_tarefa(pend_q).options(selectinload(Tarefa.lead))  # o lead junto: sem 1 consulta por toque
-                         .order_by(Tarefa.data, Tarefa.hora, Tarefa.id).limit(LIMITE_PENDENTES)).scalars().all()
+                         .order_by(*ORDEM_DA_FILA).limit(LIMITE_PENDENTES)).scalars().all()
     no_horario = mensagens.dentro_do_horario(db)
     conversaram = campanhas.leads_que_conversaram(db, [t.lead_id for t in tarefas if t.canal == "whatsapp"])
     email_auto = ler_config(db, "enviar_email_automatico") == "1"
@@ -378,7 +464,7 @@ def minha_fila(request: Request, de: str = "", canal: str = "", aba: str = "prox
 
     inicio_hoje = agora().replace(hour=0, minute=0, second=0)
     resumo = {
-        "hoje": sum(1 for p in pendentes if p["t"].data <= hoje),
+        "hoje": sum(1 for p in pendentes if _no_periodo(p, "hoje", hoje)),  # de hoje, ainda no horário
         "atrasados": sum(1 for p in pendentes if p["atrasado"]),
         "na_fila": len(na_fila),
         "enviadas_hoje": sum(1 for m in historico if m.criado_em >= inicio_hoje and m.status != "falhou"),

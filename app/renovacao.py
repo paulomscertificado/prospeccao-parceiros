@@ -1903,7 +1903,11 @@ def _remarcar_feriados_da_marca(db, hoje: date | None, aplicar: bool, ar: int | 
             feito["remarcados"] += 1
             feito["mudancas"][(t.data, nova[0])] += 1
             if aplicar:
+                from . import campanhas
+
+                antes = (t.data, t.hora)
                 t.data, t.hora = nova
+                campanhas.guardar_atraso(t, *antes, agora())  # o atrasado continua aparecendo como atrasado
     return feito
 
 

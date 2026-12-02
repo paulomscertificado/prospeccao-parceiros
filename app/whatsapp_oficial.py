@@ -937,7 +937,12 @@ def processar_fila(db, maximo: int = POR_RODADA) -> dict:
                 break  # problema da conta (vale para todos os avisos dela): tenta de novo na próxima rodada
             mais_tarde = agora() + timedelta(minutes=NOVA_TENTATIVA_MIN)
             if mais_tarde.date() == t.data:
+                from . import campanhas
+
+                hora_antes = t.hora
                 t.hora = mais_tarde.strftime("%H:%M")  # não insiste a cada minuto no mesmo aviso
+                # tentou sair e não saiu: as telas mostram o aviso como atrasado, com a hora perdida (30/11/2026)
+                campanhas.guardar_atraso(t, t.data, hora_antes, agora(), falhou=True)
             continue
         feito["enviados"] += 1
     usar_config_da_ar(db, None)

@@ -203,7 +203,8 @@ def _campanha_com_email_devolvido(status_campanha="ativa"):
                          status="feita", concluida_em=agora(), assunto="Parceria MS", mensagem="Olá, Lohn",
                          angulo="apresentacao")
         seguinte = Tarefa(lead_id=lead.id, campanha_id=camp.id, canal="email", data=hoje - timedelta(days=3),
-                          status="pendente", assunto="Retomando", mensagem="Oi de novo")
+                          status="pendente", assunto="Retomando", mensagem="Oi de novo",
+                          atrasado_desde=agora() - timedelta(days=5))  # já tinha sido remarcado pelo sistema
         ultimo = Tarefa(lead_id=lead.id, campanha_id=camp.id, canal="email", data=hoje + timedelta(days=4),
                         status="pendente", assunto="Encerrando", mensagem="Último contato")
         db.add_all([enviado, seguinte, ultimo])
@@ -232,6 +233,7 @@ def test_lista_corrige_e_volta_ao_cronograma(cliente, monkeypatch):
         seguinte, ultimo = db.get(Tarefa, seguinte_id), db.get(Tarefa, ultimo_id)
         assert seguinte.status == ultimo.status == "pendente"
         assert seguinte.data == date.today()                       # o atrasado vai para hoje
+        assert seguinte.atrasado_desde is None  # o dia novo é da correção do time, não "remarcado pelo sistema"
         assert ultimo.data == date.today() + timedelta(days=7)     # o intervalo de 7 dias continua
         reenvio = db.execute(select(Tarefa).where(Tarefa.lead_id == lead_id, Tarefa.acao.like("Reenvio%"))).scalars().all()
         assert len(reenvio) == 1 and reenvio[0].mensagem == "Olá, Lohn" and reenvio[0].data == date.today()

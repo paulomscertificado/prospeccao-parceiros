@@ -80,7 +80,7 @@ def test_fila_agrupa_por_dia_e_filtra(cliente):
 def test_fila_abas_e_atalhos_dos_numeros(cliente):
     pagina = cliente.get("/fila").text
     # os números do topo levam ao filtro certo
-    assert 'href="/fila?periodo=atrasados"' in pagina and 'href="/fila?periodo=ate_hoje"' in pagina
+    assert 'href="/fila?periodo=atrasados"' in pagina and 'href="/fila?periodo=hoje"' in pagina
     assert 'href="/fila?aba=historico"' in pagina
     # a aba escolhida aparece; as outras ficam escondidas
     historico = cliente.get("/fila?aba=historico").text
