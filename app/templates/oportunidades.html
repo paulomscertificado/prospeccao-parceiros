@@ -132,7 +132,8 @@
         <span class="pequeno">interesse {{ o.interesse or '—' }}</span></p>
       <p style="margin:4px 0">{{ o.resumo or '—' }}</p>
       {% if o.objecoes %}<p class="pequeno" style="margin:4px 0"><b>Objeções:</b> {{ o.objecoes }}</p>{% endif %}
-      <p style="margin:8px 0 4px"><b>Próxima ação:</b> <span class="selo selo-azul">{{ o.proximo_passo|upper }}</span></p>
+      {# texto longo: quebra a linha dentro do quadro (o selo normal não quebra; 02/12/2026) #}
+      <p style="margin:8px 0 4px"><b>Próxima ação:</b> <span class="selo selo-azul" style="white-space:normal;overflow-wrap:anywhere;border-radius:10px;line-height:1.4">{{ o.proximo_passo|upper }}</span></p>
       <details class="pequeno" style="margin-top:10px"><summary>Sobre a empresa</summary>
         <dl class="ficha" style="margin-top:6px">
           <dt>Contato na empresa</dt><dd>{{ r.responsavel }}</dd>
