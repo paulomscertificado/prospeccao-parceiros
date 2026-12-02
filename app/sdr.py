@@ -48,6 +48,21 @@ def ordem_canais(db) -> list[str]:
     return ordem or ["whatsapp", "email", "linkedin"]
 
 
+def conversa_pelo_oficial(db, ids_leads) -> set[int]:
+    """Dos leads, os que conversam pelo número oficial (API da Meta): o último WhatsApp que saiu para eles foi por ele
+    (Mensagem.conexao "oficial:..."). A conversa deles fica na tela API Oficial, não nas Conversas (números QR): o
+    "Ver conversa" das Oportunidades (27/11/2026) e dos Leads esfriando do Dashboard (01/12/2026) abre a tela certa.
+    Uma consulta só para a tela toda."""
+    ids = {i for i in ids_leads if i}
+    if not ids:
+        return set()
+    ultima = (select(Mensagem.lead_id, func.max(Mensagem.id).label("ultima"))
+              .where(Mensagem.lead_id.in_(ids), Mensagem.direcao == "saida", Mensagem.canal == "whatsapp")
+              .group_by(Mensagem.lead_id).subquery())
+    return set(db.execute(select(Mensagem.lead_id).join(ultima, Mensagem.id == ultima.c.ultima)
+                          .where(Mensagem.conexao.like("oficial:%"))).scalars())
+
+
 def escolher_canal(db, lead: Lead, permitidos: list[str] | None = None) -> str:
     """Primeiro canal da prioridade configurada que o lead tem (e que a campanha permite)."""
     if lead.canal_preferido and (not permitidos or lead.canal_preferido in permitidos):

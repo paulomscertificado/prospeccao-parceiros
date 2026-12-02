@@ -67,11 +67,16 @@
 
   {% if h.esfriando %}
   <h3>🧊 Leads esfriando <span class="pequeno suave">· seus, em conversa, sem movimento há {{ dias_lead_parado }} dias ou mais e sem nada agendado</span></h3>
-  {% for e in h.esfriando[:8] %}
+  {% for e in h.esfriando[:8] %}{% set l = e.lead %}
   <div class="linha-hoje">
-    <div><a href="/leads/{{ e.lead.id }}"><b>{{ e.lead.empresa }}</b></a><div class="pequeno suave">{{ e.lead.status }}</div></div>
+    <div><a href="/leads/{{ l.id }}"><b>{{ l.empresa }}</b></a><div class="pequeno suave">{{ l.status }}</div></div>
     <div><span class="selo selo-alerta">sem movimento há {{ e.dias }} dias</span></div>
-    <div class="grupo-btn"><a class="btn btn-pequeno" href="/leads/{{ e.lead.id }}">Abrir e agendar</a></div>
+    <div class="grupo-btn">
+      {# a conversa de quem falou pelo número oficial (API da Meta) fica na tela API Oficial, como nas Oportunidades #}
+      {% if l.whatsapp and l.id in h.conversa_oficial and pode('oficial.ver') %}<a class="btn btn-pequeno" href="/oficial?telefone={{ l.whatsapp|urlencode }}" title="O cliente conversou pelo número oficial (API da Meta): a conversa fica na tela API Oficial">Ver conversa</a>{% elif l.whatsapp and pode('conversas.ver') %}<a class="btn btn-pequeno" href="/conversas?telefone={{ l.whatsapp|urlencode }}">Ver conversa</a>{% endif %}
+      <a class="btn btn-pequeno" href="/leads/{{ l.id }}">Abrir e agendar</a>
+      {% if l.id in h.pode_excluir %}<button type="button" class="btn btn-pequeno btn-perigo" data-excluir-lead="{{ l.id }}" data-empresa="{{ l.empresa }}" title="Marcar como Perdido, com o motivo: o lead sai desta lista">Excluir</button>{% endif %}
+    </div>
   </div>
   {% endfor %}
   {% if h.esfriando|length > 8 %}<p class="pequeno suave">E mais {{ h.esfriando|length - 8 }} lead(s).</p>{% endif %}
@@ -88,6 +93,22 @@
   {% endfor %}
   {% endif %}
 </div>
+
+{% if h.pode_excluir %}
+{# "Excluir" dos Leads esfriando (01/12/2026): marca o lead como Perdido, com o motivo; nada é apagado #}
+<dialog id="excluir-lead" aria-labelledby="excluir-lead-titulo">
+  <form method="post" id="form-excluir-lead">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="voltar_para" value="/{{ '?' ~ request.url.query if request.url.query else '' }}#hoje">
+    <h2 id="excluir-lead-titulo">Excluir da lista</h2>
+    <p><b id="excluir-lead-empresa"></b> vai para <b>Perdido</b> e sai dos Leads esfriando e do funil. Os envios automáticos que faltavam param.</p>
+    <p class="pequeno suave">Nada é apagado: a conversa e o histórico ficam guardados. Para desfazer, mude o status na ficha do lead.</p>
+    <div class="campo"><label for="excluir-lead-motivo">Motivo da perda</label>
+      <select name="motivo" id="excluir-lead-motivo" required><option value="">Escolha o motivo…</option>{% for m in config.MOTIVOS_PERDA %}<option value="{{ m }}">{{ 'Opt-out (pediu para não ser mais contatado)' if m == 'Opt-out' else m }}</option>{% endfor %}</select></div>
+    <div class="grupo-btn" style="margin-top:12px"><button class="btn btn-perigo">Marcar como perdido</button><button type="button" class="btn" data-fechar-dialogo>Cancelar</button></div>
+  </form>
+</dialog>
+{% endif %}
 
 <form class="faixa" method="get" action="/campanhas/nova" style="background:var(--roxo)">
   <b>IA SDR</b>
@@ -172,6 +193,22 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+// Leads esfriando: o "Excluir" abre a janelinha que pede o motivo antes de marcar o lead como Perdido (01/12/2026).
+// Fica antes dos gráficos: se o Chart.js não carregar, o botão continua funcionando.
+(function () {
+  const dialogo = document.getElementById('excluir-lead');
+  if (!dialogo) return;
+  const form = document.getElementById('form-excluir-lead');
+  document.querySelectorAll('[data-excluir-lead]').forEach(botao => botao.addEventListener('click', () => {
+    form.action = '/leads/' + botao.dataset.excluirLead + '/perdido';
+    document.getElementById('excluir-lead-empresa').textContent = botao.dataset.empresa;
+    document.getElementById('excluir-lead-motivo').value = '';
+    dialogo.showModal();
+  }));
+  dialogo.querySelector('[data-fechar-dialogo]').addEventListener('click', () => dialogo.close());
+})();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 const G = {{ graficos|json }};

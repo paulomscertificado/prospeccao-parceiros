@@ -446,6 +446,34 @@ def liberar_reserva(request: Request, lead_id: int, usuario: Usuario = Depends(e
     return voltar(f"/leads/{lead_id}")
 
 
+@rotas.post("/leads/{lead_id:int}/perdido", dependencies=[Depends(verificar_csrf)])
+def marcar_perdido(request: Request, lead_id: int, motivo: str = Form(""), voltar_para: str = Form("/#hoje"),
+                   usuario: Usuario = Depends(exige("leads.editar")), db: Session = Depends(obter_db)):
+    """Botão "Excluir" dos Leads esfriando do Dashboard (pedido da Maria em 01/12/2026: excluir = marcar como perdido):
+    o lead vai para Perdido com o motivo e sai da lista e do funil; os toques automáticos que faltavam param. Nada é
+    apagado (a conversa e o histórico ficam; dá para desfazer na ficha). Só quem pode editar ESTE lead. O registro de
+    atividades guarda o número do lead e o motivo, sem nome nem contato (LGPD)."""
+    lead = autorizacao.garantir(usuario, "leads.editar", db.get(Lead, lead_id))
+    destino = voltar_para if voltar_para.startswith("/") and not voltar_para.startswith(("//", "/\\")) else "/"
+    if motivo not in config.MOTIVOS_PERDA:
+        avisar(request, "Escolha o motivo da perda. Nada foi mudado.", "erro")
+        return voltar(destino)
+    if lead.status in config.STATUS_PERDIDO:
+        avisar(request, f"{lead.empresa} já estava como Perdido.", "alerta")
+        return voltar(destino)
+    antes = {"status": lead.status, "motivo_perda": lead.motivo_perda}
+    leads_servico.mudar_status(db, lead, "Perdido", usuario, motivo)
+    if motivo == "Opt-out":  # pediu para não ser mais contatado: o sistema não sugere nem envia novos contatos (LGPD)
+        leads_servico.registrar_opt_out(db, lead, usuario, "marcado como Perdido com o motivo Opt-out")
+    registrar_log(db, usuario, "marcou_perdido", "lead", lead.id, f"Motivo: {motivo} (Leads esfriando do Dashboard)",
+                  request, mudancas={"status": [antes["status"], lead.status],
+                                     "motivo_perda": [antes["motivo_perda"], lead.motivo_perda]})
+    db.commit()
+    avisar(request, f"{lead.empresa}: marcado como Perdido ({motivo}) e fora da lista. Para desfazer, mude o status na "
+                    "ficha do lead.")
+    return voltar(destino)
+
+
 @rotas.post("/leads/{lead_id:int}/excluir", dependencies=[Depends(verificar_csrf)])
 def excluir(request: Request, lead_id: int, usuario: Usuario = Depends(exige("leads.excluir")), db: Session = Depends(obter_db)):
     """Atende pedido de exclusão (LGPD): anonimiza e guarda só o necessário para não contatar de novo."""

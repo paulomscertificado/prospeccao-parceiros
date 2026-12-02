@@ -414,12 +414,24 @@ esquecido:
 - **Respostas para analisar** (mornas): decidir se insiste ou descarta, com o motivo;
 - **Suas tarefas** de hoje e as atrasadas (reuniões, ligações, follow-ups; os toques das campanhas ficam na Minha fila);
 - **Leads esfriando:** os seus, em conversa (respondeu, interessado, assumido, reunião, negociação), sem nada
-  acontecer há 7 dias ou mais e sem nada agendado. Abra e agende o próximo passo;
+  acontecer há 7 dias ou mais e sem nada agendado. Cada um tem três botões:
+  - **Ver conversa** (só quem tem WhatsApp): abre a conversa. Como nas Oportunidades, se o cliente conversou pelo
+    número oficial (API da Meta), abre a tela **API Oficial**; senão, a tela **Conversas**;
+  - **Abrir e agendar**: abre a ficha para agendar o próximo passo;
+  - **Excluir**: tira o lead da lista marcando como **Perdido**. Abre uma janelinha que explica o que vai acontecer e
+    pede o **motivo da perda** (obrigatório); só muda ao clicar em **Marcar como perdido**. O lead sai da lista e do
+    funil e os envios automáticos que faltavam param (como em qualquer lead Perdido, só continua um aviso de renovação
+    de outro certificado, de que o cliente ainda não foi avisado). **Nada é apagado:** a conversa e o histórico ficam guardados, e
+    para desfazer basta mudar o status na ficha do lead. Com o motivo **Opt-out** (pediu para não ser mais
+    contatado), o sistema também registra o opt-out e não contata mais. O botão só aparece para quem pode editar
+    aquele lead, e cada exclusão fica no **Registro de atividades** (quem, quando e o motivo, sem o nome nem o
+    contato do cliente). Para apagar os dados pessoais de vez (pedido LGPD), use **Excluir dados (LGPD)** na ficha
+    do lead (administrador e gestor);
 - **Parceiros sem venda** há muito tempo.
 Quando está tudo em dia, o quadro diz "Tudo em dia".
 
-**Lead perdido precisa de motivo:** para marcar um lead como **Perdido** (na ficha, na mudança em lote ou arrastando no
-Pipeline) é obrigatório escolher o motivo da perda.
+**Lead perdido precisa de motivo:** para marcar um lead como **Perdido** (na ficha, na mudança em lote, arrastando no
+Pipeline ou no **Excluir** dos Leads esfriando) é obrigatório escolher o motivo da perda.
 
 **Disparar campanha (qualquer pessoa da equipe):** na página da campanha ativa, **🚀 Disparar campanha** tem os
 botões **Disparar campanha WhatsApp** e **Disparar campanha e-mail**. Eles mandam na hora o toque de hoje de cada

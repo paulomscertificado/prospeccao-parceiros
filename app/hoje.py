@@ -5,7 +5,9 @@
   todas as respostas da AR (pedido da Maria: quem estiver livre atende, sem "assumir" o lead).
 - Respostas mornas para decidir (insistir ou descartar, com motivo).
 - Tarefas de hoje e atrasadas da pessoa (reunião, ligação, follow-up; os toques de campanha ficam na Minha fila).
-- Leads da pessoa em negociação sem movimento há dias e sem nada agendado ("esfriando").
+- Leads da pessoa em negociação sem movimento há dias e sem nada agendado ("esfriando"). Cada um tem "Ver conversa"
+  (a tela Conversas ou, para quem conversou pelo número oficial, a API Oficial) e "Excluir", que marca o lead como
+  Perdido com o motivo, para quem pode editar o lead (pedido da Maria em 01/12/2026).
 - Parceiros sem venda há muito tempo.
 """
 
@@ -14,7 +16,7 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import selectinload
 
-from . import autorizacao, metricas, util
+from . import autorizacao, metricas, sdr, util
 from .banco import agora, ler_config, ler_config_int
 from .modelos import Historico, Lead, Oportunidade, Tarefa, Usuario
 
@@ -72,7 +74,7 @@ def itens(db, usuario: Usuario) -> dict:
     """Tudo o que espera a pessoa agora, já em ordem de urgência."""
     momento = agora()
     resultado = {"quentes": [], "mornas": 0, "morna_mais_antiga": "", "tarefas": [], "esfriando": [],
-                 "parceiros": [], "total": 0, "abre_lead": set()}
+                 "conversa_oficial": set(), "pode_excluir": set(), "parceiros": [], "total": 0, "abre_lead": set()}
 
     if autorizacao.pode(usuario, "oportunidades.ver"):
         novas = db.execute(
@@ -116,6 +118,11 @@ def itens(db, usuario: Usuario) -> dict:
             if movimento < limite and lead.id not in agendados:
                 resultado["esfriando"].append({"lead": lead, "dias": (momento - movimento).days})
         resultado["esfriando"].sort(key=lambda e: -e["dias"])
+        esfriando = [e["lead"] for e in resultado["esfriando"]]
+        # "Ver conversa" abre a tela em que o cliente conversou (número oficial ou números QR), como nas Oportunidades;
+        # "Excluir" (marcar como Perdido) só aparece para quem pode editar o lead (a rota confere de novo)
+        resultado["conversa_oficial"] = sdr.conversa_pelo_oficial(db, {l.id for l in esfriando if l.whatsapp})
+        resultado["pode_excluir"] = autorizacao.ids_que_pode(usuario, "leads.editar", esfriando)
 
     if autorizacao.pode(usuario, "parceiros.ver"):
         resultado["parceiros"] = metricas.parceiros_parados(db, usuario)[:MOSTRAR]

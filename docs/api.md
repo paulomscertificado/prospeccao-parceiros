@@ -27,6 +27,7 @@ pessoa: veja a lista e as regras em [permissoes.md](permissoes.md). Sem a permis
 | `POST /leads/{id}/contato` · `/resposta` · `/nota` · `/tarefa` | A G V | Registros |
 | `POST /leads/{id}/converter` | A G V | Converte em parceiro |
 | `POST /leads/{id}/opt-out` · `/excluir` | A G V · A G | LGPD |
+| `POST /leads/{id}/perdido` | A G V | "Excluir" dos Leads esfriando (Dashboard): marca como Perdido com `motivo` (da lista de motivos da perda; "Opt-out" registra o opt-out), volta para `voltar_para`; alcance de `leads.editar`, fica no registro de atividades |
 | `POST /leads/{id}/enviar` | A G V | Envia 1 mensagem pela API oficial (WhatsApp/SMTP) |
 | `GET/POST /leads/importar` | A G V | Importação CSV/Excel |
 | `GET /cadencias` · `/cadencias/{id}` · `/templates/{id}` | A G V (edição A G) | Cadências, templates, campanhas |
