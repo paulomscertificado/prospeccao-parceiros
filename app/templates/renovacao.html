@@ -418,4 +418,24 @@
   </table></div>
   {% else %}<p class="suave">Nenhuma campanha de renovação ainda. Importe a planilha e clique em "Montar campanha".</p>{% endif %}
 </div>
+<script>
+  // "Montar campanha" leva os dias dos avisos, o horário e os feriados que estão na tela (quadro "Quando os avisos
+  // saem"), mesmo sem "Salvar configuração": a campanha usa esses e eles ficam gravados (03/12/2026)
+  document.getElementById('montar')?.addEventListener('submit', (ev) => {
+    const cfg = document.getElementById('configurar');
+    if (!cfg) return;
+    for (const nome of ['dias', 'hora_inicio', 'hora_fim', 'feriados']) {
+      const campo = cfg.elements[nome];
+      if (!campo) continue;
+      let copia = ev.target.querySelector(`input[type=hidden][name="${nome}"]`);
+      if (!copia) {
+        copia = document.createElement('input');
+        copia.type = 'hidden';
+        copia.name = nome;
+        ev.target.appendChild(copia);
+      }
+      copia.value = campo.value;
+    }
+  });
+</script>
 {% endblock %}

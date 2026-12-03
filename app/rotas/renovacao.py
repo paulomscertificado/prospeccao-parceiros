@@ -199,6 +199,24 @@ async def montar(request: Request, usuario: Usuario = Depends(exige("renovacao.g
                  db: Session = Depends(obter_db)):
     form = await request.form()
     _na_ar_da_renovacao(db, request, usuario)
+    # os dias dos avisos, o horário e os feriados que estão na tela (quadro "Quando os avisos saem") valem para esta
+    # campanha e ficam gravados, mesmo sem "Salvar configuração" (pedido da Maria em 03/12/2026: "não está salvando
+    # quando a pessoa está criando uma nova campanha")
+    if any(form.get(campo) is not None for campo in CAMPOS_QUANDO):
+        antes = {c: renovacao.cfg(db, c) for c in ("renov_dias", "renov_hora_inicio", "renov_hora_fim",
+                                                   "renov_feriados")}
+        ok, mudou_feriados = _salvar_quando(db, request, form)
+        if not ok:
+            return voltar("/renovacao#configurar")
+        mudou = {c: renovacao.cfg(db, c) for c in antes if renovacao.cfg(db, c) != antes[c]}
+        if mudou:
+            registrar_log(db, usuario, "configurou_renovacao", "configuracao", None,
+                          "pelo Montar campanha: " + ", ".join(f"{c} = {v or '(vazio)'}" for c, v in mudou.items()),
+                          request)
+            db.commit()
+        if mudou_feriados:  # feriado novo: os avisos já marcados para ele mudam de dia (como no Salvar configuração)
+            renovacao.remarcar_feriados(db)
+            db.commit()
     if form.get("todos"):  # todos os clientes da planilha fora de campanha (pedido da Maria em 26/11/2026)
         camp = renovacao.criar_campanha(db, renovacao.dono(db) or usuario, None, ate=renovacao.ATE_TODOS,
                                         desde=renovacao.inicio_da_ultima_planilha(db))
@@ -227,6 +245,49 @@ async def montar(request: Request, usuario: Usuario = Depends(exige("renovacao.g
     avisar(request, f"A campanha está sendo montada com {camp.quantidade} contatos (os que vencem primeiro) e vai pedir "
                     "aprovação (leva alguns minutos).")
     return voltar(f"/campanhas/{camp.id}")
+
+
+# Os campos do quadro "Quando os avisos saem" (a tela também os manda no "Montar campanha", templates/renovacao.html)
+CAMPOS_QUANDO = ("dias", "hora_inicio", "hora_fim", "feriados")
+
+
+def _salvar_quando(db, request: Request, form) -> tuple[bool, bool]:
+    """Confere e grava, na marca da tela, o quadro "Quando os avisos saem": os dias dos 4 avisos (ex.: "12, 6, 3, 1"),
+    o horário (pedido da Maria em 13/11/2026: segunda a sexta, das 10:00 às 18:00; vazio = 18:00) e os outros feriados
+    sem avisos, além dos nacionais ("pular feriados"). Só os campos que vieram no formulário. Devolve (ok,
+    mudou_feriados); com algum erro, avisa e não grava nada deste quadro."""
+    dias_txt = sorted({util.para_int(x) or 0 for x in re.split(r"[,; ]+", str(form.get("dias", ""))) if x.strip()},
+                      reverse=True)
+    if form.get("dias") is not None and (len(dias_txt) != 4 or dias_txt[-1] < 1 or dias_txt[0] > 90):
+        avisar(request, "Escreva os 4 dias dos avisos, diferentes, de 1 a 90 (ex.: 12, 6, 3, 1).", "erro")
+        return False, False
+    hora_inicio = str(form.get("hora_inicio", "") or "")[:5]
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hora_inicio):
+        hora_inicio = ""
+    hora_fim = str(form.get("hora_fim", "") or "")[:5]
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hora_fim):
+        hora_fim = ""
+    if form.get("hora_fim") is not None and hora_fim and hora_fim <= (hora_inicio or "00:00"):
+        avisar(request, "O horário final dos avisos precisa ser depois do inicial (ex.: das 10:00 às 18:00).", "erro")
+        return False, False
+    validos = None
+    if form.get("feriados") is not None:
+        validos, invalidos = renovacao.feriados_extras(str(form.get("feriados")))
+        if invalidos:
+            avisar(request, "Não entendi estes feriados: " + ", ".join(invalidos[:5]) + ". Escreva como 08/12 (todo ano) "
+                            "ou 08/12/2026 (só naquele ano), separados por vírgula.", "erro")
+            return False, False
+    if form.get("dias") is not None:
+        gravar_config(db, "renov_dias", ",".join(str(d) for d in dias_txt))
+    mudou_feriados = False
+    if validos is not None:
+        mudou_feriados = ", ".join(validos) != renovacao.cfg(db, "renov_feriados")
+        gravar_config(db, "renov_feriados", ", ".join(validos))
+    if form.get("hora_inicio") is not None:
+        gravar_config(db, "renov_hora_inicio", hora_inicio)
+    if form.get("hora_fim") is not None:
+        gravar_config(db, "renov_hora_fim", hora_fim)
+    return True, mudou_feriados
 
 
 def _ar_da_renovacao(db, request: Request, usuario: Usuario):
@@ -297,38 +358,10 @@ async def configurar(request: Request, usuario: Usuario = Depends(exige("renovac
             if final and final != novo:  # a página do site traz a ferramenta numa moldura (Wix)
                 aviso_da_arte += (" A ferramenta da arte fica numa moldura dentro da página do site: o sistema achou "
                                   "e guardou o endereço dela.")
-    # dias dos 4 avisos (ex.: "12, 6, 3, 1"), horário mínimo e o dia em que a campanha automática começa
-    import re
-
-    dias_txt = sorted({util.para_int(x) or 0 for x in re.split(r"[,; ]+", str(form.get("dias", ""))) if x.strip()},
-                      reverse=True)
-    if form.get("dias") is not None:
-        if len(dias_txt) != 4 or dias_txt[-1] < 1 or dias_txt[0] > 90:
-            avisar(request, "Escreva os 4 dias dos avisos, diferentes, de 1 a 90 (ex.: 12, 6, 3, 1).", "erro")
-            return voltar("/renovacao#configurar")
-        gravar_config(db, "renov_dias", ",".join(str(d) for d in dias_txt))
-    hora_inicio = str(form.get("hora_inicio", "") or "")[:5]
-    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hora_inicio):
-        hora_inicio = ""
-    # até que horas (pedido da Maria em 13/11/2026: segunda a sexta, das 10:00 às 18:00; vazio = 18:00)
-    hora_fim = str(form.get("hora_fim", "") or "")[:5]
-    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hora_fim):
-        hora_fim = ""
-    if hora_fim and hora_fim <= (hora_inicio or "00:00"):
-        avisar(request, "O horário final dos avisos precisa ser depois do inicial (ex.: das 10:00 às 18:00).", "erro")
+    # dias dos 4 avisos (ex.: "12, 6, 3, 1"), horário e outros feriados (o quadro "Quando os avisos saem")
+    ok, mudou_feriados = _salvar_quando(db, request, form)
+    if not ok:
         return voltar("/renovacao#configurar")
-    # outros feriados sem avisos, além dos nacionais (pedido da Maria em 13/11/2026: "pular feriados")
-    mudou_feriados = False
-    if form.get("feriados") is not None:
-        validos, invalidos = renovacao.feriados_extras(str(form.get("feriados")))
-        if invalidos:
-            avisar(request, "Não entendi estes feriados: " + ", ".join(invalidos[:5]) + ". Escreva como 08/12 (todo ano) "
-                            "ou 08/12/2026 (só naquele ano), separados por vírgula.", "erro")
-            return voltar("/renovacao#configurar")
-        mudou_feriados = ", ".join(validos) != renovacao.cfg(db, "renov_feriados")
-        gravar_config(db, "renov_feriados", ", ".join(validos))
-    gravar_config(db, "renov_hora_inicio", hora_inicio)
-    gravar_config(db, "renov_hora_fim", hora_fim)
     if form.get("pontos_fora") is not None:  # pontos de atendimento sem avisos (pedido da Maria em 26/11/2026)
         gravar_config(db, "renov_pontos_fora", renovacao.normalizar_pontos(str(form.get("pontos_fora"))))
     desde, hora = None, ""

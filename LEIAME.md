@@ -630,7 +630,9 @@ de importar).
 você escreve os 4 dias dos avisos (padrão 30, 15, 5, 1; no piloto de 13/11/2026: **12, 6, 3, 1**); embaixo aparece o
 nome de cada aviso com os dias. **Das** e **até as** limitam o horário (hoje: das 10:00 às 18:00). **Começar em** (bloco
 "Campanha automática do dia") é o dia em que a campanha automática começa a montar sozinha (no piloto: 01/01/2027).
-Valem para as campanhas montadas depois de salvar.
+Valem para as campanhas montadas depois de salvar. Desde 03/12/2026, os dias, o horário e os outros feriados que
+estiverem escritos nesse bloco também valem quando você clica em **Montar campanha** (quadro 3) sem clicar antes em
+**Salvar configuração**: a campanha usa o que está na tela e eles ficam gravados (antes, a mudança se perdia).
 
 **Só em dia comercial:** os avisos da Renovação só saem **de segunda a sexta, das 10:00 às 18:00** (o horário do quadro
 4). Fora disso eles esperam e saem no próximo horário permitido; o WhatsApp para às 17:50, para chegar ao cliente antes

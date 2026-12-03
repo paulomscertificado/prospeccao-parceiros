@@ -102,3 +102,48 @@ def test_quadro_3_diz_quando_entra_o_proximo_e_conta_so_a_marca(cliente):
             _limpar(db)
             db.execute(delete(ConfiguracaoAR).where(ConfiguracaoAR.tenant_id == ar,
                                                     ConfiguracaoAR.chave == "renov_ultima_importacao_em"))
+
+
+def test_montar_campanha_grava_os_dias_e_o_horario_que_estao_na_tela(cliente, csrf):
+    """Pedido da Maria em 03/12/2026: "esse campo de dias antes do vencimento não está salvando quando a pessoa está
+    criando uma nova campanha". Os dias, o horário e os feriados ("Quando os avisos saem") ficavam no formulário do
+    "Salvar configuração" e o "Montar campanha" é outro formulário: sem salvar antes, o que estava na tela se perdia e a
+    campanha saía com os dias antigos. Agora a tela manda esses campos junto e a montagem grava antes de montar."""
+    from app.modelos import Campanha
+
+    chaves = ("renov_dias", "renov_hora_inicio", "renov_hora_fim", "renov_feriados")
+    with sessao() as db:
+        ms = db.execute(select(Tenant.id).where(Tenant.slug == "ms")).scalar()
+        antes = {c: config_propria_da_ar(db, ms, c) for c in chaves}
+        ultima = db.execute(select(Campanha.id).order_by(Campanha.id.desc())).scalars().first() or 0
+    try:
+        pagina = cliente.get("/renovacao").text
+        assert "['dias', 'hora_inicio', 'hora_fim', 'feriados']" in pagina  # a tela manda o quadro junto
+        r = cliente.post("/renovacao/montar", data={"csrf": csrf, "quantidade": "10", "dias": "1, 12, 3, 6",
+                                                    "hora_inicio": "10:00", "hora_fim": "17:30", "feriados": "08/12"})
+        assert r.status_code == 200
+        with sessao() as db:
+            assert config_propria_da_ar(db, ms, "renov_dias") == "12,6,3,1"
+            assert config_propria_da_ar(db, ms, "renov_hora_inicio") == "10:00"
+            assert config_propria_da_ar(db, ms, "renov_hora_fim") == "17:30"
+            assert config_propria_da_ar(db, ms, "renov_feriados") == "08/12"
+        assert 'value="12, 6, 3, 1"' in cliente.get("/renovacao").text
+        # dias errados: avisa, não grava e não monta
+        r = cliente.post("/renovacao/montar", data={"csrf": csrf, "quantidade": "10", "dias": "12, 6"})
+        assert "Escreva os 4 dias" in r.text
+        with sessao() as db:
+            assert config_propria_da_ar(db, ms, "renov_dias") == "12,6,3,1"
+        # sem os campos (tela antiga, sem JavaScript): nada muda na configuração
+        cliente.post("/renovacao/montar", data={"csrf": csrf, "quantidade": "10"})
+        with sessao() as db:
+            assert config_propria_da_ar(db, ms, "renov_hora_fim") == "17:30"
+    finally:
+        with sessao() as db:
+            for chave, valor in antes.items():
+                if valor is None:
+                    db.execute(delete(ConfiguracaoAR).where(ConfiguracaoAR.tenant_id == ms,
+                                                            ConfiguracaoAR.chave == chave))
+                else:
+                    gravar_config_da_ar(db, ms, chave, valor)
+            for camp in db.execute(select(Campanha).where(Campanha.id > ultima)).scalars():
+                camp.status = "cancelada"  # não deixa campanha destes testes para os outros
