@@ -701,6 +701,13 @@ def test_disparar_campanha_por_email_e_contar_whatsapp(monkeypatch):
     enviados = []
     monkeypatch.setattr(mensagens, "dentro_do_horario", lambda db: True)
     monkeypatch.setattr(email_smtp, "enviar", lambda para, assunto, texto, **k: enviados.append(para) or "id-1")
+    # Os testes anteriores mandam e-mails nesta mesma hora e no mesmo banco: quando este teste roda, 17 dos 20 e-mails
+    # por hora já foram, e 3 a mais (um teste novo, outro ritmo da bateria) barravam o disparo, que saía 0. Falhou
+    # assim 2 vezes seguidas na bateria completa em 03/12/2026 e não voltou em 7 baterias, nem com o relógio dos
+    # testes perto da meia-noite nem com uma rodada do relógio do app no meio. Limites folgados só aqui, como no
+    # test_minha_fila_mostra_hora_e_envia_agora (17/11/2026); os limites têm testes próprios.
+    monkeypatch.setattr(mensagens, "limite_diario", lambda db, canal: 0)
+    monkeypatch.setattr(mensagens, "enviadas_na_hora", lambda db, canal, conexao=None: 0)
     with sessao() as db:
         lead = _novo_lead(db, "Disparo Clique Ltda", email="contato@disparoclique.com.br", whatsapp="81999990001")
         camp = Campanha(nome="Disparo", categorias="contabil", cidade="Recife", estado="PE", status="ativa",
@@ -714,7 +721,7 @@ def test_disparar_campanha_por_email_e_contar_whatsapp(monkeypatch):
         assert {k: len(v) for k, v in campanhas.para_disparar(db, camp).items()} == {"whatsapp": 1, "email": 1}
         r = campanhas.disparar(db, camp, _admin(db), "email")
         db.commit()
-        assert r["enviados"] == 1 and enviados == ["contato@disparoclique.com.br"]
+        assert r["enviados"] == 1 and enviados == ["contato@disparoclique.com.br"], r  # r: por que não saiu
         t = db.execute(select(Tarefa).where(Tarefa.campanha_id == camp.id)).scalar_one()
         assert t.status == "feita" and t.canal == "email" and t.mensagem == "Oi por e-mail"
         assert t.mensagem_whatsapp == "Oi pelo WhatsApp"  # o modelo do outro canal fica guardado
