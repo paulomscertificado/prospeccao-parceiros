@@ -126,8 +126,11 @@ async def parceiro_salvar(request: Request, pid: int, usuario: Usuario = Depends
 # ---------------------------------------------------------------- Clientes
 
 @rotas.get("/clientes")
-def clientes(request: Request, q: str = "", parceiro: int | None = None, status: str = "",
+def clientes(request: Request, q: str = "", parceiro: str = "", status: str = "",
              usuario: Usuario = Depends(exige("clientes.ver")), db: Session = Depends(obter_db)):
+    # "Todos os parceiros" manda o campo vazio (?parceiro=): com o filtro declarado como número, a busca dava o erro 422
+    # "Input should be a valid integer" (02/12/2026). Vazio ou sem número = todos. O mesmo em Comissões e Vencimentos.
+    parceiro = util.para_int(parceiro)
     consulta = _clientes_visiveis(db, select(Cliente).order_by(Cliente.criado_em.desc()), usuario)
     if q:
         consulta = consulta.where(or_(Cliente.nome.ilike(f"%{q}%"), Cliente.cnpj.ilike(f"%{q}%")))
@@ -257,8 +260,9 @@ def venda_excluir(request: Request, vid: int, usuario: Usuario = Depends(exige("
 # ---------------------------------------------------------------- Comissões e calculadora
 
 @rotas.get("/comissoes")
-def comissoes(request: Request, situacao: str = "a_pagar", parceiro: int | None = None,
+def comissoes(request: Request, situacao: str = "a_pagar", parceiro: str = "",
               usuario: Usuario = Depends(exige("comissoes.ver")), db: Session = Depends(obter_db)):
+    parceiro = util.para_int(parceiro)  # "Todos os parceiros" manda vazio (veja Clientes)
     consulta = autorizacao.filtrar(select(Venda).where(Venda.comissao > 0).order_by(Venda.data.desc()), usuario,
                                    "comissoes.ver", Venda.vendedor_id)
     if situacao == "a_pagar":
@@ -322,8 +326,9 @@ async def produto_salvar(request: Request, pid: int, usuario: Usuario = Depends(
 # ---------------------------------------------------------------- Vencimentos
 
 @rotas.get("/vencimentos")
-def vencimentos(request: Request, janela: str = "30", parceiro: int | None = None, usuario: Usuario = Depends(exige("vencimentos.ver")),
+def vencimentos(request: Request, janela: str = "30", parceiro: str = "", usuario: Usuario = Depends(exige("vencimentos.ver")),
                 db: Session = Depends(obter_db)):
+    parceiro = util.para_int(parceiro)  # "Todos os parceiros" manda vazio (veja Clientes)
     processar_vencimentos(db)
     db.commit()
     hoje = date.today()

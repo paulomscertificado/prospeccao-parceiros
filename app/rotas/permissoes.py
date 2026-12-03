@@ -42,8 +42,10 @@ def _pessoas_por_ar(db: Session, usuarios: list[Usuario]) -> list[tuple[str, lis
 
 
 @rotas.get("/permissoes")
-def tela_permissoes(request: Request, aba: str = "papeis", papel: str = "", pessoa: int | None = None,
+def tela_permissoes(request: Request, aba: str = "papeis", papel: str = "", pessoa: str = "",
                     usuario: Usuario = Depends(GERENCIAR), db: Session = Depends(obter_db)):
+    # "Escolha a pessoa…" manda o campo vazio (?pessoa=): como número, dava o erro 422 (02/12/2026)
+    pessoa = util.para_int(pessoa)
     papeis = _papeis(db)
     escolhido = next((p for p in papeis if p.codigo == papel), papeis[0] if papeis else None)
     do_papel = {}
