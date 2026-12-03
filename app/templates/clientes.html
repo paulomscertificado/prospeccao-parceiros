@@ -6,7 +6,8 @@
   <div class="acoes"><a class="btn" href="/exportar/clientes.xlsx">Exportar</a></div>
 </div>
 <form class="filtros" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="Nome ou CNPJ/CPF">
+  <input type="search" name="q" value="{{ q }}" placeholder="Empresa, responsável, CNPJ/CPF, telefone ou e-mail"
+         title="Procura no nome da empresa, no responsável (pessoa de contato), no CNPJ/CPF, no telefone e no e-mail, sem ligar para acento nem para maiúsculas">
   <select name="parceiro"><option value="">Todos os parceiros</option>{% for p in parceiros %}<option value="{{ p.id }}" {{ 'selected' if parceiro == p.id }}>{{ p.escritorio }}</option>{% endfor %}</select>
   <select name="status"><option value="">Todos os status</option>{% for s in config.STATUS_CLIENTE %}<option {{ 'selected' if status == s }}>{{ s }}</option>{% endfor %}</select>
   <button class="btn">Filtrar</button>
@@ -25,7 +26,7 @@
   <h2>Novo cliente / indicação</h2>
   <div class="campo"><label>Nome *</label><input type="text" name="nome" required></div>
   <div class="campo"><label>CNPJ ou CPF</label><input type="text" name="cnpj"></div>
-  <div class="campo"><label>Pessoa de contato</label><input type="text" name="contato"></div>
+  <div class="campo"><label>Responsável (pessoa de contato)</label><input type="text" name="contato"></div>
   <div class="campo"><label>Telefone</label><input type="text" name="telefone"></div>
   <div class="campo"><label>E-mail</label><input type="email" name="email"></div>
   <div class="campo"><label>Parceiro que indicou</label><select name="parceiro_id"><option value="">Venda direta</option>{% for p in parceiros %}<option value="{{ p.id }}">{{ p.escritorio }}</option>{% endfor %}</select></div>

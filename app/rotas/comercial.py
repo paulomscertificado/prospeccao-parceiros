@@ -1,5 +1,6 @@
 """Parceiros, clientes, vendas, comissões (com calculadora) e vencimentos."""
 
+import re
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
@@ -37,6 +38,19 @@ def _clientes_visiveis(db: Session, consulta, usuario: Usuario, permissao: str =
         return consulta
     ids = [p.id for p in _parceiros_visiveis(db, usuario, permissao)]
     return consulta.where(Cliente.parceiro_id.in_(ids))
+
+
+def _cliente_na_busca(c: Cliente, busca: str) -> bool:
+    """Campo de pesquisa de Clientes. Pedido da Maria em 03/12/2026: achar a empresa pelo nome do responsável (o campo
+    contato, "Responsável (pessoa de contato)" no cadastro); antes a busca olhava só o nome e o CNPJ/CPF. Mesma regra da
+    Renovação (rotas/renovacao.py, _na_busca): só números (CNPJ/CPF ou telefone, com ou sem pontos e traços, 3 ou mais)
+    procura nos números; com letras, cada palavra, sem acento e sem diferença de maiúscula, em algum campo (nome,
+    responsável, e-mail, CNPJ/CPF)."""
+    digitos = util.so_digitos(busca)
+    if digitos and not re.search(r"[^\d\s().+/-]", busca):
+        return len(digitos) >= 3 and any(digitos in util.so_digitos(x) for x in (c.cnpj, c.telefone))
+    texto = util.chave_texto(" ".join(x or "" for x in (c.nome, c.contato, c.email, c.cnpj)))
+    return all(p in texto for p in util.chave_texto(busca).split())
 
 
 # ---------------------------------------------------------------- Parceiros
@@ -131,14 +145,17 @@ def clientes(request: Request, q: str = "", parceiro: str = "", status: str = ""
     # "Todos os parceiros" manda o campo vazio (?parceiro=): com o filtro declarado como número, a busca dava o erro 422
     # "Input should be a valid integer" (02/12/2026). Vazio ou sem número = todos. O mesmo em Comissões e Vencimentos.
     parceiro = util.para_int(parceiro)
+    q = q.strip()[:80]
     consulta = _clientes_visiveis(db, select(Cliente).order_by(Cliente.criado_em.desc()), usuario)
-    if q:
-        consulta = consulta.where(or_(Cliente.nome.ilike(f"%{q}%"), Cliente.cnpj.ilike(f"%{q}%")))
     if parceiro:
         consulta = consulta.where(Cliente.parceiro_id == parceiro)
     if status:
         consulta = consulta.where(Cliente.status == status)
-    return tela(request, "clientes.html", {"clientes": db.execute(consulta.limit(500)).scalars().all(), "q": q,
+    if q:  # sem acento: a comparação é feita aqui (o PostgreSQL do servidor e o SQLite dos testes não ignoram acento)
+        lista = [c for c in db.execute(consulta).scalars() if _cliente_na_busca(c, q)][:500]
+    else:
+        lista = db.execute(consulta.limit(500)).scalars().all()
+    return tela(request, "clientes.html", {"clientes": lista, "q": q,
                                            "parceiro": parceiro, "status": status,
                                            "parceiros": _parceiros_visiveis(db, usuario)})
 
