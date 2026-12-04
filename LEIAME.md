@@ -127,7 +127,7 @@ no navegador, de qualquer lugar: não precisa do `iniciar.bat`. O passo a passo 
 | Registrar que o lead respondeu | Botão **Respondeu** na Agenda (cole a resposta: o sistema sugere o que responder) |
 | Qualificar e gerar abordagem | Ficha do lead: **Qualificar lead**, **Gerar abordagem com IA**, **Qual é o próximo melhor passo?** |
 | Transformar em parceiro | Ficha do lead: **Converter em parceiro** (ou arraste para a coluna "Parceiro") |
-| Achar um cliente pelo nome da empresa ou do responsável | **Clientes**: digite no campo de busca uma parte do nome da empresa, do responsável (pessoa de contato), o CNPJ/CPF, o telefone ou o e-mail e clique em **Filtrar** (não liga para acento nem para maiúsculas) |
+| Achar um cliente pelo nome da empresa ou do responsável | **Clientes**: digite no campo de busca uma parte do nome da empresa, do responsável (pessoa de contato), o CNPJ/CPF, o telefone ou o e-mail e clique em **Filtrar** (não liga para acento nem para maiúsculas). Abaixo da lista aparece também o que a busca achou nos certificados da **Renovação** (com o link para abrir lá) e nos **Leads** (procurando também nos sócios): cada parte só para quem pode ver aquela tela, só com os leads que a pessoa alcança e só da sua marca. O filtro de parceiro e de status vale só para a lista de clientes |
 | Registrar uma venda | **Vendas** (a comissão e o vencimento são calculados sozinhos) |
 | Ver quem vai vencer | **Vencimentos** (alertas 90, 60, 30, 15 e 7 dias antes viram tarefas na Agenda) |
 | Pagar comissões | **Comissões**: marque e clique em "Marcar como pagas" |

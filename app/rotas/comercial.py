@@ -5,16 +5,22 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
-from .. import autorizacao, config, metricas, planilhas, util
+from .. import autorizacao, config, metricas, planilhas, renovacao, util
 from ..banco import agora, ler_config_int, obter_db
+from ..leads_servico import filtrar_por_usuario
 from ..modelos import Certificado, Cliente, Lead, Parceiro, Produto, Tarefa, Usuario, Venda
 from ..seguranca import criptografar, descriptografar, exige, registrar_log, ve_tudo, verificar_csrf
 from ..vendas_servico import calcular, descrever_regra, processar_vencimentos, registrar_venda
 from ..web import avisar, tela, voltar
+from .renovacao import _na_busca as _certificado_na_busca  # a mesma pesquisa da tela Renovação
 
 rotas = APIRouter()
+LIMITE_TAMBEM = 50  # linhas da Renovação e dos Leads na busca de Clientes (a tela mostra o total)
+# Só o que a busca e a tela usam: o lead tem textos grandes (pesquisa da IA) e a busca passa por todos os da pessoa
+CAMPOS_DO_LEAD = (Lead.id, Lead.empresa, Lead.cnpj, Lead.responsavel, Lead.socios, Lead.telefone, Lead.whatsapp,
+                  Lead.email, Lead.cidade, Lead.estado, Lead.status, Lead.opt_out, Lead.vendedor_id)
 
 
 def _vendedores(db):
@@ -40,17 +46,61 @@ def _clientes_visiveis(db: Session, consulta, usuario: Usuario, permissao: str =
     return consulta.where(Cliente.parceiro_id.in_(ids))
 
 
-def _cliente_na_busca(c: Cliente, busca: str) -> bool:
-    """Campo de pesquisa de Clientes. Pedido da Maria em 03/12/2026: achar a empresa pelo nome do responsável (o campo
-    contato, "Responsável (pessoa de contato)" no cadastro); antes a busca olhava só o nome e o CNPJ/CPF. Mesma regra da
-    Renovação (rotas/renovacao.py, _na_busca): só números (CNPJ/CPF ou telefone, com ou sem pontos e traços, 3 ou mais)
-    procura nos números; com letras, cada palavra, sem acento e sem diferença de maiúscula, em algum campo (nome,
-    responsável, e-mail, CNPJ/CPF)."""
+def _na_busca(busca: str, textos, numeros) -> bool:
+    """Campo de pesquisa de Clientes, com a regra da Renovação (rotas/renovacao.py, _na_busca): só números (CNPJ/CPF ou
+    telefone, com ou sem pontos e traços, 3 ou mais) procura nos `numeros`; com letras, cada palavra, sem acento e sem
+    diferença de maiúscula, em algum dos `textos`."""
     digitos = util.so_digitos(busca)
     if digitos and not re.search(r"[^\d\s().+/-]", busca):
-        return len(digitos) >= 3 and any(digitos in util.so_digitos(x) for x in (c.cnpj, c.telefone))
-    texto = util.chave_texto(" ".join(x or "" for x in (c.nome, c.contato, c.email, c.cnpj)))
+        return len(digitos) >= 3 and any(digitos in util.so_digitos(x) for x in numeros)
+    texto = util.chave_texto(" ".join(x or "" for x in textos))
     return all(p in texto for p in util.chave_texto(busca).split())
+
+
+def _cliente_na_busca(c: Cliente, busca: str) -> bool:
+    """Pedido da Maria em 03/12/2026: achar a empresa pelo nome do responsável (o campo contato, "Responsável (pessoa de
+    contato)" no cadastro); antes a busca olhava só o nome e o CNPJ/CPF."""
+    return _na_busca(busca, (c.nome, c.contato, c.email, c.cnpj), (c.cnpj, c.telefone))
+
+
+def _lead_na_busca(lead: Lead, busca: str) -> bool:
+    """Nos Leads, também nos sócios (dados públicos da Receita, um por linha): o responsável costuma estar lá."""
+    return _na_busca(busca, (lead.empresa, lead.responsavel, lead.socios, lead.email, lead.cnpj),
+                     (lead.cnpj, lead.telefone, lead.whatsapp))
+
+
+def _socios_na_busca(lead: Lead, busca: str) -> list[str]:
+    """Os sócios do lead com alguma palavra da busca, para a tela mostrar por que ele apareceu (fora o que já é o
+    responsável)."""
+    palavras = util.chave_texto(busca).split()
+    responsavel = util.chave_texto(lead.responsavel)
+    return [s.strip() for s in (lead.socios or "").splitlines()
+            if s.strip() and any(p in util.chave_texto(s) for p in palavras)
+            and util.chave_texto(s.split("(")[0]) != responsavel][:3]
+
+
+def _tambem_na_busca(db: Session, busca: str, usuario: Usuario) -> dict:
+    """A busca de Clientes também na Renovação e nos Leads (pedido da Maria em 03/12/2026: a tabela de clientes do
+    servidor está vazia; as empresas e os responsáveis estão nos certificados da Renovação e nos Leads). Cada parte só
+    para quem tem a permissão da tela dela, com o mesmo alcance: Renovação (renovacao.ver) = os certificados da
+    planilha, com a pesquisa da própria Renovação; Leads (leads.ver) = só os que a pessoa alcança (todos, os da equipe
+    ou os próprios). A marca (AR) já vem filtrada pela sessão do banco da tela (isolamento.py). None = a pessoa não
+    tem a permissão e a tela não mostra a parte."""
+    resultado = {"achados_renovacao": None, "total_renovacao": 0, "achados_leads": None, "total_leads": 0}
+    if not busca:
+        return resultado
+    if autorizacao.pode(usuario, "renovacao.ver"):
+        consulta = select(Certificado).where(Certificado.origem == renovacao.ORIGEM)
+        achados = sorted((c for c in db.execute(consulta).scalars() if _certificado_na_busca(c, busca)),
+                         key=lambda c: (c.data_vencimento, c.cliente_nome))
+        resultado.update(achados_renovacao=achados[:LIMITE_TAMBEM], total_renovacao=len(achados))
+    if autorizacao.pode(usuario, "leads.ver"):
+        consulta = filtrar_por_usuario(select(Lead).where(Lead.anonimizado.is_(False)), usuario)
+        consulta = consulta.options(load_only(*CAMPOS_DO_LEAD)).order_by(Lead.empresa, Lead.id)
+        achados = [lead for lead in db.execute(consulta).scalars() if _lead_na_busca(lead, busca)]
+        resultado.update(achados_leads=[(lead, _socios_na_busca(lead, busca)) for lead in achados[:LIMITE_TAMBEM]],
+                         total_leads=len(achados))
+    return resultado
 
 
 # ---------------------------------------------------------------- Parceiros
@@ -155,9 +205,10 @@ def clientes(request: Request, q: str = "", parceiro: str = "", status: str = ""
         lista = [c for c in db.execute(consulta).scalars() if _cliente_na_busca(c, q)][:500]
     else:
         lista = db.execute(consulta.limit(500)).scalars().all()
-    return tela(request, "clientes.html", {"clientes": lista, "q": q,
+    return tela(request, "clientes.html", {"clientes": lista, "q": q, "hoje": date.today(),
                                            "parceiro": parceiro, "status": status,
-                                           "parceiros": _parceiros_visiveis(db, usuario)})
+                                           "parceiros": _parceiros_visiveis(db, usuario),
+                                           **_tambem_na_busca(db, q, usuario)})
 
 
 @rotas.post("/clientes/{cid:int}", dependencies=[Depends(verificar_csrf)])

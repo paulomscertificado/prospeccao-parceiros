@@ -7,20 +7,52 @@
 </div>
 <form class="filtros" method="get">
   <input type="search" name="q" value="{{ q }}" placeholder="Empresa, responsável, CNPJ/CPF, telefone ou e-mail"
-         title="Procura no nome da empresa, no responsável (pessoa de contato), no CNPJ/CPF, no telefone e no e-mail, sem ligar para acento nem para maiúsculas">
+         title="Procura nos clientes (nome da empresa, responsável, CNPJ/CPF, telefone e e-mail) e também nos certificados da Renovação e nos Leads (com os sócios), sem ligar para acento nem para maiúsculas">
   <select name="parceiro"><option value="">Todos os parceiros</option>{% for p in parceiros %}<option value="{{ p.id }}" {{ 'selected' if parceiro == p.id }}>{{ p.escritorio }}</option>{% endfor %}</select>
   <select name="status"><option value="">Todos os status</option>{% for s in config.STATUS_CLIENTE %}<option {{ 'selected' if status == s }}>{{ s }}</option>{% endfor %}</select>
   <button class="btn">Filtrar</button>
 </form>
 <div class="grade-lead">
+<div>
 <div class="cartao" style="padding:0"><div class="tabela-rolagem"><table>
   <tr><th>Cliente</th><th>Contato</th><th>Parceiro</th><th>Status</th><th>Cadastro</th><th></th></tr>
   {% for c in clientes %}<tr><td><b>{{ c.nome }}</b><div class="pequeno suave">{{ c.cnpj }}</div></td><td class="pequeno">{{ c.contato }} {{ c.telefone }}<br>{{ c.email }}</td>
     <td>{% if c.parceiro %}<a href="/parceiros/{{ c.parceiro.id }}">{{ c.parceiro.escritorio }}</a>{% else %}Direto{% endif %}</td>
     <td><span class="selo">{{ c.status }}</span></td><td>{{ c.criado_em|data }}</td>
     <td>{% if pode('vendas.criar') %}<a class="btn btn-pequeno" href="/vendas?cliente={{ c.id }}">Registrar venda</a>{% endif %}</td></tr>
-  {% else %}<tr><td colspan="6" class="vazio">Nenhum cliente.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="6" class="vazio">Nenhum cliente{{ ' com “' ~ q ~ '”' if q }}.{% if achados_renovacao or achados_leads %} Veja abaixo o que a busca achou na Renovação e nos Leads.{% endif %}</td></tr>{% endfor %}
 </table></div></div>
+{# Busca também na Renovação e nos Leads (pedido da Maria em 03/12/2026: a tabela de clientes está vazia e as empresas
+   com o responsável estão lá). Cada parte só aparece para quem tem a permissão da tela dela (comercial._tambem_na_busca). #}
+{% if achados_renovacao is not none %}
+<div class="cartao" id="na-renovacao">
+  <h2>Na Renovação</h2>
+  <p class="pequeno suave">{% if total_renovacao %}{{ total_renovacao }} {{ 'certificado' if total_renovacao == 1 else 'certificados' }} da planilha da Renovação{% if total_renovacao > achados_renovacao|length %} (aqui os {{ achados_renovacao|length }} primeiros){% endif %}. <a href="/renovacao?q={{ q|urlencode }}#certificados">Abrir esta busca na Renovação</a>{% else %}Nenhum certificado da Renovação com “{{ q }}”.{% endif %}{% if parceiro or status %} O filtro de parceiro e de status vale só para os clientes.{% endif %}</p>
+  {% if achados_renovacao %}<div class="tabela-rolagem"><table>
+    <tr><th>Cliente</th><th>Responsável e contato</th><th>Vence em</th></tr>
+    {% for c in achados_renovacao %}<tr>
+      <td><a href="/renovacao?q={{ (c.protocolo or c.cnpj or c.cliente_nome)|urlencode }}#certificados"><b>{{ c.cliente_nome }}</b></a><div class="pequeno suave">{{ c.cnpj }}{{ ' · ' if c.cnpj and c.tipo }}{{ c.tipo }}</div></td>
+      <td>{{ c.responsavel or '—' }}<div class="pequeno suave">{{ c.whatsapp or c.telefone }}{{ ' · ' if (c.whatsapp or c.telefone) and c.email }}{{ c.email }}</div></td>
+      <td class="nowrap">{{ c.data_vencimento.strftime('%d/%m/%Y') }}<div class="pequeno suave">{% if c.status != 'Ativo' %}{{ c.status }}{% elif c.data_vencimento < hoje %}venceu{% else %}a vencer{% endif %}</div></td></tr>{% endfor %}
+  </table></div>{% endif %}
+</div>
+{% endif %}
+{% if achados_leads is not none %}
+<div class="cartao" id="nos-leads">
+  <h2>Nos Leads</h2>
+  <p class="pequeno suave">{% if total_leads %}{{ total_leads }} {{ 'lead' if total_leads == 1 else 'leads' }}{% if total_leads > achados_leads|length %} (aqui os {{ achados_leads|length }} primeiros){% endif %}, procurando também nos sócios.{% else %}Nenhum lead com “{{ q }}”.{% endif %}{% if parceiro or status %} O filtro de parceiro e de status vale só para os clientes.{% endif %}</p>
+  {% if achados_leads %}<div class="tabela-rolagem"><table>
+    <tr><th>Empresa</th><th>Responsável e contato</th><th>Status</th></tr>
+    {% for l, socios in achados_leads %}<tr>
+      <td><a href="/leads/{{ l.id }}"><b>{{ l.empresa }}</b></a>{% if l.opt_out %} <span class="selo selo-erro">opt-out</span>{% endif %}
+        <div class="pequeno suave">{{ l.cnpj }}{{ ' · ' if l.cnpj and l.cidade }}{{ l.cidade }}{{ '/' ~ l.estado if l.estado }}</div></td>
+      <td>{{ l.responsavel or '—' }}<div class="pequeno suave">{{ l.whatsapp or l.telefone }}{{ ' · ' if (l.whatsapp or l.telefone) and l.email }}{{ l.email }}</div>
+        {% for s in socios %}<div class="pequeno">Sócio: {{ s }}</div>{% endfor %}</td>
+      <td><span class="selo selo-azul">{{ l.status }}</span></td></tr>{% endfor %}
+  </table></div>{% endif %}
+</div>
+{% endif %}
+</div>
 <form class="cartao" method="post" action="/clientes/0">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <h2>Novo cliente / indicação</h2>
