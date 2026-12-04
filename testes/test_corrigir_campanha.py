@@ -82,7 +82,8 @@ def test_corrigir_abre_com_tudo_marcado_e_monta_a_mesma_campanha(cliente, monkey
         assert 'value="outro" id="q-outro" checked' in tela and 'name="quantidade_outra" min="1" max="500" value="30"' in tela
         assert 'name="tom" value="direto" checked' in tela and 'name="tom" value="consultivo" checked' not in tela
         assert re.search(rf'name="cadencia_id" value="{cadencia_id}"[^>]*checked', tela)
-        assert 'id="cta-minha" checked' in tela and f'name="cta_livre" maxlength="200" value="{PERGUNTA}"' in tela
+        assert 'id="cta-minha" checked' in tela and f'aria-label="Pergunta final escrita por você">{PERGUNTA}</textarea>' in tela
+        assert f"Pergunta final do 1º contato: <b>“{PERGUNTA}”</b>" in pagina  # a página da campanha mostra a gravada
         assert 'name="nome" required value="Camapnha 9"' in tela
         assert 'name="canais" value="whatsapp" checked' in tela and 'name="canais" value="email" checked' in tela
         # o início era anteontem: vem hoje (a tela não aceita data passada)

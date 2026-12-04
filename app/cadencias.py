@@ -111,6 +111,12 @@ def depois_de(db: Session, dia: date, hora: str, minutos: int = INTERVALO_DEPOIS
     return dia, hhmm
 
 
+def angulo_do_primeiro_toque(cadencia: Cadencia | None) -> str:
+    """O ângulo do 1º toque da cadência: é ele que termina na pergunta final escolhida na campanha."""
+    passos = cadencia.passos if cadencia is not None else []
+    return (passos[0].angulo if passos else "") or "apresentacao"
+
+
 def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario, inicio: date | None = None,
             campanha_id: int | None = None, mensagens_sdr: dict | None = None, canais: list[str] | None = None,
             status_tarefa: str = "pendente", cta: str = "", tom: str = "consultivo",
@@ -130,6 +136,7 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
     campanha = db.get(Campanha, campanha_id) if campanha_id else None
 
     mensagens_sdr = mensagens_sdr or {}
+    primeiro = angulo_do_primeiro_toque(cadencia)  # o toque que termina na pergunta final escolhida (cta)
     inicio = inicio or date.today()
     pular_fds = ler_config(db, "pular_fim_de_semana") == "1"
     resultado = {"leads": 0, "tarefas": 0, "pulados": []}
@@ -189,10 +196,10 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
                         continue  # campanha só de e-mail e empresa sem e-mail: não entra
                     canal = "whatsapp"  # só fixo: WhatsApp a pesquisar (o time acha o número e cadastra na campanha)
                 if lead.id not in mensagens_sdr:
-                    mensagens_sdr[lead.id] = sdr.mensagens_por_regras(db, lead, responsavel, cta, tom)
+                    mensagens_sdr[lead.id] = sdr.mensagens_por_regras(db, lead, responsavel, cta, tom, primeiro)
                 msg = mensagens_sdr[lead.id].get(passo.angulo or "apresentacao") or {}
                 if not msg:  # toque que a IA não escreveu (ex.: pergunta rápida): sai das regras do tom
-                    msg = sdr.mensagens_por_regras(db, lead, responsavel, cta, tom).get(passo.angulo) or {}
+                    msg = sdr.mensagens_por_regras(db, lead, responsavel, cta, tom, primeiro).get(passo.angulo) or {}
                 assunto = msg.get("assunto", "") if canal == "email" else ""
                 corpo = msg.get("email", "") if canal == "email" else msg.get("whatsapp", "")
                 modelos = {"mensagem_whatsapp": msg.get("whatsapp", ""), "mensagem_email": msg.get("email", ""),

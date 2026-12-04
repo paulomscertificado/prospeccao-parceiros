@@ -610,6 +610,8 @@ def _contexto_da_tela_nova(db: Session, usuario: Usuario, dono: Usuario, base: s
         "vagas": vagas.para_tela(db, dono),  # as vagas de WhatsApp do número de quem é a campanha (23/11/2026)
         "vagas_email": vagas_email.para_tela(db, dono),  # e as de e-mail da marca, com a conta dele (25/11/2026)
         "corrigir": None, "cta_marcada": "", "cta_livre": "",
+        # as mesmas regras de sdr.texto_seguro, para a tela avisar antes de enviar (sem perder o que foi preenchido)
+        "regras_cta": {"regex": sdr.RE_NEGOCIACAO.pattern, "frases": sdr.FRASES_PROIBIDAS},
     }
 
 
@@ -729,7 +731,7 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         "quantidade": max(1, min(util.para_int(form.get("quantidade")) or util.para_int(form.get("quantidade_outra")) or 20, 500)),
         "canais": ",".join(canais), "objetivo": str(form.get("objetivo") or "Encontrar parceiros")[:200],
         "tom": str(form.get("tom")) if str(form.get("tom")) in config.TONS else "consultivo",
-        "cta": cta[:200], "cadencia_id": util.para_int(form.get("cadencia_id")),
+        "cta": cta[:config.CTA_MAXIMO], "cadencia_id": util.para_int(form.get("cadencia_id")),
         "conexao_id": _numero_escolhido(db, usuario, form, dono),  # só um número do dono (regra de 13/11/2026)
         "inicio": util.para_data(form.get("inicio")) or date.today(), "personalizar_ia": ia.disponivel(),
     }

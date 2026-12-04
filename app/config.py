@@ -239,6 +239,9 @@ CTAS_GRUPOS = [
 CTAS = [p for _, perguntas in CTAS_GRUPOS for p in perguntas]
 CTA_VARIAR = "__variar__"  # cada empresa recebe uma pergunta diferente (a 1ª de cada tipo)
 CTAS_VARIAR = [perguntas[0] for _, perguntas in CTAS_GRUPOS]
+# Tamanho máximo da pergunta final escrita à mão ("Escrever a minha"). Era 200 até 04/12/2026 (pedido da Maria: caixa
+# maior "para caber mais texto"); a coluna campanhas.cta cresce sozinha no PostgreSQL (banco.migrar_colunas).
+CTA_MAXIMO = 500
 TONS = {"consultivo": "Consultivo e cordial", "pergunta": "Pergunta curta", "parceiro": "Conversa de parceiro",
         "cliente": "Foco nos clientes deles", "local": "Empresa da região", "direto": "Direto e objetivo",
         "informal": "Leve e informal", "formal": "Formal e institucional"}

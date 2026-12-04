@@ -197,20 +197,26 @@ def convite(db, usuario) -> str:
     return "é só responder esta mensagem que eu explico em poucos minutos."
 
 
+def _campos(db, lead, usuario, v: dict, cta: str, confirmado: bool) -> dict:
+    """Os {campos} dos modelos: o vocabulário do segmento, o nome, a empresa, quem assina, a pergunta final ({cta}),
+    as saudações, a saída educada e o final do convite."""
+    n = v.get("nome") or ""
+    return {
+        **vocabulario(lead, confirmado), "nome": n, "empresa": v.get("empresa") or "sua empresa",
+        "vendedor": v.get("vendedor") or "a equipe", "cidade": v.get("cidade") or "sua região", "cta": cta,
+        "rodape": RODAPE, "rodape_formal": RODAPE_FORMAL,
+        "ola": f"Olá, {n}! Tudo bem?" if n else "Olá! Tudo bem?", "ola_curto": f"Olá, {n}!" if n else "Olá!",
+        "oi": f"Oi, {n}! Tudo certo?" if n else "Oi! Tudo certo?", "oi_curto": f"Oi, {n}!" if n else "Oi!",
+        "prezado": f"Prezado(a) {n}," if n else "Prezados,", "convite": convite(db, usuario),
+    }
+
+
 def textos(db, lead, usuario, v: dict, tom: str, cta: str, confirmado: bool, cta_escolhida: bool = False) -> dict:
     """{angulo: (texto, assunto)} do tom. v = valores do lead (nome, empresa, vendedor, cidade...).
     cta_escolhida: a campanha escolheu a pergunta final; ela fecha o 1º contato em qualquer tom."""
     tom = tom if tom in REGISTRO else "consultivo"
     registro = REGISTRO[tom]
-    n = v.get("nome") or ""
-    voc = vocabulario(lead, confirmado)
-    campos = {
-        **voc, "nome": n, "empresa": v.get("empresa") or "sua empresa", "vendedor": v.get("vendedor") or "a equipe",
-        "cidade": v.get("cidade") or "sua região", "cta": cta, "rodape": RODAPE, "rodape_formal": RODAPE_FORMAL,
-        "ola": f"Olá, {n}! Tudo bem?" if n else "Olá! Tudo bem?", "ola_curto": f"Olá, {n}!" if n else "Olá!",
-        "oi": f"Oi, {n}! Tudo certo?" if n else "Oi! Tudo certo?", "oi_curto": f"Oi, {n}!" if n else "Oi!",
-        "prezado": f"Prezado(a) {n}," if n else "Prezados,", "convite": convite(db, usuario),
-    }
+    campos = _campos(db, lead, usuario, v, cta, confirmado)
     saida = {}
     modelos = dict(SEGUINTES[registro])
     if tom in PRIMEIRA:
@@ -219,3 +225,49 @@ def textos(db, lead, usuario, v: dict, tom: str, cta: str, confirmado: bool, cta
         assunto = (ASSUNTOS_FORMAIS.get(angulo) if registro == "formal" else None) or ASSUNTOS[angulo]
         saida[angulo] = (modelo.format(**campos).strip(), assunto.format(empresa=campos["empresa"]))
     return saida
+
+
+# 1º toque que não é a apresentação (cadências "Pergunta primeiro" e "Convite por e-mail", ou uma feita na tela
+# Cadências) com a pergunta final escolhida na campanha. Antes ela ia para a apresentação (o 2º toque) ou não aparecia
+# em toque nenhum (pedido da Maria em 04/12/2026: a pergunta escrita em "Escrever a minha" não chegava). Na pergunta
+# rápida, a pergunta escolhida é a pergunta do toque.
+PERGUNTA_COM_CTA = {
+    "neutro": ("{ola_curto} {cta}\n\nPergunto porque sou {vendedor}, da MS Certificação Digital, e estamos fazendo "
+               "parcerias com {quem} em {cidade}.\n\n{rodape}"),
+    "informal": ("{oi_curto} {cta}\n\nPergunto porque sou {vendedor}, da MS Certificação Digital, e a gente está "
+                 "fazendo parcerias com {quem} em {cidade}.\n\n{rodape}"),
+    "curto": ("{ola_curto} {cta}\n\nSou {vendedor}, da MS Certificação Digital, e estamos fazendo parcerias com {quem} "
+              "em {cidade}.\n\n{rodape}"),
+    "formal": ("{prezado}\n\n{cta}\n\nPergunto porque represento a MS Certificação Digital, Autoridade de Registro "
+               "ICP-Brasil, e estamos estabelecendo parcerias com {quem} em {cidade}.\n\n{rodape_formal}"),
+}
+
+
+def _com_cta(modelo: str) -> str:
+    """O modelo de um toque terminando na pergunta escolhida ({cta}): no convite, logo antes do "Se quiser
+    conversar"; nos outros, como último parágrafo, antes da saída educada."""
+    if "{convite}" in modelo:
+        antes = modelo.rfind("\n\n", 0, modelo.index("{convite}"))
+        if antes >= 0:
+            return modelo[:antes] + "\n\n{cta}" + modelo[antes:]
+    for rodape in ("{rodape}", "{rodape_formal}"):
+        if modelo.endswith(rodape):
+            return modelo[:-len(rodape)].rstrip() + "\n\n{cta}\n\n" + rodape
+    return modelo.rstrip() + "\n\n{cta}"
+
+
+def primeiro_toque(db, lead, usuario, v: dict, tom: str, angulo: str, cta: str,
+                   confirmado: bool) -> tuple[str, str] | None:
+    """(texto, assunto) do 1º toque da cadência quando ele não é a apresentação, terminando na pergunta escolhida na
+    campanha (cta). None = ângulo sem modelo aqui."""
+    tom = tom if tom in REGISTRO else "consultivo"
+    registro = REGISTRO[tom]
+    if angulo == "pergunta":
+        modelo = PERGUNTA_COM_CTA[registro]
+    elif angulo in SEGUINTES[registro]:
+        modelo = _com_cta(SEGUINTES[registro][angulo])
+    else:
+        return None
+    campos = _campos(db, lead, usuario, v, cta, confirmado)
+    assunto = (ASSUNTOS_FORMAIS.get(angulo) if registro == "formal" else None) or ASSUNTOS[angulo]
+    return modelo.format(**campos).strip(), assunto.format(empresa=campos["empresa"])

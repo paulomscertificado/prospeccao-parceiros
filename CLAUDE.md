@@ -90,7 +90,8 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   marca a versão em `/opt/prospeccao/VERSAO` e guarda a anterior em `/root/prospeccao-anterior`; o WhatsApp Leads só
   vai se a pasta `whatsapp-leads` estiver ao lado.
 - Coluna nova: `banco.migrar_colunas` cria no PostgreSQL no primeiro acesso depois da publicação (o mais seguro é
-  nullable e sem default).
+  nullable e sem default). Coluna de texto que cresceu no código (`String(n)` maior) cresce no PostgreSQL também
+  (só aumenta; o tamanho entra em `_versao_do_esquema`).
 
 ## Comandos
 - Testes (PowerShell): `$env:PYTHONIOENCODING="utf-8"; .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider testes`

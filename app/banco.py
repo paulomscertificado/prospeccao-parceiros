@@ -258,8 +258,18 @@ def _valor_padrao_sql(coluna) -> str:
     return " DEFAULT '" + str(padrao).replace("'", "''") + "'"
 
 
+def maior_no_codigo(coluna, no_banco: dict) -> bool:
+    """Coluna de texto com tamanho maior no código que no banco (String(500) no código e VARCHAR(200) no banco): o
+    PostgreSQL recusaria o texto que passa do tamanho antigo. `no_banco` = a coluna como o inspetor do banco devolve."""
+    from sqlalchemy import String
+
+    novo, atual = getattr(coluna.type, "length", None), getattr(no_banco.get("type"), "length", None)
+    return isinstance(coluna.type, String) and bool(novo) and bool(atual) and novo > atual
+
+
 def migrar_colunas() -> list[str]:
-    """Acrescenta nas tabelas existentes as colunas novas do código (atualização de versão sem perder dados)."""
+    """Acrescenta nas tabelas existentes as colunas novas do código (atualização de versão sem perder dados). No
+    PostgreSQL, a coluna de texto que cresceu no código cresce no banco também (04/12/2026: campanhas.cta, 200 -> 500)."""
     from sqlalchemy import inspect, text
 
     inspetor = inspect(motor)
@@ -272,9 +282,14 @@ def migrar_colunas() -> list[str]:
         for tabela in Base.metadata.tables.values():
             if not inspetor.has_table(tabela.name):
                 continue
-            existentes = {c["name"] for c in inspetor.get_columns(tabela.name)}
+            existentes = {c["name"]: c for c in inspetor.get_columns(tabela.name)}
             for coluna in tabela.columns:
                 if coluna.name in existentes:
+                    if motor.dialect.name == "postgresql" and maior_no_codigo(coluna, existentes[coluna.name]):
+                        # só aumenta (VARCHAR maior não reescreve a tabela); o SQLite não confere o tamanho
+                        con.execute(text(f'ALTER TABLE {tabela.name} ALTER COLUMN "{coluna.name}" TYPE '
+                                         f'{coluna.type.compile(dialect=motor.dialect)}'))
+                        adicionadas.append(f"{tabela.name}.{coluna.name} (até {coluna.type.length})")
                     continue
                 tipo = coluna.type.compile(dialect=motor.dialect)
                 # Postgres: IF NOT EXISTS evita erro quando duas cópias na nuvem migram ao mesmo tempo
@@ -410,7 +425,9 @@ def _versao_do_esquema() -> str:
 
     from . import config, modelos_segmento
 
-    partes = sorted(f"{t.name}.{c.name}" for t in Base.metadata.tables.values() for c in t.columns)
+    # o tamanho das colunas de texto também conta: coluna que cresceu faz a nuvem preparar o banco (migrar_colunas)
+    partes = sorted(f"{t.name}.{c.name}" + (f":{c.type.length}" if getattr(c.type, "length", None) else "")
+                    for t in Base.metadata.tables.values() for c in t.columns)
     # dados padrão também contam: segmento ou modelo novo faz a nuvem preparar o banco de novo
     partes += [c["codigo"] for c in config.CATEGORIAS_PADRAO] + sorted(modelos_segmento.SEGMENTOS)
     from .autorizacao import CATALOGO

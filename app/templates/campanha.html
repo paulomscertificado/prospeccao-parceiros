@@ -184,6 +184,7 @@
   <div class="cartao"><h2>Canais e cadência</h2>
     <p>Canais permitidos: {{ c.canais.replace(',', ', ') }} (a IA usa a ordem de prioridade de Configurações).</p>
     <p>Cadência: {{ c.cadencia.nome if c.cadencia else 'IA SDR' }}. Cada toque tem um ângulo diferente; depois do último sem resposta o lead vira "Sem resposta".</p>
+    {% if c.tipo == 'parceiros' %}<p>Pergunta final do 1º contato: {% if c.cta == config.CTA_VARIAR %}<b>Variar</b> (uma de cada tipo, por empresa){% elif c.cta %}<b>“{{ c.cta }}”</b>{% else %}<b>Automática</b>{% endif %}</p>{% endif %}
     <p class="pequeno suave">Limites: por contato, por dia, por hora, por campanha e por domínio (Configurações).</p>
     {% if vagas or vagas_email %}<div class="vagas-lado-a-lado">
       {% if vagas %}{{ quadro_vagas(vagas) }}{% endif %}

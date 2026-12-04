@@ -242,8 +242,13 @@ com a marca" quando ela usa.
 **Pergunta final (vai no fim do 1º contato):** 14 perguntas prontas em 5 tipos (descobrir como fazem hoje,
 convidar para conversar, achar a pessoa certa, mandar informação, resposta de uma palavra), **Automática** (a mais
 natural para cada empresa), **Variar** (cada empresa recebe uma pergunta de um tipo diferente, para descobrir qual
-traz mais resposta) ou **Escrever a minha**. A pergunta escolhida vale em todos os tons. A pergunta escrita à mão não
-pode ter valores, porcentagem, desconto, exclusividade nem frase de propaganda.
+traz mais resposta) ou **Escrever a minha**: uma caixa grande, de até 500 caracteres, com o contador embaixo; clicar
+na caixa ou digitar já marca a opção. A pergunta escolhida vale em todos os tons e fecha o **1º toque de qualquer
+cadência**: na "Pergunta primeiro" ela é a pergunta do 1º toque e no "Convite por e-mail" ela vem antes do "Se quiser
+conversar" (até 04/12/2026, nessas duas ela ia para o 2º toque ou não aparecia). A página da campanha mostra, em
+**Canais e cadência**, a pergunta que ficou gravada. A pergunta escrita à mão não pode ter valores, porcentagem,
+desconto, exclusividade, contrato nem frase de propaganda: a tela avisa antes de enviar, sem perder o que foi
+preenchido. Escreveu a sua e marcou outra opção? Ao clicar em **Pesquisar empresas**, a tela pergunta qual vale.
 
 O tom muda as mensagens de verdade, mesmo sem a IA ligada: cada tom tem os próprios textos. Para o convite por e-mail
 levar o botão do WhatsApp, cadastre o número da empresa em **Configurações > Geral > WhatsApp > "WhatsApp dos convites

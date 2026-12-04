@@ -34,8 +34,10 @@
                padding: 8px 12px; background: #fff; cursor: pointer; font-weight: 400; font-size: .86rem; margin: 0; }
   .opcao-cta input[type=radio] { width: auto; margin-top: 3px; }
   .opcao-cta:has(input[type=radio]:checked) { border-color: var(--verde); background: var(--verde-claro); }
-  .opcao-minha { align-items: center; flex-wrap: wrap; }
-  .opcao-minha input[type=text] { flex: 1; min-width: 220px; }
+  .opcao-minha { flex-direction: column; align-items: stretch; gap: 6px; cursor: default; }
+  .opcao-minha label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-weight: 400; margin: 0; }
+  .opcao-minha textarea { width: 100%; min-height: 96px; resize: vertical; line-height: 1.45; }
+  .opcao-minha .conta-cta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .subtitulo-passo:first-of-type { margin-top: 8px; }
 </style>
 {% if corrigir %}
@@ -194,10 +196,15 @@
           <label class="opcao-cta"><input type="radio" name="cta" value="{{ p }}" {{ 'checked' if cta_marcada == p }}><span>“{{ p }}”</span></label>{% endfor %}</div>
       </div>{% endfor %}
       <div class="grupo-cta"><div class="grupo-escolha-titulo">Do seu jeito</div>
-        <label class="opcao-cta opcao-minha"><input type="radio" name="cta" value="__minha__" id="cta-minha" {{ 'checked' if cta_marcada == '__minha__' }}>
-          <span>Escrever a minha:</span>
-          <input type="text" name="cta_livre" maxlength="200" value="{{ cta_livre }}" placeholder="Ex.: Vocês atendem empresas que estão abrindo agora?"
-                 aria-label="Pergunta final escrita por você"></label>
+        {# caixa grande (pedido da Maria em 04/12/2026): o texto inteiro aparece e fica fácil de editar #}
+        <div class="opcao-cta opcao-minha">
+          <label><input type="radio" name="cta" value="__minha__" id="cta-minha" {{ 'checked' if cta_marcada == '__minha__' }}>
+            <span><b>Escrever a minha</b></span></label>
+          <textarea name="cta_livre" id="cta-livre" rows="4" maxlength="{{ config.CTA_MAXIMO }}" placeholder="Ex.: Vocês atendem empresas que estão abrindo agora?"
+                    aria-label="Pergunta final escrita por você">{{ cta_livre }}</textarea>
+          <div class="conta-cta pequeno suave"><span>Ela fecha o 1º contato do jeito que você escrever. Sem valores, porcentagem, desconto, exclusividade nem contrato.</span>
+            <span id="cta-conta" aria-live="polite"></span></div>
+        </div>
       </div>
     </div>
 
@@ -328,10 +335,16 @@ base.addEventListener('change', () => {
   }
   carregarCidades(); atualizar();
 });
-// Pergunta escrita à mão: marca a opção "Escrever a minha" ao digitar
-document.querySelector('input[name="cta_livre"]').addEventListener('input', ev => {
-  if (ev.target.value.trim()) document.getElementById('cta-minha').checked = true;
-});
+// Pergunta escrita à mão: marca a opção "Escrever a minha" ao clicar na caixa ou digitar, e conta os caracteres
+const ctaMinha = document.getElementById('cta-minha'), ctaLivre = document.getElementById('cta-livre');
+const contarCta = () => { document.getElementById('cta-conta').textContent = ctaLivre.value.length + ' de ' + ctaLivre.maxLength + ' caracteres'; };
+ctaLivre.addEventListener('input', () => { if (ctaLivre.value.trim()) ctaMinha.checked = true; contarCta(); });
+ctaLivre.addEventListener('click', () => { ctaMinha.checked = true; });
+ctaMinha.addEventListener('change', () => { if (ctaMinha.checked) ctaLivre.focus(); });
+contarCta();
+// As regras da pergunta escrita (as mesmas de sdr.texto_seguro): a tela avisa antes de enviar e nada se perde
+const REGRAS_CTA = {{ regras_cta|tojson }};
+const ctaProibida = t => REGRAS_CTA.frases.some(f => t.toLowerCase().includes(f)) || new RegExp(REGRAS_CTA.regex, 'i').test(t);
 // Cadência só de e-mail: desmarca o WhatsApp (o convite é justamente para não mandar WhatsApp frio)
 document.querySelectorAll('input[name="cadencia_id"]').forEach(r => r.addEventListener('change', () => {
   const soEmail = r.dataset.soEmail === '1';
@@ -346,8 +359,15 @@ estado.addEventListener('change', atualizar);
 atualizar();
 resumir();
 document.getElementById('assistente').addEventListener('submit', ev => {
-  if (!document.querySelector('input[name="categorias"]:checked')) { ev.preventDefault(); aviso('No passo 2, escolha pelo menos um tipo de empresa.'); }
-  else if (!document.querySelector('input[name="canais"]:checked')) { ev.preventDefault(); aviso('No passo 4, escolha pelo menos um canal (WhatsApp ou e-mail).'); }
+  if (!document.querySelector('input[name="categorias"]:checked')) { ev.preventDefault(); aviso('No passo 2, escolha pelo menos um tipo de empresa.'); return; }
+  if (!document.querySelector('input[name="canais"]:checked')) { ev.preventDefault(); aviso('No passo 4, escolha pelo menos um canal (WhatsApp ou e-mail).'); return; }
+  // escreveu a pergunta e depois marcou outra opção: pergunta qual vale (antes a escrita ficava de fora sem aviso)
+  if (!ctaMinha.checked && ctaLivre.value.trim()
+      && confirm('Você escreveu uma pergunta em "Escrever a minha", mas marcou outra opção. Usar a pergunta que você escreveu?')) ctaMinha.checked = true;
+  if (!ctaMinha.checked) return;
+  const erro = !ctaLivre.value.trim() ? 'Escreva a sua pergunta final ou escolha outra opção.'
+    : ctaProibida(ctaLivre.value) ? 'A pergunta final não pode ter valores, porcentagem, desconto, exclusividade, contrato nem frase de propaganda. Escreva de outro jeito.' : '';
+  if (erro) { ev.preventDefault(); aviso(erro); ctaLivre.focus(); }
 });
 </script>
 {% endblock %}

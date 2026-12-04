@@ -757,7 +757,18 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
   (`__minha__` + `cta_livre`, recusada se não passar em `texto_seguro`). Antes a pergunta escolhida era ignorada pelos
   modelos do segmento (consultivo) e pelos tons pergunta/formal; agora, com pergunta escolhida, o 1º contato termina
   nela em qualquer tom (`_usar_modelos_do_segmento(manter={"apresentacao"})`, `tons.PRIMEIRA_COM_CTA`).
-- Testes: `testes/test_tons_cadencias.py`.
+- Pergunta escrita à mão e cadência que não começa pela apresentação (04/12/2026, pedido da Maria: "não salvaram a
+  mensagem que colocaram"): a pergunta era gravada, mas na "Pergunta primeiro" ia para o 2º toque e no "Convite por
+  e-mail" não aparecia. Agora `cadencias.angulo_do_primeiro_toque(cad)` vai como `primeiro=` para
+  `sdr.mensagens_por_regras` e `sdr.gerar_mensagens` (por `campanhas._mensagens` e `cadencias.aplicar`). Com o 1º
+  toque fora da apresentação (`sdr.toque_da_pergunta`), as mensagens saem como sem pergunta escolhida e o 1º toque é
+  refeito por `tons.primeiro_toque` (`PERGUNTA_COM_CTA` na pergunta rápida; `_com_cta` nos outros, e no convite antes
+  do "Se quiser conversar"). Com a IA ligada, ela recebe a pergunta "palavra por palavra"; se mudar, vale a versão das
+  regras. Tela: caixa de texto com contador (`config.CTA_MAXIMO` = 500, era 200; `campanhas.cta` cresce no PostgreSQL
+  por `banco.migrar_colunas` + `maior_no_codigo`, e o tamanho das colunas entra em `_versao_do_esquema`), as regras de
+  `texto_seguro` também na tela (`regras_cta`, avisa sem perder o formulário) e a pergunta de qual vale quando há texto
+  na caixa e outra opção marcada. A página da campanha mostra a pergunta gravada (Canais e cadência).
+- Testes: `testes/test_tons_cadencias.py` e `testes/test_pergunta_final_escrita.py`.
 
 ## Corrigir e montar de novo (24/11/2026)
 

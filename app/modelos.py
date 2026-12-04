@@ -798,7 +798,7 @@ class Campanha(DaAR, Base):
     canais: Mapped[str] = mapped_column(String(60), default="whatsapp,email")
     objetivo: Mapped[str] = mapped_column(String(200), default="Encontrar parceiros")
     tom: Mapped[str] = mapped_column(String(30), default="consultivo")
-    cta: Mapped[str] = mapped_column(String(200), default="")
+    cta: Mapped[str] = mapped_column(String(config.CTA_MAXIMO), default="")  # pergunta final (era 200 até 04/12/2026)
     # gerando → aguardando_aprovacao → ativa → concluida | cancelada | erro
     status: Mapped[str] = mapped_column(String(30), default="ativa", index=True)
     etapa: Mapped[str] = mapped_column(String(200), default="")

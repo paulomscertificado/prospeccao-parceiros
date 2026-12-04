@@ -131,17 +131,18 @@ def _pesquisar(lead_id: int, usar_ia: bool) -> None:
                           f"({str(erro)[:150]}). Ela segue com os dados da Receita.", None)
 
 
-def _mensagens(lead_id: int, usuario_id: int, cta: str, tom: str) -> tuple[int, dict]:
-    """Mensagens de UMA empresa. Se a IA falhar, usa os modelos por regras (a campanha não para)."""
+def _mensagens(lead_id: int, usuario_id: int, cta: str, tom: str, primeiro: str = "apresentacao") -> tuple[int, dict]:
+    """Mensagens de UMA empresa. Se a IA falhar, usa os modelos por regras (a campanha não para). `primeiro` = o
+    ângulo do 1º toque da cadência, o que termina na pergunta final escolhida."""
     with sessao() as db:
         lead = db.get(Lead, lead_id)
         # quem criou a campanha assina e envia (mesmo que a ficha já tivesse outro vendedor: ver _montar)
         usuario = db.get(Usuario, usuario_id)
         try:
-            return lead_id, sdr.gerar_mensagens(db, lead, usuario, cta, tom)
+            return lead_id, sdr.gerar_mensagens(db, lead, usuario, cta, tom, primeiro)
         except Exception as erro:  # noqa: BLE001
             log.warning("Mensagens da empresa %s: IA falhou (%s), usando os modelos", lead_id, erro)
-            return lead_id, sdr.mensagens_por_regras(db, lead, usuario, cta, tom)
+            return lead_id, sdr.mensagens_por_regras(db, lead, usuario, cta, tom, primeiro)
 
 
 def _leads_em_outras_campanhas(db, campanha_id: int) -> set[int]:
@@ -341,11 +342,14 @@ def etapa_gerar(campanha_id: int, _usuario_id, estado: dict, prazo: float) -> bo
         with sessao() as db:
             camp = db.get(Campanha, campanha_id)
             cta, tom, usuario_id = camp.cta, camp.tom, camp.usuario_id
+            # a pergunta final escolhida fecha o 1º toque da cadência, seja ele qual for (04/12/2026)
+            primeiro = cadencias.angulo_do_primeiro_toque(
+                db.get(Cadencia, camp.cadencia_id) if camp.cadencia_id else cadencia_sdr(db))
         escolhidos, textos = estado["escolhidos"], estado["textos"]
         _anotar(campanha_id, f"Escrevendo mensagens únicas para {len(escolhidos)} empresas...")
         with ThreadPoolExecutor(max_workers=4) as grupo:
             for lote, _ in trabalhos.em_lotes(escolhidos, len(textos), 4, prazo):
-                for lead_id, msgs in grupo.map(lambda i: _mensagens(i, usuario_id, cta, tom), lote):
+                for lead_id, msgs in grupo.map(lambda i: _mensagens(i, usuario_id, cta, tom, primeiro), lote):
                     textos[str(lead_id)] = msgs
                 _anotar(campanha_id, f"Escrevendo mensagens: {len(textos)} de {len(escolhidos)}...")
         if len(textos) < len(escolhidos):

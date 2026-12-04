@@ -120,12 +120,51 @@ def cta_do_lead(cta: str, lead: Lead) -> str:
     return cta
 
 
-def mensagens_por_regras(db, lead: Lead, usuario, cta: str = "", tom: str = "consultivo") -> dict:
+def toque_da_pergunta(primeiro: str) -> str:
+    """O toque que a pergunta final escolhida na campanha fecha: o 1º da cadência (`primeiro` = o ângulo dele). Ângulo
+    sem modelo nos tons (cadência antiga, sem ângulo): a apresentação, como sempre foi."""
+    from . import tons
+
+    return primeiro if primeiro in tons.ASSUNTOS else "apresentacao"
+
+
+def _assinatura(v: dict, tom: str = "consultivo") -> str:
+    inicio = "\n\nAtenciosamente,\n" if tom == "formal" else "\n\n"
+    return f"{inicio}{v['vendedor']}\nMS Certificação Digital · mscertificados.com.br"
+
+
+def _fechar_com_a_pergunta(db, lead: Lead, usuario, resultado: dict, angulo: str, pergunta: str, tom: str) -> None:
+    """O 1º toque da cadência, quando não é a apresentação, passa a terminar na pergunta escolhida (tons.primeiro_toque):
+    na pergunta rápida ela é a pergunta; no convite, vem antes do "Se quiser conversar"."""
+    from . import tons
+
+    tom = tom if tom in config.TONS else "consultivo"
+    v = _valores(db, lead, usuario)
+    feito = tons.primeiro_toque(db, lead, usuario, v, tom, angulo, pergunta, ramo_confirmado(lead))
+    if feito is None or not texto_seguro(feito[0]):
+        return
+    texto, assunto = feito
+    resultado[angulo] = {"whatsapp": texto, "assunto": assunto, "email": texto + _assinatura(v, tom),
+                         "fonte": f"tom {config.TONS[tom].lower()}"}
+
+
+def mensagens_por_regras(db, lead: Lead, usuario, cta: str = "", tom: str = "consultivo",
+                         primeiro: str = "apresentacao") -> dict:
     """Mensagens de cada ângulo montadas com os dados reais do lead e da categoria (sem IA), no tom escolhido
-    (app/tons.py). Inclui os toques novos (pergunta rápida, dica útil, convite) usados pelas cadências novas."""
+    (app/tons.py). Inclui os toques novos (pergunta rápida, dica útil, convite) usados pelas cadências novas.
+    `primeiro` = o ângulo do 1º toque da cadência: a pergunta final escolhida na campanha (cta) fecha esse toque."""
+    pergunta = cta_do_lead(cta, lead)
+    alvo = toque_da_pergunta(primeiro)
+    if pergunta and alvo != "apresentacao":
+        # cadência que começa por outro toque ("Pergunta primeiro", "Convite por e-mail"): antes a pergunta escolhida
+        # ia para a apresentação (2º toque) ou se perdia. Agora a apresentação sai como sem pergunta escolhida e o 1º
+        # toque termina nela (pedido da Maria em 04/12/2026)
+        resultado = mensagens_por_regras(db, lead, usuario, "", tom)
+        _fechar_com_a_pergunta(db, lead, usuario, resultado, alvo, pergunta, tom)
+        return resultado
     v = _valores(db, lead, usuario)
     generico = not ramo_confirmado(lead)
-    cta = cta_do_lead(cta, lead)
+    cta = pergunta
     escolhida = bool(cta)  # pergunta escolhida na campanha: vale no 1º contato em qualquer tom
     cta = cta or ("Queria entender com quem posso falar sobre possíveis parcerias comerciais na empresa."
                   if generico else config.CTAS[0])
@@ -147,14 +186,13 @@ def mensagens_por_regras(db, lead: Lead, usuario, cta: str = "", tom: str = "con
                         f"oferecer certificado digital aos clientes da {v['empresa']}, é só responder esta mensagem. "
                         f"Obrigado!",
     }
-    assinatura = f"\n\n{v['vendedor']}\nMS Certificação Digital · mscertificados.com.br"
+    assinatura = _assinatura(v)
     resultado = {a: {"whatsapp": t, "assunto": ASSUNTOS[a].format(empresa=v["empresa"]), "email": t + assinatura,
                      "fonte": "regras"} for a, t in textos.items()}
     from . import tons
 
     tom = tom if tom in config.TONS else "consultivo"
-    if tom == "formal":
-        assinatura = f"\n\nAtenciosamente,\n{v['vendedor']}\nMS Certificação Digital · mscertificados.com.br"
+    assinatura = _assinatura(v, tom)
     for angulo, (texto, assunto) in tons.textos(db, lead, usuario, v, tom, cta, not generico, escolhida).items():
         if tom == "consultivo" and angulo in resultado:
             continue  # consultivo: os textos de sempre (e os modelos do segmento, logo abaixo)
@@ -215,12 +253,19 @@ def texto_seguro(texto: str) -> bool:
     return bool(texto) and not any(f in t for f in FRASES_PROIBIDAS) and not RE_NEGOCIACAO.search(texto or "")
 
 
-def gerar_mensagens(db, lead: Lead, usuario, cta: str = "", tom: str = "consultivo") -> dict:
-    """Mensagens únicas da empresa para os 4 toques. IA quando houver chave; senão, regras (no tom escolhido)."""
-    base = mensagens_por_regras(db, lead, usuario, cta, tom)
+def gerar_mensagens(db, lead: Lead, usuario, cta: str = "", tom: str = "consultivo",
+                    primeiro: str = "apresentacao") -> dict:
+    """Mensagens únicas da empresa para os 4 toques. IA quando houver chave; senão, regras (no tom escolhido).
+    `primeiro` = o ângulo do 1º toque da cadência, que termina na pergunta final escolhida (cta)."""
+    base = mensagens_por_regras(db, lead, usuario, cta, tom, primeiro)
     if not ia.disponivel():
         return base
     cta = cta_do_lead(cta, lead)
+    alvo = toque_da_pergunta(primeiro)
+    # a pergunta escolhida vai como está, no 1º toque; com ele fora da apresentação, a IA escolhe a dela
+    pergunta_pedida = (f"A mensagem apresentacao termina com esta pergunta, palavra por palavra: \"{cta}\". "
+                       "Nas outras, a pergunta mais natural." if cta and alvo == "apresentacao"
+                       else "CTA preferido: escolha o mais natural.")
     perfil = json.loads(lead.perfil) if lead.perfil else {}
     fatos = {k: perfil.get(k) for k in ("segmento", "publico", "produtos", "servicos", "clientes_estimados",
                                         "perfil_clientes", "programa_parceiros", "integracoes", "diferenciais",
@@ -242,7 +287,7 @@ def gerar_mensagens(db, lead: Lead, usuario, cta: str = "", tom: str = "consulti
         "percentuais, comissão em números, desconto, exclusividade, prazos não informados. Não invente fatos: use só "
         "os FATOS abaixo; se o modelo de negócio não estiver claro, use uma abordagem genérica perguntando com quem "
         "falar sobre parcerias. Liste em fatos_usados os fatos da empresa que você citou.\n"
-        f"Tom: {config.TONS.get(tom, tom)}. CTA preferido: {cta or 'escolha o mais natural'}. Assinatura: {vendedor}.\n\n"
+        f"Tom: {config.TONS.get(tom, tom)}. {pergunta_pedida} Assinatura: {vendedor}.\n\n"
         f"EMPRESA: {lead.empresa} ({lead.cidade}/{lead.estado}). Responsável: {lead.responsavel or 'não identificado'}.\n"
         f"CATEGORIA: {cat.nome if cat else 'não definida'}. Por que pode ser parceira: {cat.motivo if cat else '-'}\n"
         f"Estratégia sugerida: {cat.estrategia if cat else '-'}\n"
@@ -263,6 +308,9 @@ def gerar_mensagens(db, lead: Lead, usuario, cta: str = "", tom: str = "consulti
             resultado[angulo] = base[angulo]  # a IA saiu das regras: usa a versão segura
     for angulo, m in base.items():
         resultado.setdefault(angulo, m)  # toques novos (pergunta, dica, convite) saem das regras do tom
+    escrita = resultado.get(alvo) or {}
+    if cta and escrita.get("fonte") == "ia" and not all(cta in (escrita.get(c) or "") for c in ("whatsapp", "email")):
+        resultado[alvo] = base[alvo]  # a IA mudou a pergunta escolhida: vale a versão que termina nela
     return resultado
 
 
