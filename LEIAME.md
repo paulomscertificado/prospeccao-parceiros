@@ -76,6 +76,11 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
   pedido vai ao WhatsApp Leads, no servidor). Como no WhatsApp, só dá para apagar **até 2 dias depois do envio** e só as mensagens que saíram (não as que o contato mandou). O número precisa
   estar conectado pelo QR code: em modo teste a mensagem não sai de verdade, então não há o que apagar. A tela
   **API Oficial** (número oficial) não tem esse botão.
+  **Mensagem que se perdeu no caminho** (desde 05/12/2026): se o WhatsApp Leads levou uma mensagem e não confirmou
+  em 3 horas (o sistema reiniciou ou a internet caiu bem na hora), ela vai de novo sozinha, sem sair duas vezes. Se
+  passar de 6 dias sem confirmação, ela fica com erro e o aviso "pode ter saído ou não": confira na conversa e mande
+  de novo se precisar. Um pedido da tela WhatsApp (por exemplo, **Apagar para todos**) sem resposta em 3 horas vira
+  erro com aviso, em vez de ficar esperando: confira e peça de novo.
   **Fotos e áudios:** a foto (e a figurinha) aparece dentro da mensagem, como no WhatsApp; clique nela para abrir
   inteira numa aba nova. O áudio aparece com o botão ▶ para ouvir ali mesmo (também os que a equipe manda pelo
   celular do número). Vale para as mensagens que chegaram depois de 24/11/2026: as de antes continuam só com o
@@ -131,7 +136,7 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
 | Transformar em parceiro | Ficha do lead: **Converter em parceiro** (ou arraste para a coluna "Parceiro") |
 | Achar um cliente pelo nome da empresa ou do responsável | **Clientes**: digite no campo de busca uma parte do nome da empresa, do responsável (pessoa de contato), o CNPJ/CPF, o telefone ou o e-mail e clique em **Filtrar** (não liga para acento nem para maiúsculas). Abaixo da lista aparece também o que a busca achou nos certificados da **Renovação** (com o link para abrir lá) e nos **Leads** (procurando também nos sócios): cada parte só para quem pode ver aquela tela, só com os leads que a pessoa alcança e só da sua marca. O filtro de parceiro e de status vale só para a lista de clientes |
 | Registrar uma venda | **Vendas** (a comissão e o vencimento são calculados sozinhos). Valor com ponto de milhar ("1.500") vale mil e quinhentos. Os quadros do alto somam todas as vendas da seleção (a tabela mostra as 500 mais recentes e avisa). Excluir uma venda de renovação volta o certificado renovado por ela a Ativo e os lembretes dele voltam |
-| Ver quem vai vencer | **Vencimentos** (alertas 90, 60, 30, 15 e 7 dias antes viram tarefas na Agenda). Os certificados da planilha da Renovação ficam só na tela **Renovação** (não aparecem em Vencimentos, na exportação nem no quadro do Dashboard) |
+| Ver quem vai vencer | **Vencimentos** (alertas 90, 60, 30, 15 e 7 dias antes viram tarefas na Agenda). Os certificados da planilha da Renovação ficam só na tela **Renovação** (não aparecem em Vencimentos, na exportação nem no quadro do Dashboard). Ao importar a planilha em Vencimentos, o certificado que já está na Renovação (mesmo documento e vencimento) não entra, e o aviso diz quantos já estavam lá |
 | Pagar comissões | **Comissões**: marque e clique em "Marcar como pagas". O total soma todas as comissões da seleção (a tabela mostra as 1000 mais recentes e avisa). Produto com texto no preço, no custo ou na comissão não é salvo: use números (ex.: 150,00 ou 1.500,00) |
 | Relatórios e exportação | **Relatórios** (PDF, Excel, CSV). Texto que começa com =, +, - ou @ sai como texto, nunca como fórmula (no CSV aparece com um apóstrofo na frente) |
 | Perguntar sobre o negócio | **IA Comercial** (perguntas prontas funcionam mesmo sem IA). "Quais clientes precisam renovar?" mostra os da Renovação só para quem abre a tela Renovação, e os do módulo Vendas como na tela Vencimentos |
@@ -1249,25 +1254,29 @@ hora, a partir das 08:15) para `dados\backups` e para o Google Drive (`Meu Drive
   também essas chaves, guarde-a com ainda mais cuidado. Servidor perdido:
   [`docs/migracao-hostinger.md`](docs/migracao-hostinger.md), item "Servidor novo".
 - **Onde ver:** em **Configurações > Integrações** (Admin Master), a linha da cópia mostra a última cópia e a última
-  vez que ela foi para o Google Drive (selo vermelho **parada há mais de 2 dias**). Uma cópia que chegou pela metade
+  vez que ela foi para o Google Drive (selo vermelho **parada há mais de 3 dias e meio**). Uma cópia que chegou pela metade
   (internet caiu, computador desligado no meio) não vai para o Drive: é baixada de novo na vez seguinte.
 - Cópia atrasada: a conferência diária do servidor (07:15) e os avisos por e-mail avisam. A conferência diária também
-  avisa por e-mail quando as cópias ficam mais de 2 dias sem ir para o Google Drive (o computador que baixa está
-  desligado ou com erro).
+  avisa por e-mail quando as cópias ficam mais de 3 dias e meio (84 h) sem ir para o Google Drive (o computador que baixa está
+  desligado ou com erro). O prazo é longo de propósito: o computador costuma ficar desligado no fim de semana.
 - **Cópia na hora** (antes de uma mudança arriscada): peça a quem cuida do sistema (no servidor:
   `systemctl start prospeccao-copia`). O `fazer_backup.bat` do computador não faz mais cópia: até 04/12/2026 ele
   copiava o banco antigo, de reserva, e não o sistema no ar.
 - **Voltar uma cópia** (só em emergência: dados apagados por engano): dois cliques em `restaurar_backup.bat`, no
   computador que tem o acesso ao servidor, opção **1 = sistema na internet**. Ele entra no servidor, para o site, o
-  relógio e o WhatsApp Leads, mostra as cópias de lá e, depois de você digitar SIM, **apaga o que está hoje no
-  sistema** e coloca a cópia escolhida; no fim religa tudo. Se parar no meio, os envios automáticos ficam
-  desligados até voltar uma cópia inteira (a tela mostra o comando para religar). A opção 2 volta a cópia só no
-  banco deste computador (`dados/banco.db`), para olhar uma cópia antiga sem mexer no sistema no ar.
-  **Cuidado com mensagem repetida:** o que saiu depois da cópia (e-mails e WhatsApps) não está nela, e o relógio
-  religado mandaria de novo. Antes de voltar a cópia, peça a quem cuida do sistema para desligar o relógio
-  (`systemctl disable --now prospeccao-relogio.timer`; o `restaurar_backup.bat` só religa o que estava ligado).
-  Depois, cancele na **Minha fila** o que já tinha saído (os WhatsApps aparecem nas Conversas; os e-mails, na caixa
-  de enviados) e só então religue o relógio (`systemctl enable --now prospeccao-relogio.timer`). Passo a passo em
+  relógio, o WhatsApp Leads e a cópia automática das 06:10, mostra as cópias de lá e, depois de você digitar SIM,
+  **apaga o que está hoje no sistema** e coloca a cópia escolhida; no fim religa tudo, **menos os envios automáticos
+  (o relógio)**, que ficam desligados de propósito, mesmo com a cópia inteira (desde 05/12/2026). A opção 2 volta a
+  cópia só no banco deste computador (`dados/banco.db`), para olhar uma cópia antiga sem mexer no sistema no ar.
+  **Por que o relógio fica desligado:** o que saiu depois da cópia (e-mails e WhatsApps) não está nela; as tarefas
+  voltam como pendentes, e o relógio religado mandaria tudo de novo para os leads. A tela final mostra a hora da
+  cópia: cancele na **Minha fila** (e em Envios, nos próximos) o que já tinha saído depois dessa hora (os WhatsApps
+  aparecem nas Conversas; os e-mails, na caixa de enviados) e só então peça a quem cuida do sistema para religar
+  (`systemctl enable --now prospeccao-relogio.timer`, o comando aparece na tela). Não precisa mais desligar o relógio
+  antes: o roteiro desliga sozinho.
+  Se a volta parar no meio (erro, Ctrl+C, a conexão caiu), o banco pode ter ficado pela metade: volte uma cópia
+  inteira. Se der erro **antes** de começar a apagar (senha errada, disco cheio ao abrir a cópia), a tela diz que
+  nada foi mudado no banco, e tudo volta como estava, o relógio também. Passo a passo em
   [`docs/migracao-hostinger.md`](docs/migracao-hostinger.md), item "Voltar uma cópia".
 
 **Avisos por e-mail quando algo para:** o sistema confere tudo a cada 5 minutos e manda um e-mail para os

@@ -69,7 +69,9 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
 - `usuarios`, `equipes`, `papeis`, `permissoes_papel`, `excecoes_permissao`, `conexoes_whatsapp`, `contas_email`,
   `contas_whatsapp_oficial`.
 - `configuracoes` (plataforma), `configuracoes_ar`, `tenants`, `marcas_ar`, `acessos_master`.
-- `mensagens_whatsapp`/`anexos_whatsapp` (cópia das conversas), `ponte_whatsapp` (fila para o WhatsApp Leads),
+- `mensagens_whatsapp`/`anexos_whatsapp` (cópia das conversas), `ponte_whatsapp` (fila para o WhatsApp Leads) e
+  `comandos_whatsapp` (pedidos da tela WhatsApp): `retirada_em` = a hora em que o WhatsApp Leads levou; sem
+  confirmação em 3 h, a mensagem volta a "aguardando" e o pedido vira "erro" (`docs/deploy-vercel.md`),
   `trabalhos` e `travas` (tarefas longas e trava entre cópias do sistema).
 - `parceiros`, `clientes`, `produtos`, `vendas` (`certificado_anterior_id` = o certificado que a venda de renovação
   renovou), `certificados` (Renovação), `cadencias`/`passos_cadencia`, `logs`
@@ -83,7 +85,8 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   Leads); manutenção semanal no domingo às 03:00 (cópias, atualizações, limpeza, reinício se precisar); conferência
   diária às 07:15 e 3 min depois de ligar (`docs/manutencao-servidor.md`), que desde 05/12/2026 confere também o
   relógio (desabilitado, ou sem rodada boa em 10 min pelo `journalctl`) e as cópias fora do servidor (marca
-  `/var/lib/ms-manutencao/copias_fora.ok` com mais de 48 h). Atualizações de segurança todo dia às 05:00
+  `/var/lib/ms-manutencao/copias_fora.ok` com mais de 84 h, 3 dias e meio, para o fim de semana com o computador
+  desligado não avisar). Atualizações de segurança todo dia às 05:00
   (até 05:30), fora da janela das cópias: reiniciam na hora o banco e os sistemas quando muda uma biblioteca deles.
 - Avisos: `app/alertas.py` (e-mail aos administradores: filas paradas, cópia que falhou, manutenção, API de licenças do
   Assinador); de fora do servidor, o Apps Script do Google (`servidor/aviso_google.gs`, a cada 5 min, o principal) e,
@@ -92,7 +95,10 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   `/api/saude` responde 503 quando o relógio das filas não roda há mais de 30 min (`relogio.parado_desde`) e o vigia
   falha com isso: os avisos de `app/alertas.py` rodam dentro da rodada e param junto, e o Apps Script só abre o `/login`.
 - Voltar uma cópia (`restaurar_backup.bat`, opção 1) e exportar ou apagar os dados de uma marca (`exportar_ar.bat` e
-  `apagar_ar.bat`, opção 2) rodam no servidor, por `ssh -t` (`servidor/restaurar_backup.sh`, `servidor/dados_da_marca.sh`).
+  `apagar_ar.bat`, opção 2) rodam no servidor, por `ssh -t` (`servidor/restaurar_backup.sh`, `servidor/dados_da_marca.sh`). Desde 05/12/2026 o
+  `restaurar_backup.sh` para também a cópia automática (`prospeccao-copia.timer`, volta ao estado de antes) e, depois
+  que o banco começou a ser apagado, deixa o relógio desabilitado mesmo com a cópia inteira (conferir a Minha fila e
+  religar com `systemctl enable --now prospeccao-relogio.timer`); erro antes de apagar o banco: nada mudou.
   Cópia na hora: `systemctl start prospeccao-copia` no servidor. O `dados/supabase.txt` (Supabase antigo) nunca é o banco
   do sistema: `fazer_backup`, `restaurar_backup`, `importar_lista` e os da LGPD não o usam mais (04/12/2026).
 - Cópias fora do servidor: desde 02/12/2026 é o computador que publica (o da MS quebrou) que baixa as cópias de todo
@@ -102,7 +108,7 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   servidor"). O relógio de reserva do computador ficou desligado (sem `CRON_SECRET` em `dados/agendador.txt`).
   O `baixar_copias.py` baixa com o nome terminado em `.parcial` e só conta a cópia com o tamanho que ela tem no
   servidor; rodada sem erro grava a marca `copias_fora.ok` no servidor por `ssh` (a conferência diária avisa com mais
-  de 48 h); sem o `.venv`, a tarefa registra o erro no `dados/agendador.log`. Desde 05/12/2026 a cópia da Prospecção
+  de 84 h); sem o `.venv`, a tarefa registra o erro no `dados/agendador.log`. Desde 05/12/2026 a cópia da Prospecção
   leva junto as chaves do servidor: `chaves_AAAA-MM-DD.cripto`, cópia do `/etc/prospeccao/ambiente.base` (com
   `SECRET_KEY` e `CHAVE_CRIPTOGRAFIA`), com a mesma senha das cópias, gravada por `fazer_backup.guardar_chaves`; sem
   elas, o `prospeccao-copia` termina com erro. O `baixar_copias.py` traz esse arquivo com as cópias da Prospecção.
@@ -115,6 +121,8 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   publica sozinho. `enviar_codigo.sh` manda a `main` do GitHub (o que não teve push não vai), mostra o que entra no ar,
   marca a versão em `/opt/prospeccao/VERSAO` e guarda a anterior em `/root/prospeccao-anterior`; o WhatsApp Leads só
   vai se a pasta `whatsapp-leads` estiver ao lado.
+- Esta versão (devolução das mensagens "retirada" sem confirmação, 05/12/2026) só vai ao servidor junto com o
+  WhatsApp Leads da branch `revisao-0412/whatsapp-leads` (que não põe o mesmo envio duas vezes na fila).
 - Coluna nova: `banco.migrar_colunas` cria no PostgreSQL no primeiro acesso depois da publicação (o mais seguro é
   nullable e sem default). Coluna de texto que cresceu no código (`String(n)` maior) cresce no PostgreSQL também
   (só aumenta; o tamanho entra em `_versao_do_esquema`).
@@ -138,7 +146,8 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
 - O banco dos testes é um só para a rodada inteira e guarda os envios dos outros testes: teste que depende dos limites
   de envio ajusta esses limites dentro dele, como o `testes/test_sdr.py` já faz.
 - Rota `async def` que fala com a rede (sites, APIs, SMTP, IMAP) trava o site inteiro enquanto espera: use
-  `await run_in_threadpool(...)` ou uma rota `def` comum.
+  `await run_in_threadpool(...)` ou uma rota `def` comum (exemplos: "Enviar agora" da Minha fila, as ações da
+  campanha em `rotas/sdr.py` e o webhook da Meta em `rotas/api.py`).
 - As filas e as vagas leem `Tarefa.data`/`hora`; `vagas.replanejar` regrava data e hora dos atrasados de hora em hora.
 - O planejador de vagas conta pelo ritmo (6 por hora no horário de envio), não pelos limites por dia do número (total e
   contatos frios) nem pelo da campanha, que a fila respeita: o que passa disso sobra para o dia seguinte.
