@@ -98,7 +98,8 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   `apagar_ar.bat`, opção 2) rodam no servidor, por `ssh -t` (`servidor/restaurar_backup.sh`, `servidor/dados_da_marca.sh`). Desde 05/12/2026 o
   `restaurar_backup.sh` para também a cópia automática (`prospeccao-copia.timer`, volta ao estado de antes) e, depois
   que o banco começou a ser apagado, deixa o relógio desabilitado mesmo com a cópia inteira (conferir a Minha fila e
-  religar com `systemctl enable --now prospeccao-relogio.timer`); erro antes de apagar o banco: nada mudou.
+  religar com `systemctl enable --now prospeccao-relogio.timer`); erro antes de apagar o banco: nada mudou. Com a
+  cópia das 06:10 em andamento (`prospeccao-copia.service`, oneshot: "activating"), o roteiro nem começa.
   Cópia na hora: `systemctl start prospeccao-copia` no servidor. O `dados/supabase.txt` (Supabase antigo) nunca é o banco
   do sistema: `fazer_backup`, `restaurar_backup`, `importar_lista` e os da LGPD não o usam mais (04/12/2026).
 - Cópias fora do servidor: desde 02/12/2026 é o computador que publica (o da MS quebrou) que baixa as cópias de todo

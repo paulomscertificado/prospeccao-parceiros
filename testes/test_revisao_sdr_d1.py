@@ -279,8 +279,11 @@ runuser() {
                        env={**os.environ, "PASTA_TESTE": tmp_path.as_posix(), "COMO": como})
     assert r.returncode == codigo, r.stdout + r.stderr
     chamadas = (tmp_path / "chamadas.txt").read_text(encoding="utf-8").splitlines()
-    assert chamadas[len(ESPERADOS)] == "systemctl stop " + " ".join(ESPERADOS)
-    assert chamadas[len(ESPERADOS) + 1] == f"runuser {tmp_path.as_posix()}/dados/restaurando.txt"
+    # 1º confere se a cópia automática está rodando (05/12/2026), depois quais unidades estão ligadas, e só então para
+    assert chamadas[0] == "systemctl is-active prospeccao-copia.service"
+    i = chamadas.index("systemctl stop " + " ".join(ESPERADOS))
+    assert i == len(ESPERADOS) + 1
+    assert chamadas[i + 1] == f"runuser {tmp_path.as_posix()}/dados/restaurando.txt"
     religados = [c.removeprefix("systemctl start ") for c in chamadas if c.startswith("systemctl start ")]
     if relogio_volta:
         assert religados == ESPERADOS[::-1] and not any("disable" in c for c in chamadas)

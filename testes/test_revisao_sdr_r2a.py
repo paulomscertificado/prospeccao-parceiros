@@ -145,16 +145,20 @@ UNIDADES = ["ms-manutencao-conferir.timer", "ms-manutencao.timer", "prospeccao-c
             "whatsapp-leads.service", "prospeccao.service"]
 
 
-def _rodar_roteiro(tmp_path, como: str, desligadas: tuple[str, ...] = ()):
+def _rodar_roteiro(tmp_path, como: str, desligadas: tuple[str, ...] = (), copia_rodando: bool = False):
     """O servidor/restaurar_backup.sh com o systemctl e o runuser de mentira (como no test_revisao_sdr_d1)."""
     roteiro = (SERVIDOR / "restaurar_backup.sh").read_text(encoding="utf-8")
     de_mentira = r"""
 systemctl() {
     echo "systemctl $*" >> "$PASTA_TESTE/chamadas.txt"
+    if [ "$1" = is-active ] && [ "${@: -1}" = prospeccao-copia.service ] && [ -n "${COPIA_RODANDO:-}" ]; then
+        echo activating; return 3   # oneshot rodando: o is-active responde "activating" e sai com 3
+    fi
     if [ "$1" = is-active ]; then case " $DESLIGADAS " in *" ${@: -1} "*) return 3;; esac; fi
     return 0
 }
 runuser() {
+    echo "runuser" >> "$PASTA_TESTE/chamadas.txt"
     local a marca=""
     for a in "$@"; do case "$a" in PP_MARCA_RESTAURACAO=*) marca=${a#PP_MARCA_RESTAURACAO=};; esac; done
     case "$COMO" in
@@ -171,7 +175,7 @@ runuser() {
     teste.write_bytes(texto.replace("set -euo pipefail\n", de_mentira + "set -euo pipefail\n", 1).encode("utf-8"))
     r = subprocess.run([_bash(), str(teste)], capture_output=True, text=True, encoding="utf-8",
                        env={**os.environ, "PASTA_TESTE": tmp_path.as_posix(), "COMO": como,
-                            "DESLIGADAS": " ".join(desligadas)})
+                            "DESLIGADAS": " ".join(desligadas), "COPIA_RODANDO": "1" if copia_rodando else ""})
     chamadas = (tmp_path / "chamadas.txt").read_text(encoding="utf-8").splitlines()
     religados = [c.removeprefix("systemctl start ") for c in chamadas if c.startswith("systemctl start ")]
     return r, chamadas, religados
@@ -210,6 +214,21 @@ def test_copia_automatica_desligada_antes_continua_desligada(tmp_path):
     assert r.returncode == 1
     assert "prospeccao-copia.timer" not in religados
     assert "prospeccao-copia.timer" not in next(c for c in chamadas if c.startswith("systemctl stop ")).split()
+
+
+def test_nao_comeca_com_a_copia_automatica_rodando(tmp_path):
+    """Parar o prospeccao-copia.timer não interrompe a cópia das 06:10 já em andamento (oneshot, "activating"): uma
+    cópia feita no meio da volta (pela metade) tomaria o lugar das boas. Então o roteiro nem começa."""
+    r, chamadas, religados = _rodar_roteiro(tmp_path, "inteira", copia_rodando=True)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "cópia automática do banco está sendo feita agora" in r.stdout and "Nada foi mudado" in r.stdout
+    assert not any(c.startswith(("systemctl stop", "systemctl disable")) for c in chamadas)
+    assert "runuser" not in chamadas and religados == []
+    # com a cópia automática parada, o roteiro segue (os outros testes cobrem o resto)
+    parada = tmp_path / "parada"
+    parada.mkdir()
+    r, chamadas, _ = _rodar_roteiro(parada, "inteira")
+    assert r.returncode == 0 and "runuser" in chamadas
 
 
 def test_erro_antes_de_apagar_religa_tudo_como_estava(tmp_path):

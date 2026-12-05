@@ -193,6 +193,8 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
     Voltar uma cópia inteira e seguir o item acima.
   - Parou antes de apagar (senha errada, disco cheio ao abrir a cópia, Ctrl+C na pergunta): a tela diz que nada foi
     mudado no banco, e tudo volta como estava, o relógio também.
+  - Com a cópia automática das 06:10 sendo feita (leva alguns minutos), o roteiro nem começa e diz que nada foi
+    mudado: parar o timer não interrompe a cópia já em andamento. Espere e rode de novo.
   Direto no servidor: `ssh -t -i ~/.ssh/ms_servidor root@IP "bash /opt/prospeccao/servidor/restaurar_backup.sh"`
   (`--conferir` só abre o banco e conta as cópias). Cópia que só existe no computador ou no Drive: mandar antes para
   `/opt/prospeccao/dados/backups` (`scp`, depois `chown prospeccao:prospeccao`). A senha das cópias é a do

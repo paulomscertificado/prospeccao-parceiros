@@ -1276,7 +1276,8 @@ hora, a partir das 08:15) para `dados\backups` e para o Google Drive (`Meu Drive
   antes: o roteiro desliga sozinho.
   Se a volta parar no meio (erro, Ctrl+C, a conexão caiu), o banco pode ter ficado pela metade: volte uma cópia
   inteira. Se der erro **antes** de começar a apagar (senha errada, disco cheio ao abrir a cópia), a tela diz que
-  nada foi mudado no banco, e tudo volta como estava, o relógio também. Passo a passo em
+  nada foi mudado no banco, e tudo volta como estava, o relógio também. Se a cópia automática das 06:10 estiver
+  sendo feita (leva alguns minutos), ele nem começa: espere e tente de novo. Passo a passo em
   [`docs/migracao-hostinger.md`](docs/migracao-hostinger.md), item "Voltar uma cópia".
 
 **Avisos por e-mail quando algo para:** o sistema confere tudo a cada 5 minutos e manda um e-mail para os

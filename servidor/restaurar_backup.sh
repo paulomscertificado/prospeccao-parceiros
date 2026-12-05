@@ -26,6 +26,15 @@ if [ ! -t 0 ]; then
     echo "O programa faz perguntas: entre no servidor com um terminal (ssh -t). Nada foi mudado."
     exit 1
 fi
+# A cópia automática das 06:10 já rodando (oneshot: "activating" enquanto roda, que o is-active --quiet não conta como
+# ligado): parar o timer não a interrompe, e a cópia gravada no meio da volta (pela metade) tomaria o lugar das boas.
+ESTADO_COPIA=$(systemctl is-active prospeccao-copia.service 2>/dev/null || true)
+case "$ESTADO_COPIA" in
+    active|activating|deactivating|reloading|refreshing)
+        echo "A cópia automática do banco está sendo feita agora (começa às 06:10 e leva alguns minutos)."
+        echo "Espere ela terminar e rode de novo. Nada foi mudado."
+        exit 1;;
+esac
 
 # as conferências automáticas (religam serviço parado), a cópia automática (06:10), o relógio (rodadas a cada minuto),
 # o WhatsApp Leads (manda as conversas para o site) e o site
