@@ -529,7 +529,9 @@ e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesm
   automática com a quebra dava ValueError, a leitura parava e a IA e o aviso ao vendedor se repetiam a cada 5 minutos)
   e, se vier mal codificado (charset que não existe, bytes inválidos: um spam bastava para parar a caixa por dias),
   como veio. Corpo com charset desconhecido é lido como UTF-8 (`_decodificar`) e o remetente com acento sem codificar
-  vira texto. `email_smtp.enviar` também junta numa linha o assunto que chegar com quebra. Em `rotinas._ler_caixa`
+  vira texto. `email_smtp.enviar` também junta numa linha o assunto que chegar com quebra (qualquer uma que o Python
+  trata como quebra, não só `\r` e `\n`: com `\u2028` ou `\x85`, por exemplo, o `ValueError` parava a fila de e-mail;
+  conferência de 05/12/2026, `testes/test_revisao_sdr_a_conferencia.py`). Em `rotinas._ler_caixa`
   cada resposta roda à parte e o erro da resposta automática não desfaz a resposta já registrada; em
   `ler_respostas_por_email` cada caixa roda à parte (`rotinas._sem_parar`): a principal com problema não deixa de ler
   as caixas das pessoas. Os erros são lançados no fim (`_erro_no_fim`) para continuar contando no aviso "Erro repetido".
@@ -851,7 +853,9 @@ para editar ou refazer campanha."
   parado > 30 min (`marcar_rodada`, avisa quando volta; parado, os avisos não rodam e quem avisa é o vigia do GitHub:
   o `/api/saude` responde 503 com a última rodada há mais de 30 min, `relogio.parado_desde`). Revisão de 05/12/2026:
   os textos falam do servidor (relógio `prospeccao-relogio`, cópia `prospeccao-copia` das 06:10, erro completo em
-  `journalctl -u prospeccao`) e o padrão do `limite_banco_mb` é 10000 (era 500, o plano grátis do Supabase). Estado em
+  `journalctl -u prospeccao`; WhatsApp parado: o serviço `whatsapp-leads` do servidor, nunca mais o `ligar_nuvem.bat`
+  de um computador) e o padrão do `limite_banco_mb` é 10000 (era 500, o plano grátis do Supabase; onde a tela Geral já
+  foi salva, o valor gravado continua valendo). Estado em
   `alertas_estado` (config JSON): 1 e-mail por problema, lembrete a cada 12 h, "✅ Resolvido" quando some. Vai para
   `alertas_emails` ou os administradores, e também para o sino. Tela: Configurações > Integrações > "Avisos de problema
   por e-mail" (com e-mail de teste, `POST /configuracoes/alertas/teste`; mostra também a última rodada do relógio e a

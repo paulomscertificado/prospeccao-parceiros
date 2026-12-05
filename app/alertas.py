@@ -2,7 +2,7 @@
 sem ninguém saber).
 
 A cada 5 minutos (rotinas.rodada) o sistema confere:
-- o computador com o WhatsApp Leads (a ponte) parado há mais de 15 minutos;
+- o WhatsApp Leads (a ponte; roda no servidor desde 18/11/2026) parado há mais de 15 minutos;
 - número de WhatsApp em uso desconectado há mais de 15 minutos;
 - o banco perto de encher (80% do limite_banco_mb de Configurações > Geral; ele divide o disco do servidor);
 - uma rotina (fila de e-mail, fila do WhatsApp, leitura de respostas...) falhando 3 vezes seguidas;
@@ -91,7 +91,7 @@ def _admins(db, ar=None, todos: bool = False) -> list[Usuario]:
 def destinatarios(db, ar=None, todos: bool = False) -> list[str]:
     """Quem recebe os avisos por e-mail (white label, Fase 4): a lista de Configurações (alertas_emails, da
     plataforma) ou, se vazia, o Admin Master; mais os administradores da AR do problema (número desconectado,
-    pausa de frios), ou de todas as ARs quando o problema é de todas (computador do WhatsApp parado)."""
+    pausa de frios), ou de todas as ARs quando o problema é de todas (WhatsApp Leads parado)."""
     lista = [e.strip() for e in (ler_config(db, "alertas_emails") or "").replace(";", ",").split(",") if "@" in e]
     pessoas = _admins(db, ar, todos)
     if not lista:
@@ -302,11 +302,13 @@ def problemas_agora(db) -> dict[str, dict]:
         visto = _ler_data(status.get("visto_em"))
         if visto is None or agora_ - visto > ESPERA_PONTE:
             achados["ponte"] = {
-                "titulo": "WhatsApp parado: o computador do WhatsApp Leads não responde",
+                "titulo": "WhatsApp parado: o WhatsApp Leads não responde",
                 "texto": (f"Desde {visto:%d/%m às %H:%M} " if visto else "Faz tempo que ")
-                + "o computador que mantém os WhatsApps conectados não fala com o sistema. Enquanto isso nenhum "
-                "WhatsApp sai nem chega, e as respostas dos leads não aparecem.\n\nO que fazer: ligar o computador, "
-                "conferir a internet e abrir o ligar_nuvem.bat do WhatsApp Leads.",
+                + "o WhatsApp Leads (o programa do servidor que mantém os WhatsApps conectados) não fala com o "
+                "sistema. Enquanto isso nenhum WhatsApp sai nem chega, e as respostas dos leads não aparecem.\n\nO "
+                "que fazer: avisar quem cuida do sistema para conferir o serviço whatsapp-leads no servidor (systemctl "
+                f"status whatsapp-leads e journalctl -u whatsapp-leads; {DOC_MANUTENCAO}). Não abra o WhatsApp Leads "
+                "num computador: desde 18/11/2026 ele roda no servidor, e dois ligados disputam os mesmos números.",
                 "link": "/whatsapp", "desde": visto.isoformat() if visto else "", "todos": True}
         else:
             em_uso = _numeros_em_uso(db)

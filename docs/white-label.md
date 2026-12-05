@@ -182,7 +182,7 @@ com ela pelo nome). Testes: `testes/test_revisao_sdr_a1.py`.
 
 **Avisos por AR** (`alertas._admins`, `destinatarios(db, ar, todos)`, `_avisar(..., ar, todos)`): número desconectado
 e pausa de contatos frios vão para o Admin Master (ou a lista `alertas_emails`) e para os administradores da AR dona do
-número; computador do WhatsApp parado vai para todos os administradores (afeta todas as ARs); banco, backup, rotina,
+número; WhatsApp Leads parado vai para todos os administradores (afeta todas as ARs); banco, backup, rotina,
 relógio e e-mails da fila vão para a plataforma (Admin Master ou a lista). Caixa de envio recusando a fila automática
 há mais de 1 hora (revisão de 04/12/2026, `alertas.caixa_com_erro`): a caixa de uma pessoa vai para os administradores
 da AR dela (`contas_email._ar_da_conta`), a principal vai para a plataforma. O "resolvido" segue o mesmo caminho.

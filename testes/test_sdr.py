@@ -31,7 +31,7 @@ def config_restaurada():
     """Testes que mexem em limites devolvem os valores padrão no final (mesmo se falharem)."""
     yield
     with sessao() as db:
-        for chave in ("limite_hora_email", "horas_entre_contatos", "limite_diario_dominio"):
+        for chave in ("limite_hora_email", "limite_diario_email", "horas_entre_contatos", "limite_diario_dominio"):
             gravar_config(db, chave, config.CONFIG_PADRAO[chave])
 
 
@@ -288,6 +288,11 @@ def test_limite_por_dominio(cliente):
         a = _novo_lead(db, "Dominio A", email="um@mesmodominio-sdr.com.br")
         b = _novo_lead(db, "Dominio B", email="dois@mesmodominio-sdr.com.br")
         gravar_config(db, "limite_diario_dominio", "1")
+        # os limites por hora e por dia contam os e-mails que os outros testes já "mandaram" neste banco (rodando
+        # junto com os testes novos de 05/12/2026 passou de 20 numa hora e o teste caía no limite por hora): aqui
+        # só vale o limite do domínio
+        gravar_config(db, "limite_hora_email", "0")
+        gravar_config(db, "limite_diario_email", "0")
         mensagens.registrar(db, a.id, "email", "oi", None, status="enviada")
         db.flush()
         assert "domínio" in mensagens.bloqueio_de_envio(db, b, "email")

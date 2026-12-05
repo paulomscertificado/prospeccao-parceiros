@@ -80,8 +80,9 @@ def test_ponte_parada_avisa_uma_vez_lembra_e_avisa_quando_volta(cliente, caixa, 
         gravar_config(db, "wl_status", {"conectado": True, "visto_em": (inicio - timedelta(minutes=20)).isoformat()})
     _relogio(monkeypatch, inicio)
     assert alertas.verificar()["novos"] == 1
-    assert caixa[0][0] == "admin@teste.com.br" and "computador do WhatsApp Leads não responde" in caixa[0][1]
-    assert "ligar_nuvem.bat" in caixa[0][2] and "/whatsapp" in caixa[0][2]
+    assert caixa[0][0] == "admin@teste.com.br" and "WhatsApp parado: o WhatsApp Leads não responde" in caixa[0][1]
+    # desde 18/11/2026 o WhatsApp Leads roda no servidor (até 05/12/2026 o aviso mandava abrir o ligar_nuvem.bat)
+    assert "systemctl status whatsapp-leads" in caixa[0][2] and "/whatsapp" in caixa[0][2]
     assert alertas.verificar()["novos"] == 0 and len(caixa) == 1  # não repete a cada 5 minutos
     _relogio(monkeypatch, inicio + timedelta(hours=12, minutes=1))
     assert alertas.verificar()["lembretes"] == 1 and caixa[-1][1].startswith("[Prospecção] ⚠️ Continua:")
