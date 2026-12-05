@@ -54,7 +54,8 @@ para o domingo seguinte. Nunca roda fora de hora (por exemplo logo depois de lig
 - **Serviços**: site (`prospeccao`), `whatsapp-leads`, banco (`postgresql@17-main`), `caddy`, `assinador-licencas`,
   `assinador-validacao`, `fail2ban` e `ufw`. Parado e habilitado: reinicia uma vez. Desabilitado: foi de propósito, não
   mexe (só anota).
-- **Agendamentos** habilitados que pararam: liga de novo.
+- **Agendamentos** habilitados que pararam: liga de novo. Por isso o `servidor/restaurar_backup.sh` (voltar uma cópia)
+  para a conferência enquanto a cópia volta e, se ela parar no meio, deixa o relógio desabilitado (e não só parado).
 - **Unidades com falha** (`systemctl --failed`), menos o relógio, que roda a cada minuto e se resolve sozinho.
 - **Endereços**: `/login`, `/api/saude` e `/assinador/api/v1/ready` precisam responder 200 (3 tentativas).
 - **Cadeado** (certificado) do site: com menos de 14 dias para vencer, algo travou a renovação automática do Caddy.

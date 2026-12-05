@@ -1210,8 +1210,9 @@ hora, a partir das 08:15) para `dados\backups` e para o Google Drive (`Meu Drive
 - **Voltar uma cópia** (só em emergência: dados apagados por engano): dois cliques em `restaurar_backup.bat`, no
   computador que tem o acesso ao servidor, opção **1 = sistema na internet**. Ele entra no servidor, para o site, o
   relógio e o WhatsApp Leads, mostra as cópias de lá e, depois de você digitar SIM, **apaga o que está hoje no
-  sistema** e coloca a cópia escolhida; no fim religa tudo. A opção 2 volta a cópia só no banco deste computador
-  (`dados/banco.db`), para olhar uma cópia antiga sem mexer no sistema no ar.
+  sistema** e coloca a cópia escolhida; no fim religa tudo. Se parar no meio, os envios automáticos ficam
+  desligados até voltar uma cópia inteira (a tela mostra o comando para religar). A opção 2 volta a cópia só no
+  banco deste computador (`dados/banco.db`), para olhar uma cópia antiga sem mexer no sistema no ar.
 
 **Avisos por e-mail quando algo para:** o sistema confere tudo a cada 5 minutos e manda um e-mail para os
 administradores quando: o WhatsApp Leads (no servidor) para de responder (mais de 15 minutos), um número de WhatsApp

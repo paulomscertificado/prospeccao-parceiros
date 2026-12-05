@@ -18,6 +18,7 @@ O que o servidor/restaurar_backup.sh roda lá, como o usuário do sistema:
 
 import argparse
 import getpass
+import os
 import sys
 import time
 from pathlib import Path
@@ -31,7 +32,7 @@ from fazer_backup import (EXTENSAO, FORA_DO_BACKUP, PASTA, SenhaErrada, copias, 
 
 RAIZ = Path(__file__).resolve().parent
 NO_SERVIDOR = "bash /opt/prospeccao/servidor/restaurar_backup.sh"
-PELA_METADE = 3  # saída quando a cópia começou a voltar e parou: o restaurar_backup.sh deixa o relógio parado
+PELA_METADE = 3  # saída quando a cópia começou a voltar e parou: o restaurar_backup.sh deixa o relógio desligado
 
 
 def restaurar(arquivo: Path, destino, avisar=print, senha: str = "") -> dict[str, int]:
@@ -148,15 +149,24 @@ def main(argumentos: list[str] | None = None) -> int:
         print("Nada foi feito.")
         return 0
     inicio = time.time()
+    # no servidor, o restaurar_backup.sh passa o arquivo que marca "a cópia começou a voltar": se ele sobrar (erro,
+    # Ctrl+C ou a conexão caiu no meio), o roteiro deixa o relógio desligado
+    marca = Path(os.environ["PP_MARCA_RESTAURACAO"]) if os.environ.get("PP_MARCA_RESTAURACAO") else None
+    if marca:
+        marca.write_text(arquivo.name, encoding="utf-8")
     try:
         contagem = restaurar(arquivo, destino, senha=senha)
     except SenhaErrada as erro:  # a senha é conferida antes de apagar qualquer coisa
+        if marca:
+            marca.unlink(missing_ok=True)
         print(f"{erro} Nada foi feito.")
         return 1
     except Exception as erro:  # noqa: BLE001 - o banco já foi esvaziado: pode ter ficado pela metade
         print(f"\nA cópia NÃO voltou inteira ({str(erro).splitlines()[0][:200]}). O banco pode ter ficado pela metade: "
               "rode de novo a restauração (a mesma cópia ou outra).")
         return PELA_METADE
+    if marca:
+        marca.unlink(missing_ok=True)
     print(f"\nPronto em {(time.time() - inicio) / 60:.1f} min: {contagem.get('leads', 0)} leads, "
           f"{contagem.get('usuarios', 0)} usuários.")
     return 0

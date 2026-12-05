@@ -183,18 +183,104 @@ def test_restaurar_pela_metade_avisa_o_roteiro_do_servidor(tmp_path, monkeypatch
     assert restaurar_backup.PELA_METADE == 3
 
 
+@pytest.mark.parametrize("como, codigo, sobra", [("inteira", 0, False), ("sem-sim", 0, False), ("senha", 1, False),
+                                                 ("pela-metade", 3, True), ("ctrl-c-no-meio", None, True)])
+def test_restaurar_no_servidor_marca_quando_comeca_a_apagar(tmp_path, monkeypatch, como, codigo, sobra):
+    """A marca (PP_MARCA_RESTAURACAO, do restaurar_backup.sh) existe antes de o banco começar a ser apagado e só sai
+    quando a cópia voltou inteira ou nada mudou: se sobrar, o roteiro deixa o relógio desligado."""
+    import restaurar_backup
+
+    (tmp_path / "nuvem_2026-12-01.db").write_bytes(b"copia antiga aberta")
+    monkeypatch.setattr(restaurar_backup, "PASTA", tmp_path)
+    monkeypatch.setattr(restaurar_backup, "pasta_fora_do_pc", lambda: None)
+    monkeypatch.setattr(restaurar_backup, "banco_daqui", lambda: "banco")
+    marca = tmp_path / "restaurando.txt"
+    monkeypatch.setenv("PP_MARCA_RESTAURACAO", str(marca))
+    vista = []
+
+    def voltar(*args, **kwargs):
+        vista.append(marca.exists())
+        if como == "senha":
+            raise restaurar_backup.SenhaErrada("A senha das cópias não confere.")
+        if como == "pela-metade":
+            raise RuntimeError("caiu no meio")
+        if como == "ctrl-c-no-meio":
+            raise KeyboardInterrupt
+        return {"leads": 3, "usuarios": 2}
+
+    monkeypatch.setattr(restaurar_backup, "restaurar", voltar)
+    _respostas(monkeypatch, "1", "NAO" if como == "sem-sim" else "SIM")
+    if codigo is None:
+        with pytest.raises(KeyboardInterrupt):
+            restaurar_backup.main(["--aqui"])
+    else:
+        assert restaurar_backup.main(["--aqui"]) == codigo
+    assert vista == ([] if como == "sem-sim" else [True])
+    assert marca.exists() is sobra
+
+
 def test_roteiro_de_restauracao_no_servidor():
     roteiro = (SERVIDOR / "restaurar_backup.sh").read_text(encoding="utf-8")
     assert "runuser -u prospeccao" in roteiro and "/etc/prospeccao/ambiente" in roteiro
     assert '"$P/servidor/com_configuracoes.py" /etc/prospeccao/ambiente' in roteiro
     assert "restaurar_backup.py --aqui" in roteiro
     # para o que grava no banco antes e religa no fim, aconteça o que acontecer
-    assert "prospeccao-relogio.timer whatsapp-leads.service prospeccao.service" in roteiro
     assert roteiro.index("trap religar EXIT") < roteiro.index('systemctl stop "${PARADOS[@]}"')
     assert '[ ! -t 0 ]' in roteiro and roteiro.index("[ ! -t 0 ]") < roteiro.index("systemctl stop")
-    assert '[ "$CODIGO" -eq 3 ]' in roteiro and "systemctl start prospeccao-relogio.timer" in roteiro
+    assert 'PP_MARCA_RESTAURACAO="$MARCA"' in roteiro
     # a manutenção de domingo espera uma restauração em andamento antes de reiniciar
     assert "restaurar_backup" in (SERVIDOR / "ms_manutencao.py").read_text(encoding="utf-8")
+
+
+ESPERADOS = ["ms-manutencao-conferir.timer", "ms-manutencao.timer", "prospeccao-relogio.timer", "whatsapp-leads.service",
+             "prospeccao.service"]
+
+
+@pytest.mark.parametrize("como, codigo, relogio_volta", [
+    ("inteira", 0, True), ("sem-sim", 0, True), ("ctrl-c-na-pergunta", 130, True),
+    ("pela-metade", 3, False), ("conexao-caiu-no-meio", 130, False)])
+def test_restaurar_no_servidor_religa_tudo_e_so_o_relogio_fica_se_parou_no_meio(tmp_path, como, codigo, relogio_volta):
+    """Roda o restaurar_backup.sh com o systemctl e o runuser de mentira. Para também as conferências automáticas (a das
+    07:15 religaria tudo no meio). Se a cópia começou a voltar e não terminou, o relógio fica desabilitado: nem a
+    conferência nem um reinício do servidor o religam (até 04/12/2026, a conferência das 07:15 o religava)."""
+    roteiro = (SERVIDOR / "restaurar_backup.sh").read_text(encoding="utf-8")
+    assert roteiro.count("P=/opt/prospeccao\n") == 1 and roteiro.count("if [ ! -t 0 ]; then") == 1
+    de_mentira = r"""
+systemctl() { echo "systemctl $*" >> "$PASTA_TESTE/chamadas.txt"; return 0; }
+runuser() {
+    local a marca=""
+    for a in "$@"; do case "$a" in PP_MARCA_RESTAURACAO=*) marca=${a#PP_MARCA_RESTAURACAO=};; esac; done
+    echo "runuser $marca" >> "$PASTA_TESTE/chamadas.txt"
+    case "$COMO" in
+        inteira) : > "$marca"; rm -f "$marca"; return 0;;
+        sem-sim) return 0;;
+        ctrl-c-na-pergunta) kill -INT $$; return 130;;
+        pela-metade) : > "$marca"; return 3;;
+        conexao-caiu-no-meio) : > "$marca"; kill -HUP $$; return 129;;
+    esac
+}
+"""
+    texto = roteiro.replace("P=/opt/prospeccao\n", 'P="$PASTA_TESTE"\n').replace("if [ ! -t 0 ]; then", "if false; then")
+    (tmp_path / "dados").mkdir()
+    (tmp_path / "dados" / "restaurando.txt").write_text("sobra de outra vez", encoding="utf-8")
+    teste = tmp_path / "restaurar_backup.sh"
+    teste.write_bytes(texto.replace("set -euo pipefail\n", de_mentira + "set -euo pipefail\n", 1).encode("utf-8"))
+
+    r = subprocess.run([_bash(), str(teste)], capture_output=True, text=True, encoding="utf-8",
+                       env={**os.environ, "PASTA_TESTE": tmp_path.as_posix(), "COMO": como})
+    assert r.returncode == codigo, r.stdout + r.stderr
+    chamadas = (tmp_path / "chamadas.txt").read_text(encoding="utf-8").splitlines()
+    assert chamadas[len(ESPERADOS)] == "systemctl stop " + " ".join(ESPERADOS)
+    assert chamadas[len(ESPERADOS) + 1] == f"runuser {tmp_path.as_posix()}/dados/restaurando.txt"
+    religados = [c.removeprefix("systemctl start ") for c in chamadas if c.startswith("systemctl start ")]
+    if relogio_volta:
+        assert religados == ESPERADOS[::-1] and not any("disable" in c for c in chamadas)
+        assert "DESLIGADO" not in r.stdout
+    else:
+        assert religados == [u for u in ESPERADOS[::-1] if u != "prospeccao-relogio.timer"]
+        assert "systemctl disable --quiet prospeccao-relogio.timer" in chamadas
+        assert "ficou DESLIGADO" in r.stdout and "systemctl enable --now prospeccao-relogio.timer" in r.stdout
+    assert not (tmp_path / "dados" / "restaurando.txt").exists()
 
 
 def _com_configuracoes():

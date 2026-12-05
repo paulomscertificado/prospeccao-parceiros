@@ -15,7 +15,7 @@ Tudo que roda está em `servidor/` (testes em `testes/test_servidor_hostinger.py
 | `migrar_banco.sh <arquivo>` | servidor (root) | Copia o Supabase inteiro (pg_dump/pg_restore, só lê o Supabase) e confere as linhas tabela por tabela (`conferir_contagens.py`). Recusa se o servidor já for o sistema em uso |
 | `modo_ensaio.sh ligar/desligar` | servidor (root) | Bloqueia a saída de e-mail (SMTP/IMAP) enquanto o oficial ainda é a Vercel |
 | `redefinir_senha.sh [--conferir]` | servidor (root, com terminal) | Senha nova (provisória) para um usuário do sistema no ar: o `redefinir_senha.py` como o usuário `prospeccao`, com as configurações do site. É o que a opção 1 do `redefinir_senha.bat` roda por `ssh -t` (26/11/2026). `--conferir` só abre o banco |
-| `restaurar_backup.sh [--conferir]` | servidor (root, com terminal) | Volta uma cópia de segurança no banco do sistema no ar: para o relógio, o WhatsApp Leads e o site, roda o `restaurar_backup.py --aqui` como o usuário `prospeccao`, com as configurações do site, e religa o que estava ligado. É o que a opção 1 do `restaurar_backup.bat` roda por `ssh -t` (04/12/2026). `--conferir` só abre o banco e conta as cópias |
+| `restaurar_backup.sh [--conferir]` | servidor (root, com terminal) | Volta uma cópia de segurança no banco do sistema no ar: para o relógio, o WhatsApp Leads, o site e as conferências automáticas, roda o `restaurar_backup.py --aqui` como o usuário `prospeccao`, com as configurações do site, e religa o que estava ligado (se a cópia parou no meio, o relógio fica desabilitado). É o que a opção 1 do `restaurar_backup.bat` roda por `ssh -t` (04/12/2026). `--conferir` só abre o banco e conta as cópias |
 | `dados_da_marca.sh exportar\|apagar <apelido>` | servidor (root, com terminal) | LGPD: exporta ou apaga os dados de uma marca (AR) no banco do sistema no ar (`exportar_ar.py`/`apagar_ar.py`, como o usuário `prospeccao`). É o que a opção 2 do `exportar_ar.bat` e do `apagar_ar.bat` roda por `ssh -t` (04/12/2026) |
 | `com_configuracoes.py` | servidor (usuário `prospeccao`) | Carrega as configurações do site (`/etc/prospeccao/ambiente`) antes de rodar `restaurar_backup.py`, `exportar_ar.py` ou `apagar_ar.py`: sem elas o programa abriria outro banco |
 | `prospeccao*.service/.timer`, `whatsapp-leads-copia.*`, `Caddyfile.modelo` | servidor | Site (uvicorn em 127.0.0.1:8001, `api.index:app`), relógio a cada minuto (`/api/cron`), cópias diárias 06:10 e 06:30 |
@@ -171,9 +171,11 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
   sistema (até 04/12/2026 ele copiava o Supabase antigo, de reserva, e a cópia baixada do dia podia ficar para trás).
 - **Voltar uma cópia** (dados apagados por engano, banco estragado; APAGA o que está no banco hoje): dois cliques no
   `restaurar_backup.bat`, opção 1, num computador com a chave do servidor. Ele entra no servidor por `ssh -t` e roda o
-  `servidor/restaurar_backup.sh`: para o relógio, o WhatsApp Leads e o site (nada grava no banco no meio), lista as
-  cópias do servidor, pede o número e SIM, volta a cópia e religa o que estava ligado, mesmo com erro ou Ctrl+C. Se a
-  cópia parou no meio, o relógio fica parado até voltar uma cópia inteira (`systemctl start prospeccao-relogio.timer`).
+  `servidor/restaurar_backup.sh`: para o relógio, o WhatsApp Leads, o site e as conferências automáticas (nada grava
+  no banco no meio, e a das 07:15 não religa nada), lista as cópias do servidor, pede o número e SIM, volta a cópia
+  e religa o que estava ligado, mesmo com erro ou Ctrl+C. Se a cópia começou a voltar e não terminou (erro, Ctrl+C
+  ou a conexão caiu), o relógio fica desabilitado até voltar uma cópia inteira (nem a conferência das 07:15 nem um
+  reinício do servidor o religam). Depois: `systemctl enable --now prospeccao-relogio.timer`.
   Direto no servidor: `ssh -t -i ~/.ssh/ms_servidor root@IP "bash /opt/prospeccao/servidor/restaurar_backup.sh"`
   (`--conferir` só abre o banco e conta as cópias). Cópia que só existe no computador ou no Drive: mandar antes para
   `/opt/prospeccao/dados/backups` (`scp`, depois `chown prospeccao:prospeccao`). A senha das cópias é a do
