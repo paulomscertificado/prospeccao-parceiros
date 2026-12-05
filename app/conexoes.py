@@ -79,9 +79,28 @@ def pode_disparar(quem: Usuario, c: ConexaoWhatsApp) -> bool:
     """Os disparos de `quem` (campanhas, filas, Minha fila) podem sair por este número: é dele ou foi compartilhado com
     ele. Regra da Maria (13/11/2026): "cada usuário tem seu disparo, nunca misture os disparos de um usuário com outro
     usuário". Ser administrador não basta: o administrador vê e cuida de todos os números, mas não dispara pelo de
-    outra pessoa sem que ela compartilhe."""
-    return (c.dono_id == quem.id or c.id == id_do_usuario(quem.id) or c.compartilhada_todos
-            or quem.id in compartilhada_com(c))
+    outra pessoa sem que ela compartilhe.
+    "Toda a equipe" é a equipe da marca (AR) do número, como no e-mail (contas_email.compartilhadas_para_disparo): as
+    filas rodam sem o filtro da AR e, sem isso, os WhatsApps de campanha de outra marca saíam pelo número da MS (e as
+    respostas chegavam na MS). Revisão de 04/12/2026."""
+    return (c.dono_id == quem.id or c.id == id_do_usuario(quem.id)
+            or (c.compartilhada_todos and _mesma_marca(quem, c)) or quem.id in compartilhada_com(c))
+
+
+def _mesma_marca(quem: Usuario, c: ConexaoWhatsApp) -> bool:
+    """O número e a pessoa são da mesma marca (AR). Sem AR conta como a AR MS: o Admin Master dispara pela MS (os leads
+    e as campanhas dele são da AR MS, ars.PADRAO) e o número sem AR é de antes das marcas."""
+    if c.tenant_id == quem.tenant_id:
+        return True
+    if c.tenant_id is not None and quem.tenant_id is not None:
+        return False
+    from sqlalchemy.orm import object_session
+
+    from . import ars, isolamento
+
+    db = object_session(c) or object_session(quem)
+    ms = isolamento._id_da_ar(db, ars.AR_MS) if db is not None else None
+    return ms is not None and (c.tenant_id or ms) == (quem.tenant_id or ms)
 
 
 def acessiveis(db, usuario: Usuario) -> list[ConexaoWhatsApp]:

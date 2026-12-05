@@ -1029,9 +1029,10 @@ def conta_do_toque(db, t: Tarefa, usuario: Usuario | None = None):
 def _avisar_caixa_com_erro(db, t: Tarefa, conta, erro: str) -> None:
     """A caixa de envio recusou (senha errada, servidor fora): um aviso por dia para cada pessoa que cuida dela —
     o responsável pelo lead e quem pode trocar a senha da conta (principal: os administradores)."""
-    from . import autorizacao, conexoes
+    from . import alertas, autorizacao, conexoes
     from .modelos import Notificacao
 
+    alertas.caixa_com_erro(db, contas_email.chave(conta), erro)  # 1 hora assim: aviso por e-mail aos administradores
     hoje = date.today().isoformat()
     pessoas = {}
     quem = conexoes.responsavel(db, t.lead, None, t)
@@ -1122,6 +1123,9 @@ def _enviar_email_da_tarefa(db, t: Tarefa, usuario: Usuario | None, resultado: s
                                assunto=t.assunto, tarefa_id=t.id, id_externo=id_externo, campanha_id=t.campanha_id,
                                angulo=t.angulo, categoria_id=lead.categoria_id)
     saiu.conexao = contas_email.chave(conta)
+    from . import alertas
+
+    alertas.caixa_voltou(db, saiu.conexao)  # a caixa voltou a mandar: some o aviso "E-mails da fila não estão saindo"
     t.status, t.concluida_em, t.resultado = "feita", agora(), resultado
     registrar_contato(db, lead, "email", f"E-mail enviado pela IA SDR ({config.ANGULOS.get(t.angulo, t.acao)}).",
                       usuario)

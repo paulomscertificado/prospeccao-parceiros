@@ -7,6 +7,7 @@
 """
 
 import logging
+from contextlib import contextmanager
 
 from sqlalchemy import select
 
@@ -113,7 +114,7 @@ def ler_respostas_por_email() -> int:
         ja_processados = {i for (i,) in db.execute(select(Mensagem.id_externo).where(
             Mensagem.canal == "email", Mensagem.direcao == "entrada", Mensagem.id_externo != "",
             Mensagem.criado_em >= agora() - timedelta(days=email_imap.DIAS_DE_LEITURA + 7)))}
-    total = 0
+    total, erros = 0, []
     for conta_id, criada_em in contas:
         with sessao() as db:
             conta = db.get(contas_email.ContaEmail, conta_id)
@@ -128,7 +129,9 @@ def ler_respostas_por_email() -> int:
             _ler_devolucoes(conta, enviados)
         except Exception:  # noqa: BLE001 — devolução com problema não pode parar a leitura das respostas
             log.exception("Erro ao ler as devoluções de e-mail")
-        total += _ler_caixa(conta, emails, enviados, ja_processados, inicio)
+        with _sem_parar(erros, f"caixa {contas_email.chave(conta)}"):  # caixa com problema não para as outras
+            total += _ler_caixa(conta, emails, enviados, ja_processados, inicio, erros)
+    _erro_no_fim(erros)
     return total
 
 
@@ -208,11 +211,15 @@ def lead_da_resposta(db, conta, item: dict, enviados: dict) -> Lead | None:
     return db.execute(consulta.limit(1)).scalars().first()
 
 
-def _ler_caixa(conta, emails, enviados: dict, ja_processados: set[str], desde) -> int:
-    total = 0
+def _ler_caixa(conta, emails, enviados: dict, ja_processados: set[str], desde, erros: list | None = None) -> int:
+    """As respostas de uma caixa → IA SDR. Uma resposta com problema não para as outras: o erro vai para `erros` e a
+    leitura segue (ler_respostas_por_email lança no fim, para o aviso "Erro repetido"; sem `erros`, lança aqui no
+    fim)."""
+    total, lancar_no_fim = 0, erros is None
+    erros = [] if erros is None else erros
     for item in email_imap.ler_respostas(emails, set(enviados), ja_processados, desde, conta=conta):
         ja_processados.add(item["message_id"])  # o mesmo e-mail em duas caixas é tratado uma vez só
-        with sessao() as db:
+        with _sem_parar(erros, f"resposta por e-mail {item['message_id']}"), sessao() as db:
             lead = lead_da_resposta(db, conta, item, enviados)
             if not lead:
                 continue
@@ -234,9 +241,14 @@ def _ler_caixa(conta, emails, enviados: dict, ja_processados: set[str], desde) -
 
             usar_config_da_ar(db, lead.tenant_id)  # white label: a resposta segue as configurações da AR do lead
             analise = sdr.processar_resposta(db, lead, item["texto"], "email", id_externo=item["message_id"])
-            responder_automaticamente(db, lead, "email", analise, em_resposta_a=item["message_id"],
-                                      assunto=item["assunto"], conta_email=conta)
+            # a resposta já foi registrada e classificada, e o aviso já saiu: erro na resposta automática não desfaz
+            # isso (antes desfazia, e a IA e o aviso ao vendedor se repetiam a cada leitura, de 5 em 5 minutos)
+            with _sem_parar(erros, f"resposta automática para {item['message_id']}"):
+                responder_automaticamente(db, lead, "email", analise, em_resposta_a=item["message_id"],
+                                          assunto=item["assunto"], conta_email=conta)
             total += 1
+    if lancar_no_fim:
+        _erro_no_fim(erros)
     return total
 
 
@@ -272,6 +284,26 @@ def _passo(nome: str, funcao) -> None:
         alertas.falhou(nome, erro)
     else:
         alertas.funcionou(nome)
+
+
+@contextmanager
+def _sem_parar(erros: list, parte: str):
+    """Uma parte com erro não para as outras (cada e-mail e cada caixa na leitura das respostas, cada parte da rotina
+    de hora em hora; revisão de 04/12/2026): o erro vai para o registro e para `erros`, e _erro_no_fim o lança depois
+    que tudo rodou, para continuar contando nos avisos "Erro repetido" (_passo)."""
+    try:
+        yield
+    except Exception as erro:  # noqa: BLE001 — uma parte com problema não pode parar as outras
+        log.exception("Erro em %s", parte)
+        erros.append((parte, erro))
+
+
+def _erro_no_fim(erros: list) -> None:
+    """Depois que todas as partes rodaram: se alguma deu erro, lança um só (com o último) para o _passo contar."""
+    if erros:
+        parte, erro = erros[-1]
+        raise RuntimeError(f"{len(erros)} parte(s) com erro (as outras rodaram). A última, {parte}: "
+                           f"{type(erro).__name__}: {erro}")
 
 
 def _fila_email() -> None:
@@ -345,50 +377,65 @@ def _renovacao() -> None:
 
 
 def _rotina_hora() -> None:
+    """Cada parte roda separada (_sem_parar; revisão de 04/12/2026): antes, um erro numa parte de cima (ex.: o token da
+    API oficial que não abre) pulava toda hora os feriados, o replanejamento das vagas e as limpezas da LGPD. No fim,
+    o erro ainda conta para o aviso "Erro repetido na rotina de hora em hora" (_erro_no_fim)."""
     from . import renovacao, reservas
     from .vendas_servico import processar_vencimentos
 
-    with sessao() as db:
+    erros: list = []
+    with _sem_parar(erros, "vencimentos"), sessao() as db:
         processar_vencimentos(db)
+    with _sem_parar(erros, "fim dos avisos da Renovação"), sessao() as db:
         renovacao.encerrar_toques(db)  # aviso de renovação de certificado vencido ou renovado não sai
+    with _sem_parar(erros, "artes da Renovação"), sessao() as db:
         renovacao.limpar_artes(db)  # as artes do aviso ficam só uns dias (já foram no WhatsApp e no e-mail)
+    with _sem_parar(erros, "fim das cadências"), sessao() as db:
         campanhas.finalizar_cadencias(db)
-    with sessao() as db:  # modelo da API oficial em análise: pergunta à Meta se já foi aprovado
+    # modelo da API oficial em análise: pergunta à Meta se já foi aprovado
+    with _sem_parar(erros, "modelos da API oficial"), sessao() as db:
         from . import whatsapp_oficial
 
         whatsapp_oficial.atualizar_modelos_pendentes(db)
-    with sessao() as db:
+    with _sem_parar(erros, "reservas"), sessao() as db:
         reservas.preencher_reservas_antigas(db)  # só na primeira vez
         liberadas = reservas.liberar_vencidas(db)
         if liberadas:
             log.info("Reservas: %s empresas voltaram para a base (60 dias sem mudança)", liberadas)
     from . import ars
 
-    ars.preencher_novos()  # white label, Fase 1: linhas novas ganham a AR (só depois do migrar_ar.py aplicar)
+    with _sem_parar(erros, "AR das linhas novas"):
+        ars.preencher_novos()  # white label, Fase 1: linhas novas ganham a AR (só depois do migrar_ar.py aplicar)
     from .leads_servico import apagar_conversas_antigas
 
-    with sessao() as db:  # LGPD: a cópia das conversas fica na nuvem só pelo prazo de guarda (0 = sem prazo)
+    # LGPD: a cópia das conversas fica na nuvem só pelo prazo de guarda (0 = sem prazo)
+    with _sem_parar(erros, "conversas antigas (LGPD)"), sessao() as db:
         apagadas = apagar_conversas_antigas(db)
         if apagadas:
             log.info("Conversas: %s mensagens antigas saíram da cópia na nuvem (prazo de guarda)", apagadas)
     from . import feriados
 
-    with sessao() as db:  # toque marcado num feriado de quem envia (nacional, do estado ou da cidade) muda de dia
+    # toque marcado num feriado de quem envia (nacional, do estado ou da cidade) muda de dia
+    with _sem_parar(erros, "feriados"), sessao() as db:
         feriados.remarcar(db)
     from . import vagas
 
-    with sessao() as db:  # WhatsApp que ficou de um dia anterior ou numa hora lotada vai para a próxima vaga do número
+    # WhatsApp que ficou de um dia anterior ou numa hora lotada vai para a próxima vaga do número
+    with _sem_parar(erros, "vagas do WhatsApp"), sessao() as db:
         vagas.replanejar(db)  # (pedido da Maria em 23/11/2026: nada acumulando nem atrasado na fila)
     from . import vagas_email
 
-    with sessao() as db:  # o mesmo com os e-mails, nas vagas de e-mail da marca (pedido da Maria em 25/11/2026); depois
+    # o mesmo com os e-mails, nas vagas de e-mail da marca (pedido da Maria em 25/11/2026); depois
+    with _sem_parar(erros, "vagas do e-mail"), sessao() as db:
         vagas_email.replanejar(db)  # do WhatsApp: o e-mail atrasado que sai sem esperar vê onde o WhatsApp ficou
     from . import assertiva
 
-    with sessao() as db:  # LGPD: o resultado das consultas da Assertiva fica só 30 dias
+    # LGPD: o resultado das consultas da Assertiva fica só 30 dias
+    with _sem_parar(erros, "consultas da Assertiva (LGPD)"), sessao() as db:
         apagadas = assertiva.apagar_antigas(db)
         if apagadas:
             log.info("Assertiva: %s consultas com mais de %s dias apagadas", apagadas, assertiva.DIAS_GUARDA)
+    _erro_no_fim(erros)
 
 
 def rodada(numero: int | None) -> None:

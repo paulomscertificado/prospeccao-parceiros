@@ -12,6 +12,7 @@ import imaplib
 import logging
 import re
 from datetime import datetime, timedelta, timezone
+from email.errors import HeaderParseError
 from email.header import decode_header, make_header
 from email.utils import parsedate_to_datetime
 
@@ -24,17 +25,40 @@ def configurado() -> bool:
     return bool(config.IMAP_HOST and config.IMAP_USUARIO and config.IMAP_SENHA)
 
 
+def _assunto(valor) -> str:
+    """O assunto em texto e numa linha só. Revisão de 04/12/2026: assunto comprido sem acento chega quebrado em duas
+    linhas (o programa de e-mail dobra a linha) e a quebra ficava no texto: a resposta automática com ele dava
+    ValueError no envio e a leitura parava. Assunto mal codificado (charset que não existe, bytes inválidos: um spam
+    basta) dava erro e parava a leitura da caixa toda: vale o texto como veio. Cada e-mail também é lido à parte
+    (ler_respostas, ler_devolucoes): um e-mail com outro problema fica de fora sozinho."""
+    try:
+        texto = str(make_header(decode_header(valor or "")))
+    except (LookupError, UnicodeError, ValueError, HeaderParseError):
+        texto = str(valor or "")
+    return " ".join(texto.split())
+
+
+def _decodificar(parte) -> str:
+    """O texto de uma parte do e-mail. Charset que não existe (spam, programa antigo) dava LookupError e parava a
+    leitura: lê como UTF-8 (o que não der vira �)."""
+    dados = parte.get_payload(decode=True) or b""
+    try:
+        return dados.decode(parte.get_content_charset() or "utf-8", "replace")
+    except LookupError:
+        return dados.decode("utf-8", "replace")
+
+
 def _texto(msg) -> str:
     if msg.is_multipart():
         for parte in msg.walk():
             if parte.get_content_type() == "text/plain" and "attachment" not in str(parte.get("Content-Disposition")):
-                return parte.get_payload(decode=True).decode(parte.get_content_charset() or "utf-8", "replace")
+                return _decodificar(parte)
         for parte in msg.walk():
             if parte.get_content_type() == "text/html":
-                html = parte.get_payload(decode=True).decode(parte.get_content_charset() or "utf-8", "replace")
+                html = _decodificar(parte)
                 return re.sub(r"<[^>]+>", " ", html)
         return ""
-    return msg.get_payload(decode=True).decode(msg.get_content_charset() or "utf-8", "replace")
+    return _decodificar(msg)
 
 
 def sem_citacao(texto: str) -> str:
@@ -118,29 +142,35 @@ def ler_respostas(emails_de_leads: set[str], enviados: set[str] | None = None, j
             caixa.select("INBOX", readonly=True)  # só leitura: nada fica marcado como lido
             _, dados = caixa.search(None, "SINCE", _data_imap(inicio))
             for num in dados[0].split()[-300:]:
-                _, cab_bruto = caixa.fetch(
-                    num, "(BODY.PEEK[HEADER.FIELDS (FROM DATE SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES CONTENT-TYPE)])")
-                cab = email.message_from_bytes(cab_bruto[0][1])
-                message_id = id_da_mensagem(cab)
-                if message_id in ja_processados:
-                    continue
-                if email_validacao.parece_devolucao(cab.get("From", ""), str(make_header(decode_header(
-                        cab.get("Subject", "")))), cab.get("Content-Type", "")):
-                    continue  # "Endereço não encontrado" NÃO é resposta do lead (é tratada em ler_devolucoes)
-                quando = _quando(cab)
-                if quando and quando < inicio:
-                    continue
-                remetente = email.utils.parseaddr(cab.get("From", ""))[1].lower()
-                responde_a = [i[:120] for i in _ids(cab.get("In-Reply-To", "")) + _ids(cab.get("References", ""))]
-                if remetente not in emails_de_leads and not any(i in enviados for i in responde_a):
-                    continue  # não é de lead nem responde a um e-mail nosso
-                _, conteudo = caixa.fetch(num, "(BODY.PEEK[])")
-                msg = email.message_from_bytes(conteudo[0][1])
-                achados.append({"de": remetente, "assunto": str(make_header(decode_header(msg.get("Subject", "")))),
-                                "texto": sem_citacao(_texto(msg))[:4000], "message_id": message_id,
-                                "responde_a": responde_a})
-                if len(achados) >= maximo:
-                    break
+                try:
+                    _, cab_bruto = caixa.fetch(num, "(BODY.PEEK[HEADER.FIELDS (FROM DATE SUBJECT MESSAGE-ID "
+                                                    "IN-REPLY-TO REFERENCES CONTENT-TYPE)])")
+                    cab = email.message_from_bytes(cab_bruto[0][1])
+                    message_id = id_da_mensagem(cab)
+                    if message_id in ja_processados:
+                        continue
+                    de = str(cab.get("From", ""))  # nome com acento sem codificar vem como Header: vira texto
+                    if email_validacao.parece_devolucao(de, _assunto(cab.get("Subject", "")),
+                                                        cab.get("Content-Type", "")):
+                        continue  # "Endereço não encontrado" NÃO é resposta do lead (é tratada em ler_devolucoes)
+                    quando = _quando(cab)
+                    if quando and quando < inicio:
+                        continue
+                    remetente = email.utils.parseaddr(de)[1].lower()
+                    responde_a = [i[:120] for i in _ids(cab.get("In-Reply-To", "")) + _ids(cab.get("References", ""))]
+                    if remetente not in emails_de_leads and not any(i in enviados for i in responde_a):
+                        continue  # não é de lead nem responde a um e-mail nosso
+                    _, conteudo = caixa.fetch(num, "(BODY.PEEK[])")
+                    msg = email.message_from_bytes(conteudo[0][1])
+                    achados.append({"de": remetente, "assunto": _assunto(msg.get("Subject", "")),
+                                    "texto": sem_citacao(_texto(msg))[:4000], "message_id": message_id,
+                                    "responde_a": responde_a})
+                    if len(achados) >= maximo:
+                        break
+                except (imaplib.IMAP4.error, OSError):
+                    raise  # a conexão com a caixa caiu: para a leitura dela (abaixo)
+                except Exception:  # noqa: BLE001 — e-mail com problema (até um spam) não para a leitura dos outros
+                    log.exception("Leitura IMAP (%s): o e-mail %s ficou de fora", login, num)
     except (imaplib.IMAP4.error, OSError) as erro:
         log.warning("Leitura IMAP falhou (%s): %s", login, erro)
     return achados
@@ -162,17 +192,24 @@ def ler_devolucoes(desde: datetime, maximo: int = 200, conta=None) -> list[dict]
             caixa.select("INBOX", readonly=True)
             _, dados = caixa.search(None, "SINCE", _data_imap(desde))
             for num in dados[0].split()[-1500:]:
-                _, cab_bruto = caixa.fetch(num, "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID CONTENT-TYPE DATE)])")
-                cab = email.message_from_bytes(cab_bruto[0][1])
-                assunto = str(make_header(decode_header(cab.get("Subject", ""))))
-                if not email_validacao.parece_devolucao(cab.get("From", ""), assunto, cab.get("Content-Type", "")):
-                    continue
-                _, conteudo = caixa.fetch(num, "(BODY.PEEK[])")
-                analise = email_validacao.analisar_devolucao(email.message_from_bytes(conteudo[0][1]))
-                analise["message_id"] = id_da_mensagem(cab)
-                achados.append(analise)
-                if len(achados) >= maximo:
-                    break
+                try:
+                    _, cab_bruto = caixa.fetch(
+                        num, "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID CONTENT-TYPE DATE)])")
+                    cab = email.message_from_bytes(cab_bruto[0][1])
+                    assunto = _assunto(cab.get("Subject", ""))
+                    de = str(cab.get("From", ""))  # nome com acento sem codificar vem como Header: vira texto
+                    if not email_validacao.parece_devolucao(de, assunto, cab.get("Content-Type", "")):
+                        continue
+                    _, conteudo = caixa.fetch(num, "(BODY.PEEK[])")
+                    analise = email_validacao.analisar_devolucao(email.message_from_bytes(conteudo[0][1]))
+                    analise["message_id"] = id_da_mensagem(cab)
+                    achados.append(analise)
+                    if len(achados) >= maximo:
+                        break
+                except (imaplib.IMAP4.error, OSError):
+                    raise  # a conexão com a caixa caiu: para a leitura dela (abaixo)
+                except Exception:  # noqa: BLE001 — e-mail com problema (até um spam) não para a leitura dos outros
+                    log.exception("Leitura das devoluções (%s): o e-mail %s ficou de fora", login, num)
     except (imaplib.IMAP4.error, OSError) as erro:
         log.warning("Leitura das devoluções falhou (%s): %s", login, erro)
     return achados

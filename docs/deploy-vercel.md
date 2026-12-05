@@ -147,7 +147,11 @@ simuladas pelo principal depois que o número do Paulo Lucas caiu), fora de prod
 avisa a pessoa (1 vez por dia). Se o administrador fixou um número na campanha (`Campanha.conexao_id`, passo 4 ou página da
 campanha), ele vale para todos os WhatsApps dela (`conexoes.da_campanha`; desconectado = espera e avisa, não troca de número;
 em modo teste = a página da campanha avisa em vermelho que as mensagens não chegam). Dono e administrador compartilham (`/whatsapp/compartilhar`: toda a equipe ou
-pessoas escolhidas). Conversas filtram por número acessível.
+pessoas escolhidas). "Toda a equipe" é a equipe da marca (AR) do número, como no e-mail (revisão de 04/12/2026,
+`conexoes._mesma_marca`): as filas rodam sem o filtro da AR e, antes, os WhatsApps de campanha de quem é de outra marca
+e não tinha número saíam pelo principal da MS (e as respostas chegavam na MS); agora esperam e a pessoa é avisada para
+conectar o próprio número. Sem AR conta como a AR MS (o Admin Master dispara pela MS, como os leads e as campanhas
+dele). Compartilhar com uma pessoa pelo nome continua valendo. Conversas filtram por número acessível.
 
 **Tela Conversas** (`rotas/conversas.py`, menu "Conversas"): a troca manda `desde_conversas` e o retorno traz
 `conversas` = todas as mensagens do WhatsApp Leads (qualquer contato, entrada e saída) depois desse id, de 300 em

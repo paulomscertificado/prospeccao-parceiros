@@ -102,7 +102,8 @@ def enviar(para: str, assunto: str, corpo: str, responder_para: str = "", com_ro
     msg = EmailMessage()
     msg["From"] = formataddr((nome, remetente)) if nome else remetente
     msg["To"] = para
-    msg["Subject"] = assunto
+    # quebra de linha no assunto (ex.: o de um e-mail recebido, dobrado em duas linhas) dava ValueError: vira espaço
+    msg["Subject"] = re.sub(r"\s*[\r\n]+\s*", " ", assunto or "")
     msg["Message-ID"] = make_msgid(domain=remetente.split("@")[-1])
     if em_resposta_a:
         msg["In-Reply-To"] = em_resposta_a

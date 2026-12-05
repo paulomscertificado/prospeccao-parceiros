@@ -6,7 +6,8 @@ A cada 5 minutos (rotinas.rodada) o sistema confere:
 - número de WhatsApp em uso desconectado há mais de 15 minutos;
 - o banco perto de encher (80% do tamanho contratado);
 - uma rotina (fila de e-mail, fila do WhatsApp, leitura de respostas...) falhando 3 vezes seguidas;
-- e-mails da fila falhando (5 ou mais na última hora);
+- e-mails da fila falhando (5 ou mais na última hora) ou a caixa de envio recusando os e-mails da fila automática há
+  mais de 1 hora (caixa_com_erro: a fila só espera e não grava "Não saiu");
 - número com os contatos frios pausados por pedidos de SAIR (mensagens.limite_de_frios);
 - o agendador que ficou mais de 30 minutos sem rodar (aviso quando ele volta);
 - a cópia de segurança (backup) feita no computador da plataforma parada há mais de 3 dias e meio;
@@ -37,6 +38,9 @@ log = logging.getLogger(__name__)
 
 ESTADO = "alertas_estado"        # {chave: {"titulo", "texto", "link", "desde", "avisado_em"}}
 FALHAS = "alertas_falhas"        # {rotina: {"seguidas", "erro", "desde"}}
+CAIXAS = "alertas_caixas_email"  # {contas_email.chave: {"desde", "ultimo", "erro"}}: caixa recusando a fila de e-mail
+CAIXA_PARADA = timedelta(hours=1)      # a caixa recusa os e-mails da fila há 1 hora: avisa
+CAIXA_ESQUECIDA = timedelta(days=3)    # a fila não tenta mais por ela (nada esperando; cobre o fim de semana): esquece
 LICENCAS = "alertas_licencas"    # {"seguidas", "erro", "desde"}: conferências seguidas da API de licenças sem resposta
 LICENCAS_SEGUIDAS = 2            # 2 conferências seguidas (~10 min): reiniciar ou publicar a API não vira aviso
 TEMPO_LICENCAS = 10              # segundos esperando o /ready responder
@@ -383,6 +387,39 @@ def problemas_agora(db) -> dict[str, dict]:
                       "de envio cheia ou o servidor recusando.\n\nO que fazer: abrir Envios > Enviados (filtro "
                       "\"Não saiu\") para ver o erro e conferir Configurações > E-mail."),
             "link": "/envios"}
+    achados.update(_caixas_com_erro(db, agora_))
+    return achados
+
+
+def _caixas_com_erro(db, agora_: datetime) -> dict[str, dict]:
+    """Caixa de envio recusando os e-mails da fila automática (caixa_com_erro): a fila não grava "Não saiu" (o toque
+    só espera), então o aviso acima não via. Um aviso por caixa depois de 1 hora assim ("espera"), para os
+    administradores da AR dela (a principal é da plataforma). Fica de fora a conta removida ou pausada e a que a fila
+    não tenta há dias."""
+    from . import contas_email
+
+    achados = {}
+    for chave, dados in (ler_config_json(db, CAIXAS, {}) or {}).items():
+        dados = dados or {}
+        desde, ultimo = _ler_data(dados.get("desde")), _ler_data(dados.get("ultimo"))
+        if desde is None or ultimo is None or agora_ - ultimo > CAIXA_ESQUECIDA:
+            continue
+        if chave == contas_email.chave(None):
+            nome, onde, link, ar = "o e-mail principal", "Configurações > E-mail", "/configuracoes?aba=email", None
+        else:
+            numero = chave.rsplit(":", 1)[-1]
+            conta = db.get(contas_email.ContaEmail, int(numero)) if numero.isdigit() else None
+            if conta is None or not conta.ativa:
+                continue
+            nome, onde, link, ar = conta.endereco, "Contas de e-mail", "/email", contas_email._ar_da_conta(db, conta)
+        achados[f"caixa:{chave}"] = {
+            "titulo": f"E-mails da fila não estão saindo: {nome}",
+            "texto": (f"Desde {desde:%d/%m às %H:%M} a caixa de envio ({nome}) recusa os e-mails das campanhas. "
+                      f"Último erro: {dados.get('erro') or 'sem detalhe'}\n\nOs e-mails esperam na fila e saem "
+                      "sozinhos quando a caixa voltar. Pode ser a senha de app do Google, a conta bloqueada ou o "
+                      f"servidor recusando.\n\nO que fazer: conferir a senha da conta em {onde} e enviar o e-mail de "
+                      "teste."),
+            "link": link, "desde": desde.isoformat(), "espera": CAIXA_PARADA, "ar": ar}
     return achados
 
 
@@ -501,6 +538,34 @@ def funcionou(rotina: str) -> None:
                 db.commit()
     except Exception:  # noqa: BLE001
         log.exception("Não consegui zerar as falhas da rotina %s", rotina)
+
+
+def caixa_com_erro(db, conta: str, erro: str) -> None:
+    """A fila automática de e-mail não conseguiu mandar pela caixa `conta` (contas_email.chave): senha de app recusada,
+    conta bloqueada, servidor fora. A fila não grava "Não saiu" a cada tentativa nem dá erro na rodada (o toque só
+    espera, campanhas.processar_fila), então o aviso "E-mails da fila não estão saindo" conta pela hora do primeiro
+    erro (1 hora assim: _caixas_com_erro). Grava na sessão da fila (vai junto com a pausa da conta). Revisão de
+    04/12/2026: antes, a causa mais comum de fila de e-mail parada não chegava aos administradores por e-mail."""
+    if not ligado():
+        return
+    caixas = ler_config_json(db, CAIXAS, {}) or {}
+    agora_ = agora()
+    anterior = caixas.get(conta) or {}
+    ultimo = _ler_data(anterior.get("ultimo"))
+    continua = ultimo is not None and agora_ - ultimo <= CAIXA_ESQUECIDA  # senão é um problema novo
+    caixas[conta] = {"desde": (anterior.get("desde") if continua else "") or agora_.isoformat(timespec="seconds"),
+                     "ultimo": agora_.isoformat(timespec="seconds"), "erro": str(erro or "")[:300]}
+    gravar_config(db, CAIXAS, caixas)
+
+
+def caixa_voltou(db, conta: str) -> None:
+    """Saiu um e-mail pela caixa `conta`: o erro dela acabou (só grava se havia erro)."""
+    if not ligado():
+        return
+    caixas = ler_config_json(db, CAIXAS, {}) or {}
+    if conta in caixas:
+        caixas.pop(conta)
+        gravar_config(db, CAIXAS, caixas)
 
 
 def marcar_rodada() -> None:

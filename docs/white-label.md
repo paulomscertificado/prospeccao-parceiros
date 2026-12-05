@@ -173,10 +173,19 @@ a ordem de sempre). A regra da Maria continua igual para a plataforma toda: um e
 (vale para todas). Os limites de e-mail contam só os envios da AR que está sendo tratada (`mensagens._contar_saida` com
 `usar_config_da_ar`), então o volume de uma AR não gasta o limite da outra.
 
+**Número e e-mail de "Toda a equipe" são da marca:** a conta de e-mail compartilhada com toda a equipe só vale para a
+mesma AR (`contas_email.compartilhadas_para_disparo`) e, desde a revisão de 04/12/2026, o número de WhatsApp também
+(`conexoes.pode_disparar` → `_mesma_marca`; sem AR conta como a AR MS, a do Admin Master). Antes, como as filas rodam
+sem o filtro da AR, o WhatsApp de campanha de uma pessoa de outra marca sem número conectado saía pelo número principal
+da MS. Agora o toque espera e a pessoa recebe o aviso para conectar o próprio número (ou para alguém compartilhar um
+com ela pelo nome). Testes: `testes/test_revisao_sdr_a1.py`.
+
 **Avisos por AR** (`alertas._admins`, `destinatarios(db, ar, todos)`, `_avisar(..., ar, todos)`): número desconectado
 e pausa de contatos frios vão para o Admin Master (ou a lista `alertas_emails`) e para os administradores da AR dona do
 número; computador do WhatsApp parado vai para todos os administradores (afeta todas as ARs); banco, backup, rotina,
-relógio e e-mails da fila vão para a plataforma (Admin Master ou a lista). O "resolvido" segue o mesmo caminho.
+relógio e e-mails da fila vão para a plataforma (Admin Master ou a lista). Caixa de envio recusando a fila automática
+há mais de 1 hora (revisão de 04/12/2026, `alertas.caixa_com_erro`): a caixa de uma pessoa vai para os administradores
+da AR dela (`contas_email._ar_da_conta`), a principal vai para a plataforma. O "resolvido" segue o mesmo caminho.
 API de licenças do Assinador MS parada (26/11/2026, `alertas.conferir_licencas`) é da AR MS: Admin Master (ou a lista)
 e os administradores da AR MS, nunca as outras ARs. No quadro "Problemas abertos agora" (Configurações > Integrações)
 quem é de uma AR vê só os da plataforma e os da AR dele (`alertas.ativos(db, ar)`).

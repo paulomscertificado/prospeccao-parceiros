@@ -471,7 +471,10 @@ e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesm
   (antes barrava para sempre qualquer empresa que já esteve em campanha).
 - `leads_servico.mudar_status` chama `renovar_por_status` (os 60 dias recomeçam).
 - Rotina de hora em hora (`rotinas.rodada`): `preencher_reservas_antigas` (uma vez, flag `reservas_preenchidas`)
-  e `liberar_vencidas` (adia 1 dia se ainda há campanha em andamento com toque pendente).
+  e `liberar_vencidas` (adia 1 dia se ainda há campanha em andamento com toque pendente). Desde a revisão de
+  04/12/2026 cada parte de `rotinas._rotina_hora` roda à parte (`_sem_parar`, cada uma na sua sessão): um erro numa
+  parte de cima (ex.: o token da API oficial que não abre) não pula mais os feriados, o replanejamento das vagas e as
+  limpezas da LGPD; o erro é lançado no fim e continua contando no aviso "Erro repetido".
 - `liberar`: cancela toques de prospecção pendentes/rascunho, tira o vendedor se era o dono da reserva e volta o
   status para Novo se a empresa nunca respondeu (Novo/Pesquisando/Abordagem criada/Contatado/Aguardando resposta
   ou Perdido por "Sem resposta"), sem mexer em opt-out.
@@ -520,6 +523,17 @@ e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesm
   gerava outra devolução). Agora `email_imap.ler_respostas` pula o que `parece_devolucao`, `rotinas._ler_caixa` pula
   texto de devolução (`email_validacao.texto_de_devolucao`), `responder_automaticamente` nunca responde e-mail
   inválido e `ler_respostas_por_email` lê as devoluções ANTES das respostas.
+- Revisão (04/12/2026): um e-mail ruim nunca para a leitura dos outros. `email_imap.ler_respostas` e `ler_devolucoes`
+  tratam cada e-mail à parte (o que der erro fica de fora e vai para o registro; só a conexão caída para a caixa).
+  `email_imap._assunto` devolve o assunto numa linha só (assunto comprido chega dobrado em duas linhas; a resposta
+  automática com a quebra dava ValueError, a leitura parava e a IA e o aviso ao vendedor se repetiam a cada 5 minutos)
+  e, se vier mal codificado (charset que não existe, bytes inválidos: um spam bastava para parar a caixa por dias),
+  como veio. Corpo com charset desconhecido é lido como UTF-8 (`_decodificar`) e o remetente com acento sem codificar
+  vira texto. `email_smtp.enviar` também junta numa linha o assunto que chegar com quebra. Em `rotinas._ler_caixa`
+  cada resposta roda à parte e o erro da resposta automática não desfaz a resposta já registrada; em
+  `ler_respostas_por_email` cada caixa roda à parte (`rotinas._sem_parar`): a principal com problema não deixa de ler
+  as caixas das pessoas. Os erros são lançados no fim (`_erro_no_fim`) para continuar contando no aviso "Erro repetido".
+  Testes: `testes/test_revisao_sdr_a1.py`.
 
 ## CNPJ inativo
 
@@ -828,11 +842,17 @@ para editar ou refazer campanha."
 - **Avisos por e-mail (P0.2).** `app/alertas.py`, chamado por `rotinas.rodada` a cada 5 minutos (só na nuvem ou com
   `ALERTAS_LIGADOS=1`): ponte parada > 15 min, número em uso (enviou nos últimos 7 dias) desconectado > 15 min, banco
   >= 80% de `limite_banco_mb`, rotina com 3 falhas seguidas (`rotinas._passo` chama `alertas.falhou/funcionou`),
-  e-mails falhando (5+ na última hora e metade ou mais), número pausado por SAIR, backup parado > 84 h e agendador
+  e-mails falhando (5+ na última hora e metade ou mais), caixa de envio recusando os e-mails da fila automática há
+  mais de 1 hora (revisão de 04/12/2026: a fila não grava "Não saiu" nesse caso, o toque só espera, e a senha de app
+  revogada deixava as campanhas paradas sem aviso por e-mail; `campanhas._avisar_caixa_com_erro` chama
+  `alertas.caixa_com_erro`, o e-mail que sai chama `caixa_voltou`; config `alertas_caixas_email`, por caixa: a principal
+  vai para a plataforma, a de uma pessoa para os administradores da AR dela; conta removida ou pausada e caixa que a
+  fila não tenta há 3 dias ficam de fora), número pausado por SAIR, backup parado > 84 h e agendador
   parado > 30 min (`marcar_rodada`, avisa quando volta). Estado em `alertas_estado` (config JSON): 1 e-mail por
   problema, lembrete a cada 12 h, "✅ Resolvido" quando some. Vai para `alertas_emails` ou os administradores, e
   também para o sino. Tela: Configurações > Integrações > "Avisos de problema por e-mail" (com e-mail de teste,
-  `POST /configuracoes/alertas/teste`). Testes: `testes/test_alertas.py`.
+  `POST /configuracoes/alertas/teste`). Testes: `testes/test_alertas.py` e `testes/test_revisao_sdr_a1.py` (caixa
+  recusando).
 - **API de licenças do Assinador MS (26/11/2026).** O Assinador MS virou produto com conta e licença, conferidas pela
   API `assinador-ms/api_licencas` (serviço `assinador-licencas`, 127.0.0.1:8040, no MESMO servidor). A cada 5 minutos
   `alertas.verificar` chama `conferir_licencas`: `GET config.LICENCAS_READY_URL` (padrão na nuvem
