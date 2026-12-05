@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
+from starlette.concurrency import run_in_threadpool
 
 from .. import (agenda_horarios, autorizacao, campanhas, config, hoje as fila_hoje, ia, metricas, sdr, util, vagas,
                vagas_email, visual)
@@ -921,8 +922,14 @@ def _texto_das_vagas(nas_vagas: dict) -> str:
 @rotas.post("/campanhas/{cid:int}/{acao}", dependencies=[Depends(verificar_csrf)])
 async def acao_campanha(request: Request, cid: int, acao: str, usuario: Usuario = Depends(exige("campanhas.gerenciar")),
                         db: Session = Depends(obter_db)):
-    camp = _campanha(db, cid, usuario, "campanhas.gerenciar")
     form = await request.form()
+    # Conferir e-mails (DNS), testar, disparar e-mails e corrigir e-mail falam com a internet: tudo roda fora do laço de
+    # eventos, para não parar as outras telas, o webhook e o relógio enquanto espera (revisão de 05/12/2026)
+    return await run_in_threadpool(_acao_campanha, request, cid, acao, usuario, db, form)
+
+
+def _acao_campanha(request: Request, cid: int, acao: str, usuario: Usuario, db: Session, form):
+    camp = _campanha(db, cid, usuario, "campanhas.gerenciar")
     if acao in ("arquivar", "desarquivar", "excluir"):
         if not autorizacao.pode(usuario, "campanhas.gerenciar", camp):
             avisar(request, "Só quem criou a campanha (ou o administrador/gestor) pode arquivar ou excluir.", "erro")

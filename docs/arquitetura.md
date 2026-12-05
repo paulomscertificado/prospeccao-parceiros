@@ -148,7 +148,11 @@ Detalhes em [ia-sdr.md](ia-sdr.md).
 - Rotas `async def` que falam com a rede (CNPJá, Assertiva, Meta, envio de teste, planilha da Renovação) chamam a parte
   demorada com `await run_in_threadpool(...)` (`starlette.concurrency`): chamada direta numa rota `async` parava o
   processo inteiro (as outras telas, o webhook da Meta e o relógio) até a resposta voltar. Rota nova que fala com a
-  rede: `def` comum (o FastAPI já roda numa thread) ou `run_in_threadpool`.
+  rede: `def` comum (o FastAPI já roda numa thread) ou `run_in_threadpool`. Desde 05/12/2026 (2ª rodada da revisão)
+  também o "Enviar agora" da Minha fila (o e-mail sai na hora), as ações da campanha (`rotas/sdr.py`, `_acao_campanha`:
+  conferir e-mails no DNS, testar, disparar, corrigir e-mail) e o webhook da Meta (`rotas/api.py`, `_receber_eventos`:
+  a resposta entra na IA SDR). As telas Conversas e WhatsApp não falam com a rede ao enviar ou pedir: na nuvem só
+  gravam na fila da ponte, que o WhatsApp Leads busca (`rotas/api.py`, `/api/ponte/troca`).
 - Permissões em camadas em toda rota (`app/autorizacao.py`, ver `docs/permissoes.md`): papel + exceções por usuário +
   módulos; o registro é conferido pelo dono (trocar o ID no endereço dá 404) e as listas/exportações são filtradas.
 - Logs de auditoria de login, exportações, importações, alterações e LGPD.

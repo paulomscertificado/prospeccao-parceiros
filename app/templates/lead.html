@@ -120,7 +120,7 @@
     <p><b>Objeções:</b> {{ analise.objecoes|join(', ') or 'nenhuma identificada' }} · <b>Próximo passo:</b> {{ analise.proximo_passo }}</p>
     <label>Resposta da SDR (não negocia: interesse vai para o time humano)</label><div class="mensagem" id="r-sugerida">{{ analise.resposta_sugerida }}</div>
     <div class="grupo-btn" style="margin-top:8px">
-      <button class="btn btn-pequeno" data-copiar="1" data-alvo="r-sugerida" data-lead="{{ lead.id }}" data-canal="whatsapp">Copiar resposta</button>
+      {% if pode_editar %}<button class="btn btn-pequeno" data-copiar="1" data-alvo="r-sugerida" data-lead="{{ lead.id }}" data-canal="whatsapp">Copiar resposta</button>{% endif %}
       {% if analise.classe in config.CLASSES_QUENTES %}<a class="btn btn-pequeno btn-primario" href="/oportunidades">Ver em Novas oportunidades</a>{% endif %}
     </div>
   </div>

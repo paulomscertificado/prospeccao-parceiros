@@ -99,10 +99,13 @@ começou a montar o portfólio pela conta dessa pessoa (passo a passo abaixo); n
   API" da ficha) continua funcionando.
 - **Webhook** `/api/webhooks/whatsapp`: a verificação aceita o token de qualquer conta (ou `WHATSAPP_VERIFY_TOKEN`);
   o POST confere `X-Hub-Signature-256` **por número** (revisão de 04/12/2026): a chave secreta de uma conta libera só
-  os eventos do `phone_number_id` dela, e `WHATSAPP_APP_SECRET` só os de número sem conta (forma antiga); o resto do
-  corpo é ignorado, e sem nenhuma chave que confira volta 403. Antes qualquer chave das contas citadas no corpo valia
+  os eventos do `phone_number_id` dela, e `WHATSAPP_APP_SECRET` os de número sem conta (forma antiga) e, desde
+  05/12/2026 (decisão do dono), os das contas cadastradas sem chave secreta própria (antes da revisão de 04/12/2026 era
+  assim, e o número dessas contas tinha parado de receber); conta com chave aceita só a dela, e a chave de uma conta
+  nunca libera o número de outra. O resto do corpo é ignorado, e sem nenhuma chave que confira volta 403. Antes qualquer chave das contas citadas no corpo valia
   para o corpo inteiro: uma marca assinava com a chave dela um evento do número de outra. A chave que não dá mais para
-  ler (a `CHAVE_CRIPTOGRAFIA` mudou) não vale: `segredo()` e `token()` devolvem vazio. Status
+  ler (a `CHAVE_CRIPTOGRAFIA` mudou) não vale: `segredo()` e `token()` devolvem vazio (e a conta continua contando
+  como "com chave": a geral não vale para ela). Status
   `sent/delivered/read/failed` → `Mensagem.status` (`enviada/entregue/lida/falhou`, com o erro), só na mensagem da
   marca do número, e `atualizar_entrega` só na da conta. O mesmo evento mandado de novo pela Meta (mesmo `wamid`, já
   em `mensagens_oficiais`) não é tratado outra vez, e a resposta entra com o `wamid` em `Mensagem.id_externo`.

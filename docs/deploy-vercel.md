@@ -121,7 +121,15 @@ execução e, se o sistema for fechado no meio, continua ao abrir de novo.
    o WhatsApp Leads faz `POST /api/ponte/troca` (cabeçalho `x-token`) com o status do WhatsApp (e `espera`, esse
    intervalo em segundos) e
    recebe as mensagens esperando (`ponte_whatsapp`), que ficam marcadas "retirada" **antes** da resposta: se a
-   conexão cair, a mensagem não sai duas vezes.
+   conexão cair, a mensagem não sai duas vezes. Desde 05/12/2026 (`retirada_em`, a hora da retirada): a mensagem sem
+   confirmação 3 horas depois (`ESPERA_DA_CONFIRMACAO`; o pior lote, 50 avisos com arte a ~90 s de Chrome cada, leva
+   uns 75 min) volta a "aguardando" e vai de novo na troca seguinte (`_sem_confirmacao`, no começo de cada troca). Não
+   sai duas vezes: o WhatsApp Leads guarda o id daqui em cada mensagem da fila (`mensagens.id_ponte`) e devolve a
+   confirmação da que já tem (`integracao.envio_repetido`, últimos 7 dias); por isso, retirada há mais de 6 dias vira
+   "erro" com aviso (e o envio na ficha, "falhou"). Os pedidos da tela WhatsApp ("retirado") não voltam, porque lá
+   seriam feitos de novo: depois das mesmas 3 horas viram "erro" com o aviso e a tela para de esperar. O que foi
+   retirado antes desta versão (sem `retirada_em`) fica como está. **Só publique junto com o WhatsApp Leads da mesma
+   revisão** (o de antes não reconhece o envio repetido).
 2. Coloca cada uma na fila de lá (mesmas pausas, horário, limite diário e lista de quem saiu).
 3. `POST /api/ponte/retorno` com o id de cada mensagem lá e as novidades (respostas → IA SDR, status, opt-outs).
    Revisão de 04/12/2026: os confirmados, os pedidos e o status são gravados primeiro, numa transação só deles; a cópia

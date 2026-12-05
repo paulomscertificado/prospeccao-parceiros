@@ -8,10 +8,12 @@ import hmac
 import json
 import logging
 import time
+from datetime import timedelta
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import func, or_, select, update
+from starlette.concurrency import run_in_threadpool
 
 from .. import alertas, config, conexoes, mensagens, relogio, sdr, trabalhos, util, whatsapp_oficial
 from ..rotinas import responder_automaticamente, rodada
@@ -60,13 +62,21 @@ async def webhook_receber(request: Request):
     cada evento só vale se a assinatura confere com a chave secreta do app da conta do número dele (a chave de uma marca
     não libera os números das outras; revisão de 04/12/2026), e a resposta vai para o lead da AR desse número (como no
     WhatsApp Leads: "a resposta é da AR que recebeu"). Número sem conta (forma antiga): só com WHATSAPP_APP_SECRET.
+    Conta sem chave secreta própria: os números dela aceitam a WHATSAPP_APP_SECRET (decisão do dono em 05/12/2026;
+    antes da revisão de 04/12/2026 era assim, e o número dessa conta tinha parado de receber); a chave de uma conta
+    nunca libera os números de outra.
     SAIR vale só para a AR do número (decisão do dono em 05/12/2026; antes valia para todas as ARs). O SAIR em resposta
     a um aviso de renovação que saiu por este número (e o botão Parar avisos) param só os avisos daquela renovação, sem
     opt-out (renovacao.sair_dos_avisos, desde 26/11/2026)."""
     if not limite_api.registrar(ip_de(request)):
         return JSONResponse({"erro": "muitos pedidos"}, status_code=429)
     corpo = await request.body()
-    assinatura = request.headers.get("x-hub-signature-256", "")
+    # a resposta entra na IA SDR (a internet, até 90 s) e a forma antiga responde sozinha: fora do laço de eventos,
+    # para não parar as outras telas enquanto espera (revisão de 05/12/2026)
+    return await run_in_threadpool(_receber_eventos, corpo, request.headers.get("x-hub-signature-256", ""))
+
+
+def _receber_eventos(corpo: bytes, assinatura: str):
     try:
         dados = json.loads(corpo)
     except json.JSONDecodeError:
@@ -76,7 +86,9 @@ async def webhook_receber(request: Request):
             db, whatsapp_cloud.numeros_do_webhook(dados) if isinstance(dados, dict) else set())}
         # Revisão de 04/12/2026: antes valia qualquer chave das contas citadas no próprio corpo, para o corpo inteiro (a
         # marca B assinava com a chave dela um evento do número da marca A). Agora a chave da conta libera só os números
-        # dela, e a da plataforma só os números sem conta (forma antiga); o resto do corpo é ignorado.
+        # dela, e a da plataforma só os números sem conta (forma antiga) e os das contas sem chave própria (05/12/2026);
+        # o resto do corpo é ignorado. Conta com chave que não dá mais para ler (segredo "") conta como com chave.
+        com_chave = {numero for numero, c in contas.items() if c.segredo_cripto}
         liberados = {numero for numero, c in contas.items()
                      if whatsapp_cloud.assinatura_confere(corpo, assinatura, whatsapp_oficial.segredo(c))}
         da_plataforma = whatsapp_cloud.assinatura_confere(corpo, assinatura, config.WHATSAPP_APP_SECRET)
@@ -86,11 +98,11 @@ async def webhook_receber(request: Request):
             return JSONResponse({"erro": "json inválido"}, status_code=400)
 
         def vale(numero_id: str) -> bool:
-            return numero_id in liberados if numero_id in contas else da_plataforma
+            return numero_id in liberados if numero_id in com_chave else da_plataforma
 
         for numero_id, conta_id in whatsapp_cloud.contas_por_numero(dados).items():
             oficial = contas.get(numero_id)  # a conta de mensagens vem em cada evento (entry.id): completa a que não tem
-            if oficial is not None and numero_id in liberados and not oficial.waba_id:
+            if oficial is not None and vale(numero_id) and not oficial.waba_id:
                 oficial.waba_id = conta_id
         recebidas, status = whatsapp_cloud.ler_webhook(dados)
         situacoes = {"sent": "enviada", "delivered": "entregue", "read": "lida", "failed": "falhou"}
@@ -380,6 +392,52 @@ async def ponte_arte_pedido(request: Request, cid: int):
     return {"ok": True}
 
 
+# Revisão de 05/12/2026 (whatsapp-leads-2): a mensagem é marcada "retirada" (e o pedido "retirado") antes da resposta
+# da troca. Se essa resposta se perde (este sistema reiniciando, a rede, o tempo esgotado), o computador nunca recebeu
+# o item e, antes, ele ficava "retirada" para sempre: a mensagem não saía e ninguém era avisado. Agora, sem a
+# confirmação depois de ESPERA_DA_CONFIRMACAO, a mensagem volta a "aguardando" e vai de novo na troca seguinte. Não sai
+# duas vezes: o WhatsApp Leads (desde a mesma revisão) guarda o id daqui em cada mensagem da fila dele e, se o mesmo
+# envio chega de novo, devolve a confirmação da que já tem em vez de pôr outra na fila (integracao.envio_repetido, só
+# nos últimos 7 dias: por isso a retirada com mais de LIMITE_PARA_DEVOLVER vira erro em vez de voltar). Os pedidos da
+# tela WhatsApp não voltam (lá o mesmo pedido seria feito de novo): viram erro, com o aviso, e a tela para de esperar.
+# Só vale para o que foi retirado por esta versão (retirada_em gravado): o WhatsApp Leads de antes não guardava o id
+# daqui, e o item antigo poderia sair duas vezes.
+# A espera: o computador leva até 50 mensagens por troca e cada aviso da Renovação com arte gasta até ~90 s de Chrome
+# (50 x 90 s = 75 min no pior caso) antes de confirmar; o normal é confirmar em segundos. Três horas ficam bem acima do
+# pior lote, com folga para uma troca lenta, e ainda entregam no mesmo dia a mensagem que se perdeu.
+ESPERA_DA_CONFIRMACAO = timedelta(hours=3)
+LIMITE_PARA_DEVOLVER = timedelta(days=6)  # o WhatsApp Leads reconhece o envio repetido por 7 dias
+SEM_CONFIRMACAO = ("O computador do WhatsApp Leads não confirmou esta mensagem: pode ter saído ou não. Confira na "
+                   "conversa e mande de novo se precisar.")
+PEDIDO_SEM_RESPOSTA = ("O computador do WhatsApp Leads não respondeu a este pedido em 3 horas. Confira a tela WhatsApp "
+                       "e peça de novo se precisar.")
+
+
+def _sem_confirmacao(db) -> None:
+    """Na troca, antes de escolher o que vai: a mensagem retirada há mais de ESPERA_DA_CONFIRMACAO sem confirmação volta
+    a "aguardando" (com mais de LIMITE_PARA_DEVOLVER, vira erro); o pedido vira erro (ver o comentário acima)."""
+    limite, velho = agora() - ESPERA_DA_CONFIRMACAO, agora() - LIMITE_PARA_DEVOLVER
+    for item in db.execute(select(PonteWhatsApp).where(
+            PonteWhatsApp.status == "retirada", PonteWhatsApp.retirada_em.is_not(None),
+            PonteWhatsApp.retirada_em < limite)).scalars():
+        if item.retirada_em >= velho:
+            item.status, item.retirada_em = "aguardando", None
+            log.warning("Mensagem %s da ponte sem confirmação do WhatsApp Leads: vai de novo na próxima troca", item.id)
+            continue
+        item.status, item.erro = "erro", SEM_CONFIRMACAO
+        msg = db.execute(select(Mensagem).where(Mensagem.modo == "whatsapp-leads",
+                                                Mensagem.id_externo == f"p{item.id}")).scalars().first()
+        if msg:
+            msg.status, msg.erro = "falhou", SEM_CONFIRMACAO
+        if item.arquivo_id:
+            _arquivo_enviado(db, item, None, False)
+    for c in db.execute(select(ComandoWhatsApp).where(
+            ComandoWhatsApp.status == "retirado", ComandoWhatsApp.retirada_em.is_not(None),
+            ComandoWhatsApp.retirada_em < limite)).scalars():
+        c.status, c.erro = "erro", PEDIDO_SEM_RESPOSTA
+    db.flush()
+
+
 @rotas.post("/ponte/troca")
 async def ponte_troca(request: Request):
     """O computador com o WhatsApp Leads avisa o status e leva as mensagens que estão esperando."""
@@ -391,11 +449,12 @@ async def ponte_troca(request: Request):
         return JSONResponse({"erro": "json inválido"}, status_code=400)
     with sessao() as db:
         _gravar_status(db, dados.get("status") or {})
+        _sem_confirmacao(db)  # o que se perdeu numa troca de antes volta agora (revisão de 05/12/2026)
         envios = []
         # "retirada" antes de devolver: se a resposta se perder, a mensagem NÃO é enviada duas vezes.
         for item in db.execute(select(PonteWhatsApp).where(PonteWhatsApp.status == "aguardando")
                                .order_by(PonteWhatsApp.id).limit(50)).scalars():
-            item.status = "retirada"
+            item.status, item.retirada_em = "retirada", agora()
             envio = {"id": item.id, "telefone": item.telefone, "nome": item.nome, "texto": item.texto,
                      "resposta": item.resposta, "manual": item.manual, "conexao": item.conexao or "principal"}
             if item.arte:  # aviso de vencimento (Renovação): o computador desenha a arte do site com estes dados
@@ -419,7 +478,7 @@ async def ponte_troca(request: Request):
         comandos = []
         for c in db.execute(select(ComandoWhatsApp).where(ComandoWhatsApp.status == "aguardando")
                             .order_by(ComandoWhatsApp.id).limit(10)).scalars():
-            c.status = "retirado"
+            c.status, c.retirada_em = "retirado", agora()
             comandos.append({"id": c.id, "acao": c.acao, "dados": json.loads(c.dados or "{}")})
         desde = ler_config_int(db, "wl_ultimo_id", 0)
         desde_conversas = ler_config_int(db, "wl_conv_ultimo_id", 0)

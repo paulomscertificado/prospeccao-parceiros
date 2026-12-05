@@ -123,6 +123,9 @@ class PonteWhatsApp(DaAR, Base):
     # arquivo escolhido na tela Conversas (arquivos_envio; 24/11/2026): o computador baixa e manda junto
     arquivo_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora)
+    # quando o computador levou (status "retirada"; desde 05/12/2026): sem confirmação depois de um tempo, volta a
+    # "aguardando" (rotas/api.py, _sem_confirmacao). Vazia = retirada antes disso: fica como está
+    retirada_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class ArquivoEnvio(DaAR, Base):
@@ -435,6 +438,9 @@ class ComandoWhatsApp(DaAR, Base):
     erro: Mapped[str] = mapped_column(Text, default="")
     usuario_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora)
+    # quando o computador levou (status "retirado"; desde 05/12/2026): sem resultado depois de um tempo, vira "erro"
+    # (rotas/api.py, _sem_confirmacao). Vazia = levado antes disso: fica como está
+    retirada_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class Usuario(DaAR, Base):

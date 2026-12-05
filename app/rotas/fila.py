@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session, selectinload
+from starlette.concurrency import run_in_threadpool
 
 from .. import autorizacao, campanhas, config, mensagens, sdr, util
 from ..banco import agora, ler_config, obter_db
@@ -516,7 +517,8 @@ async def enviar_agora(request: Request, tid: int, usuario: Usuario = Depends(ex
     texto = str(form.get("texto") or "").strip()
     if texto and canal:  # popup do Histórico: o texto editado vale para este reenvio
         campanhas.editar_texto_do_canal(t, canal, texto[:5000], str(form.get("assunto") or ""))
-    erro = campanhas.enviar_toque_agora(db, t, usuario, canal)
+    # o e-mail sai na hora (SMTP): fora do laço de eventos, para não parar as outras telas enquanto espera a internet
+    erro = await run_in_threadpool(campanhas.enviar_toque_agora, db, t, usuario, canal)
     if erro:
         avisar(request, f"Não saiu: {erro}", "alerta")
     else:

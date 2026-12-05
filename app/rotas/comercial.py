@@ -487,7 +487,7 @@ async def vencimentos_importar(request: Request, arquivo: UploadFile = File(...)
     parceiros = list(db.execute(select(Parceiro)).scalars())
     por_nome = {util.chave_texto(p.escritorio): p for p in parceiros}
     por_cnpj = {util.normalizar_cnpj(p.cnpj): p for p in parceiros if p.cnpj}
-    importados, erros, duplicados = 0, [], 0
+    importados, erros, duplicados, na_renovacao = 0, [], 0, 0
     for numero, linha in enumerate(linhas, start=2):
         d = planilhas.mapear(linha, planilhas.SINONIMOS_CERTIFICADO)
         vencimento = util.para_data(d.get("data_vencimento"))
@@ -500,10 +500,15 @@ async def vencimentos_importar(request: Request, arquivo: UploadFile = File(...)
         # dois homônimos (comum em e-CPF) viravam um só cliente, com o telefone do primeiro
         pelo_documento = len(util.normalizar_cnpj(documento)) in (11, 14)
         mesmo_cert = Certificado.cnpj == documento if pelo_documento else Certificado.cliente_nome == d["cliente"]
-        ja_existe = db.execute(select(Certificado.id).where(
-            mesmo_cert, Certificado.data_vencimento == vencimento)).first()
-        if ja_existe:
-            duplicados += 1
+        origens = {o for (o,) in db.execute(select(Certificado.origem).where(
+            mesmo_cert, Certificado.data_vencimento == vencimento))}
+        if origens:
+            # o que só existe na Renovação não aparece nesta tela (sdr-c1): conta à parte, para o aviso dizer onde está
+            # (revisão de 05/12/2026; a regra de repetidos é a mesma)
+            if origens == {renovacao.ORIGEM}:
+                na_renovacao += 1
+            else:
+                duplicados += 1
             continue
         parceiro = por_cnpj.get(util.normalizar_cnpj(d.get("parceiro", ""))) or por_nome.get(util.chave_texto(d.get("parceiro", "")))
         cliente = db.execute(select(Cliente).where(
@@ -523,6 +528,9 @@ async def vencimentos_importar(request: Request, arquivo: UploadFile = File(...)
     registrar_log(db, usuario, "importou_vencimentos", "certificado", None, f"{importados} importados", request)
     db.commit()
     texto = f"{importados} certificados importados, {duplicados} já existiam."
+    if na_renovacao:
+        texto += (f" {na_renovacao} já estavam na Renovação e não entraram: eles aparecem na tela Renovação, não "
+                  "aqui.")
     if erros:
         texto += " Problemas: " + "; ".join(erros[:10]) + ("..." if len(erros) > 10 else "")
     avisar(request, texto, "alerta" if erros else "ok")
