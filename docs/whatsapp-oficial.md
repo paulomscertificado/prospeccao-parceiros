@@ -106,10 +106,15 @@ começou a montar o portfólio pela conta de Carol (passo a passo abaixo); nada 
   `sent/delivered/read/failed` → `Mensagem.status` (`enviada/entregue/lida/falhou`, com o erro), só na mensagem da
   marca do número, e `atualizar_entrega` só na da conta. O mesmo evento mandado de novo pela Meta (mesmo `wamid`, já
   em `mensagens_oficiais`) não é tratado outra vez, e a resposta entra com o `wamid` em `Mensagem.id_externo`.
-  Mensagem recebida: "SAIR" (`mensagens.pede_opt_out`) vale para todas as ARs; o resto vai para o lead da AR
-  do número (`sdr.lead_pelo_telefone(..., conta.tenant_id)`) e entra em `sdr.processar_resposta` (classifica, para os
-  toques, avisa a equipe). Nesta etapa nada é respondido sozinho pelo número oficial: a equipe responde pelo app
-  WhatsApp Business do celular.
+  Mensagem recebida: "SAIR" (`mensagens.pede_opt_out`) dá opt-out em todas as ARs, menos quando responde a um aviso
+  de renovação: se o último WhatsApp que saiu por ESTE número para o telefone foi um aviso de renovação
+  (`renovacao.aviso_respondido(..., conexao="oficial:<phone_number_id>")`, a conexão que `enviar_toque` grava), param
+  só os avisos daquela renovação, sem opt-out (`renovacao.sair_dos_avisos`, desde 26/11/2026; quem já tinha opt-out
+  continua fora). Até a revisão de 04/12/2026 valia o último envio de qualquer canal, número e marca (ex.: o e-mail do
+  aviso, que sai umas 2 h depois do WhatsApp, ou o aviso de outra marca no mesmo celular). O resto vai para o lead da
+  AR do número (`sdr.lead_pelo_telefone(..., conta.tenant_id)`; com vários leads no número, o que recebeu o último
+  WhatsApp) e entra em `sdr.processar_resposta` (classifica, para os toques, avisa a equipe). Nesta etapa nada é
+  respondido sozinho pelo número oficial: a equipe responde pelo app WhatsApp Business do celular.
 - **Testes**: `testes/test_whatsapp_oficial.py` (Meta imitada; nada sai de verdade).
 
 ## Etapa 2 (no ar): Renovação pelo número oficial
@@ -168,8 +173,10 @@ Pedido da Maria em 16/11/2026: "que continue fazendo essa campanha mas que seja 
   aviso para a equipe toda. **Já renovei**: com um certificado ativo e ele é do aviso tocado
   (`renovacao.certificados_do_aviso`), ele vira Renovado e os avisos param, sem trabalho para a equipe; com vários, ou
   com o do aviso já encerrado e outro ativo, oportunidade morna "JÁ RENOVOU" para conferir qual (revisão de 04/12/2026:
-  antes o outro certificado que sobrava virava Renovado sem ninguém conferir). **Parar avisos**: opt-out em todas as
-  ARs (como o SAIR). Os três cancelam os próximos avisos.
+  antes o outro certificado que sobrava virava Renovado sem ninguém conferir). **Parar avisos** (desde 26/11/2026):
+  SAIR só daquela renovação, SEM opt-out (`renovacao.sair_dos_avisos` com a tarefa do botão): os certificados do aviso
+  (`certificados_do_aviso`) ficam "Avisos cancelados" e os avisos da onda param; os certificados que vencerem depois
+  continuam recebendo aviso, e as outras mensagens também. Os três param os próximos avisos daquela renovação.
 - **Calendário do "Quero renovar"** (23/11/2026, pedido da Maria: "dar a opção de um calendário e ele informar a data e
   horário que ele quer"). O modelo aprovado não muda: o toque abre a janela de 24 h e o sistema responde com um
   formulário do WhatsApp (Flow). Escolhas da Maria: próximos 15 dias, a agenda de uma pessoa fixa (Paulo Lucas) e a

@@ -284,7 +284,9 @@ reserva de 60 dias continua valendo entre as pessoas de uma mesma AR; o nome esc
 Conversas é um por telefone: a segunda AR não troca nem vê o da primeira, `conversas._de_outra_ar`); a chave da
 CNPJá continua da plataforma (sem preferência; rever com os planos); o caio barreto continua administrador da AR MS.
 Por causa disso (15/11/2026): cada resposta é da AR que recebeu. WhatsApp: o lead da AR do número que recebeu
-(`sdr.ar_da_conexao`, `lead_pelo_telefone(..., ar)`); e-mail: o lead do e-mail nosso respondido, senão o da AR da
-caixa que recebeu (`rotinas.lead_da_resposta`). O SAIR no WhatsApp vale para TODAS as ARs (`leads_pelo_telefone`): o
-WhatsApp Leads é um só e a lista de bloqueio dele não diz qual número recebeu o pedido. Descadastro por e-mail
-continua por lead (AR). Teste: `testes/test_respostas_por_ar.py`.
+(`sdr.ar_da_conexao`, `lead_pelo_telefone(..., ar)`; com vários leads no número, o que recebeu o último WhatsApp,
+revisão de 04/12/2026); e-mail: o lead do e-mail nosso respondido, senão o da AR da caixa que recebeu
+(`rotinas.lead_da_resposta`). O SAIR no WhatsApp vale para TODAS as ARs (`leads_pelo_telefone`): o WhatsApp Leads é
+um só e a lista de bloqueio dele não diz qual número recebeu o pedido (exceção desde 26/11/2026: o SAIR em resposta a
+um aviso de renovação para só aquela renovação, `docs/renovacao.md`). Descadastro por e-mail continua por lead (AR).
+Teste: `testes/test_respostas_por_ar.py`.

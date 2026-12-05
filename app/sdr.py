@@ -634,8 +634,9 @@ def processar_resposta(db, lead: Lead, texto: str, canal: str, usuario: Usuario 
         from . import renovacao
 
         # SAIR em resposta a um aviso de renovação: param só os avisos daquela renovação (pedido da Maria em
-        # 26/11/2026, "SAIR só do certificado"); os certificados que vencerem depois continuam recebendo aviso
-        if not renovacao.sair_dos_avisos(db, lead, "respondeu SAIR"):
+        # 26/11/2026, "SAIR só do certificado"); os certificados que vencerem depois continuam recebendo aviso. Vale o
+        # aviso do canal da resposta (o e-mail do aviso não é a mensagem a que ele respondeu no WhatsApp)
+        if not renovacao.sair_dos_avisos(db, lead, "respondeu SAIR", canal=canal):
             registrar_opt_out(db, lead, usuario, "pediu na resposta")
             mudar_status(db, lead, "Perdido", usuario, "Opt-out")
     elif classe == "SEM INTERESSE":
@@ -1045,12 +1046,19 @@ def variantes_do_telefone(telefone: str) -> set[str]:
 
 
 def leads_pelo_telefone(db, telefone: str, ar: int | None = None, limite: int | None = None) -> list[Lead]:
-    """Os leads com este telefone (WhatsApp ou fixo). `ar`: só os daquela AR (white label: duas ARs podem chamar a
-    mesma empresa, decisão de 14/11/2026, e cada resposta é da AR que recebeu)."""
+    """Os leads com este telefone (WhatsApp ou fixo), do que recebeu o último WhatsApp ao que nunca recebeu (empate:
+    o mais novo). `ar`: só os daquela AR (white label: duas ARs podem chamar a mesma empresa, decisão de 14/11/2026, e
+    cada resposta é da AR que recebeu). O mesmo celular pode estar em vários leads da AR (as Empresas novas não juntam
+    o celular do contador): a resposta é da empresa que recebeu a mensagem. Antes era a que o banco devolvesse
+    primeiro, e a resposta cancelava os toques e abria a oportunidade na empresa errada (revisão de 04/12/2026)."""
     candidatos = variantes_do_telefone(telefone)
     if not candidatos:
         return []
-    consulta = select(Lead).where(Lead.chave_whatsapp.in_(candidatos) | Lead.chave_telefone.in_(candidatos))
+    ultimo_whatsapp = (select(func.max(Mensagem.criado_em)).where(
+        Mensagem.lead_id == Lead.id, Mensagem.direcao == "saida", Mensagem.canal == "whatsapp",
+        Mensagem.status.in_(mensagens.ENVIADAS)).correlate(Lead).scalar_subquery())
+    consulta = (select(Lead).where(Lead.chave_whatsapp.in_(candidatos) | Lead.chave_telefone.in_(candidatos))
+                .order_by(ultimo_whatsapp.is_(None), ultimo_whatsapp.desc(), Lead.id.desc()))
     if ar:
         consulta = consulta.where(Lead.tenant_id == ar)
     if limite:
@@ -1082,7 +1090,8 @@ def aplicar_novidades_whatsapp(db, dados: dict) -> dict:
     ars_das_conexoes: dict = {}
 
     def lead_do_telefone(telefone: str, conexao: str | None = None) -> Lead | None:
-        """O lead da AR do número que recebeu a mensagem (número sem AR conhecida: o primeiro que achar)."""
+        """O lead da AR do número que recebeu a mensagem (número sem AR conhecida: de qualquer AR); com vários, o que
+        recebeu o último WhatsApp (leads_pelo_telefone)."""
         if conexao not in ars_das_conexoes:
             ars_das_conexoes[conexao] = ar_da_conexao(db, conexao)
         return lead_pelo_telefone(db, telefone, ars_das_conexoes[conexao])
@@ -1106,8 +1115,10 @@ def aplicar_novidades_whatsapp(db, dados: dict) -> dict:
         do_numero = leads_pelo_telefone(db, telefone)
         # SAIR em resposta a um aviso de renovação (pedido da Maria em 26/11/2026, "SAIR só do certificado"): param só
         # os avisos daquela renovação e o WhatsApp Leads tira o bloqueio, para os avisos dos certificados novos saírem.
-        # Quem já tinha saído de tudo (SAIR de antes) continua bloqueado.
-        respondido = None if any(l.opt_out for l in do_numero) else renovacao.aviso_respondido(db, do_numero)
+        # Quem já tinha saído de tudo (SAIR de antes) continua bloqueado. O bloqueio vem de um número QR: vale o último
+        # WhatsApp que saiu por eles (nem o e-mail nem o número oficial; revisão de 04/12/2026)
+        respondido = (None if any(l.opt_out for l in do_numero)
+                      else renovacao.aviso_respondido(db, do_numero, "whatsapp", pelo_qr=True))
         if respondido is not None:
             renovacao.sair_dos_avisos(db, respondido[0], "respondeu SAIR no WhatsApp", respondido[1])
             renovacao.pedir_desbloqueio(db, telefone)

@@ -1019,13 +1019,17 @@ def teto_por_dia(db) -> int:
     return ler_config_int(db, "limite_frios_whatsapp", 0) or ler_config_int(db, "limite_diario_whatsapp", 0)
 
 
-def carga_marcada(db, desde: date, ignorar_campanha: int | None = None) -> Counter:
-    """WhatsApps de renovação já marcados por dia (das campanhas de renovação em aberto)."""
+def carga_marcada(db, desde: date, ignorar_campanha: int | None = None, ar: int | None = None) -> Counter:
+    """WhatsApps de renovação já marcados por dia (das campanhas de renovação em aberto). `ar`: só os das campanhas
+    dessa marca (o teto é o do número dela). Revisão de 04/12/2026: a montagem, a aprovação automática e a rotina de
+    hora em hora rodam sem tela e enxergam todas as marcas; os avisos de outra marca ocupavam as vagas desta."""
     consulta = (select(Tarefa.data, func.count(Tarefa.id)).join(Campanha, Tarefa.campanha_id == Campanha.id)
                 .where(Campanha.tipo == TIPO_CAMPANHA, Tarefa.canal == "whatsapp", Tarefa.data >= desde,
                        Tarefa.status.in_(("pendente", "rascunho"))).group_by(Tarefa.data))
     if ignorar_campanha:
         consulta = consulta.where(Campanha.id != ignorar_campanha)
+    if ar:
+        consulta = consulta.where(Campanha.tenant_id == ar)
     return Counter({dia: n for dia, n in db.execute(consulta).all()})
 
 
@@ -1237,7 +1241,7 @@ def criar_campanha(db, usuario: Usuario, quantidade: int | None = None, ate: dat
     dias_da_janela = janela(db)
     grupos = [(onda, n) for c in escolhidos for n, onda in enumerate(ondas(c, dias_da_janela))]
     ultimo = max(c.data_vencimento for g, _ in grupos for c in g.certificados)
-    datas = datas_da_campanha(db, [g for g, _ in grupos], pessoa=usuario)
+    datas = datas_da_campanha(db, [g for g, _ in grupos], pessoa=usuario, ar=ar)
     from . import conexoes
 
     try:  # o número dos disparos fica gravado na campanha (dá para trocar na página dela): nunca um de modo teste
@@ -1278,15 +1282,15 @@ def ar_de_quem_monta(db, usuario: Usuario | None) -> int | None:
 
 
 def datas_da_campanha(db, contatos: list[Contato], ignorar_campanha: int | None = None,
-                      pessoa: Usuario | None = None) -> list[list[date | None]]:
+                      pessoa: Usuario | None = None, ar: int | None = None) -> list[list[date | None]]:
     """As datas dos avisos de cada contato (na mesma ordem), com o teto de WhatsApps por dia contando os avisos de
-    renovação já marcados nas outras campanhas. Quem só tem e-mail não ocupa vaga do WhatsApp."""
+    renovação já marcados nas outras campanhas da marca `ar`. Quem só tem e-mail não ocupa vaga do WhatsApp."""
     pular_fds = True  # Renovação: só de segunda a sexta (pedido da Maria em 13/11/2026)
     inicio = primeiro_dia(db, pessoa)
     canais = cfg(db, "renov_canais")
     dias = dias_aviso(db)
     com_zap = ["whatsapp" in canais and bool(c.whatsapp) for c in contatos]
-    carga = carga_marcada(db, inicio, ignorar_campanha)
+    carga = carga_marcada(db, inicio, ignorar_campanha, ar)
     sem_envio = dias_sem_envio(db, pessoa)  # feriados (pedido da Maria em 13/11/2026) e os da cidade de quem é
     agendadas = iter(agenda([c.vencimento for c, z in zip(contatos, com_zap) if z], inicio, pular_fds, carga,
                             teto_por_dia(db), dias, sem_envio))
@@ -1487,7 +1491,8 @@ def reajustar_na_aprovacao(db, camp: Campanha, rascunhos: list[Tarefa]) -> list[
     grupos = sorted(por_lead.values(), key=lambda ts: (vencimento_de(ts) or date.max, ts[0].lead_id))
     com_zap = [vencimento_de(ts) is not None and any(t.canal == "whatsapp" for t in ts) for ts in grupos]
     agendadas = iter(agenda([vencimento_de(ts) for ts, z in zip(grupos, com_zap) if z], inicio, pular_fds,
-                            carga_marcada(db, inicio, ignorar_campanha=camp.id), teto_por_dia(db), dias, sem_envio))
+                            carga_marcada(db, inicio, ignorar_campanha=camp.id, ar=camp.tenant_id), teto_por_dia(db),
+                            dias, sem_envio))
     continuam = []
     for tarefas, zap_no_grupo in zip(grupos, com_zap):
         vencimento = vencimento_de(tarefas)
@@ -1770,7 +1775,7 @@ def _remarcar_feriados_da_marca(db, hoje: date | None, aplicar: bool, ar: int | 
     if not certs:
         return feito
     teto = teto_por_dia(db)
-    carga = carga_marcada(db, hoje)
+    carga = carga_marcada(db, hoje, ar=ar)  # só os avisos desta marca (o teto é o do número dela)
     minimo, maximo = hora_inicio(db), hora_fim(db)
     inicio = primeiro_dia(db)
     ordem = {a: i for i, a in enumerate(ANGULOS)}
@@ -1944,8 +1949,10 @@ def ativos_do_lead(db, lead: Lead) -> list[Certificado]:
 
 def mudar_situacao(db, cert: Certificado, situacao: str, usuario: Usuario | None) -> int:
     """Renovado / Não renovará / Avisos cancelados: os avisos que ainda não saíram param, WhatsApp e e-mail (se o contato
-    tiver outro certificado na mesma onda, os avisos continuam por ele). Ativo (Reabrir): volta para a fila se a
-    campanha dele já acabou. Devolve quantos avisos foram cancelados."""
+    tiver outro certificado na mesma onda, os avisos continuam por ele). Ativo (Reabrir): se nenhum aviso em andamento
+    do contato o inclui (os da onda dele passaram para outro certificado ou pararam), ele volta a guiar os avisos da
+    onda dele; sem nenhum, ou com a campanha dele já acabada, volta para a fila (pode entrar numa campanha nova).
+    Devolve quantos avisos foram cancelados."""
     cert.status = situacao
     cancelados = 0
     tarefas = []
@@ -1973,7 +1980,21 @@ def mudar_situacao(db, cert: Certificado, situacao: str, usuario: Usuario | None
             cancelados += 1
     if situacao == "Ativo":
         cert.fora_motivo = ""
-        if not tarefas:
+        uma_por_onda = {t.certificado_id: t for t in tarefas}.values()
+        if tarefas and all(cert.id not in {c.id for c in certificados_do_aviso(db, t)} for t in uma_por_onda):
+            # Revisão de 04/12/2026: marcado Renovado por engano, os avisos da onda passaram para o certificado que vence
+            # depois (ou pararam, e o contato tem avisos de outra onda). Reaberto, ele ficava preso à campanha sem aviso
+            # nenhum (fora de certificados_do_aviso e de a_avisar). Agora volta a guiar os avisos da onda dele; sem
+            # nenhum, volta para a fila.
+            limite = cert.data_vencimento + timedelta(days=janela(db))
+            guias = {t.certificado_id: db.get(Certificado, t.certificado_id) for t in tarefas if t.certificado_id}
+            da_onda = [t for t in tarefas if guias.get(t.certificado_id) is not None
+                       and cert.data_vencimento <= guias[t.certificado_id].data_vencimento <= limite]
+            for t in da_onda:
+                t.certificado_id = cert.id
+            if not da_onda:
+                cert.campanha_id = None
+        elif not tarefas:
             cert.campanha_id = None  # a campanha dele acabou: pode entrar numa nova
     return cancelados
 
@@ -2103,17 +2124,28 @@ def certificados_do_aviso(db, tarefa: Tarefa) -> list[Certificado]:
 
 # ---------------------------------------------------------------- SAIR de um aviso (só daquela renovação)
 
-def aviso_respondido(db, leads: list[Lead]) -> tuple[Lead, Tarefa] | None:
-    """O aviso de renovação a que o contato respondeu: a última mensagem enviada ao número (entre os leads dele, de
-    todas as ARs; respostas escritas pela equipe não contam), se ela foi um aviso de renovação. None = não foi."""
+def aviso_respondido(db, leads: list[Lead], canal: str = "whatsapp", conexao: str = "",
+                     pelo_qr: bool = False) -> tuple[Lead, Tarefa] | None:
+    """O aviso de renovação a que o contato respondeu: a última mensagem enviada ao número pelo `canal` da resposta
+    (entre os leads dele, de todas as ARs; respostas escritas pela equipe não contam), se ela foi um aviso de
+    renovação. None = não foi. `conexao`: só o que saiu por esse número (o número oficial que recebeu o SAIR,
+    "oficial:<phone_number_id>"); `pelo_qr`: só o que saiu pelos números QR do WhatsApp Leads (o do número oficial
+    fica em outra conversa no celular do cliente). Revisão de 04/12/2026: antes valia a última mensagem de qualquer
+    canal e número. O e-mail do aviso sai umas 2 h depois do WhatsApp, e o SAIR mandado no WhatsApp a outra mensagem
+    (ex.: as Empresas novas de outro cliente do mesmo contador) parava só aquela renovação, sem opt-out."""
     from .mensagens import ENVIADAS
     from .modelos import Mensagem
 
     if not leads:
         return None
-    ultima = db.execute(select(Mensagem).where(
-        Mensagem.lead_id.in_([l.id for l in leads]), Mensagem.direcao == "saida", Mensagem.angulo != "resposta",
-        Mensagem.status.in_(ENVIADAS)).order_by(Mensagem.criado_em.desc(), Mensagem.id.desc()).limit(1)).scalars().first()
+    filtros = [Mensagem.lead_id.in_([l.id for l in leads]), Mensagem.direcao == "saida", Mensagem.canal == canal,
+               Mensagem.angulo != "resposta", Mensagem.status.in_(ENVIADAS)]
+    if conexao:
+        filtros.append(Mensagem.conexao == conexao)
+    elif pelo_qr:
+        filtros.append(~func.coalesce(Mensagem.conexao, "").like("oficial:%"))
+    ultima = db.execute(select(Mensagem).where(*filtros).order_by(Mensagem.criado_em.desc(), Mensagem.id.desc())
+                        .limit(1)).scalars().first()
     if ultima is None or ultima.angulo not in ANGULOS or not ultima.tarefa_id:
         return None
     tarefa = db.get(Tarefa, ultima.tarefa_id)
@@ -2121,19 +2153,20 @@ def aviso_respondido(db, leads: list[Lead]) -> tuple[Lead, Tarefa] | None:
     return (lead, tarefa) if tarefa is not None and lead is not None else None
 
 
-def sair_dos_avisos(db, lead: Lead | None, origem: str, tarefa: Tarefa | None = None) -> bool:
+def sair_dos_avisos(db, lead: Lead | None, origem: str, tarefa: Tarefa | None = None, canal: str = "whatsapp") -> bool:
     """SAIR em resposta a um aviso de renovação (pedido da Maria em 26/11/2026, "SAIR só do certificado": "você para de
     mandar os avisos referente àquela determinada empresa, mas não deixe de avisar das novas que vem para frente"): os
     avisos da onda daquele aviso (os certificados que ele lista) param, e esses certificados ficam "Avisos cancelados";
     os certificados que vencerem depois continuam recebendo aviso. O lead NÃO fica com opt-out. `tarefa`: o aviso
-    respondido (botão da API oficial); sem ela, o da última mensagem enviada ao lead. Devolve False quando não é a
-    resposta a um aviso de renovação (ou o lead já tinha saído de tudo): aí vale o SAIR de sempre, para tudo."""
+    respondido (botão da API oficial); sem ela, o da última mensagem enviada ao lead pelo `canal` da resposta (a
+    resposta por e-mail olha os e-mails). Devolve False quando não é a resposta a um aviso de renovação (ou o lead já
+    tinha saído de tudo): aí vale o SAIR de sempre, para tudo."""
     from .leads_servico import historico
 
     if lead is None or lead.opt_out or lead.anonimizado:
         return False
     if tarefa is None:
-        achado = aviso_respondido(db, [lead])
+        achado = aviso_respondido(db, [lead], canal)
         if achado is None:
             return False
         tarefa = achado[1]

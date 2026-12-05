@@ -445,9 +445,11 @@ def test_sair_escrito_no_numero_oficial_para_so_aquela_renovacao(cliente):
                           hora="10:17", status="pendente", angulo="renov_ultimo", mensagem="Último aviso.",
                           tenant_id=aviso.tenant_id)
         db.add(seguinte)
+        # o aviso que saiu pelo número oficial, gravado como whatsapp_oficial.enviar_toque grava (o SAIR escrito para
+        # o número oficial olha só o que saiu por ele: revisão de 04/12/2026)
         db.add(Mensagem(lead_id=aviso.lead_id, tarefa_id=aviso.id, campanha_id=aviso.campanha_id, canal="whatsapp",
                         direcao="saida", angulo=aviso.angulo, corpo="Olá! O certificado vence em breve.",
-                        status="enviada", modo="api", tenant_id=aviso.tenant_id))
+                        status="enviada", modo="oficial", conexao=f"oficial:{NUMERO_ID}", tenant_id=aviso.tenant_id))
         db.commit()
         lead_id, seguinte_id = aviso.lead_id, seguinte.id
     assert _assinado(cliente, _texto("5581994460021", "SAIR")).status_code == 200

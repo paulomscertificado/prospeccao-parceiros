@@ -70,7 +70,9 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    **Teto por dia** (`agenda`, `datas_da_campanha`): com a planilha de 12/11/2026, 100 contatos teriam o 1º aviso no
    mesmo dia e o número só faz `limite_frios_whatsapp` (20) contatos frios por dia (o excesso atrasaria mais de 2 dias
    e ficaria esperando clique). A agenda põe no máximo `teto_por_dia` WhatsApps de renovação por dia, contando os já
-   marcados nas outras campanhas de renovação (`carga_marcada`): 1ª passada, o primeiro aviso de cada contato (o da
+   marcados nas outras campanhas de renovação da mesma marca (`carga_marcada(ar=)`: na montagem, na aprovação e na
+   remarcação dos feriados, que rodam sem tela e enxergavam as campanhas de todas as marcas; revisão de 04/12/2026,
+   `test_teto_de_whatsapps_por_dia_conta_so_os_avisos_da_marca`): 1ª passada, o primeiro aviso de cada contato (o da
    etapa dele, e o da etapa do dia em que coube) no primeiro dia com vaga (quem vence antes escolhe antes); 2ª passada,
    os seguintes nas vagas que sobram, no dia certo ou alguns dias antes (sem vaga, aquele não vai). Sem vaga nenhuma
    até o vencimento, o primeiro aviso vai no dia menos cheio.
@@ -103,7 +105,10 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    ou foi marcado Renovado / Não renovará / Avisos cancelados é cancelado. `mudar_situacao` (botões da tela):
    Renovado/Não renovará/"Cancelar avisos" (status `Avisos cancelados`, em `ENCERRADOS`, aba "Avisos cancelados";
    pedido da Maria em 13/11/2026) cancela os avisos pendentes do contato (se ele tiver outro certificado ativo na mesma campanha, os avisos passam a
-   seguir esse outro); Reabrir volta para a fila se a campanha acabou. Certificado vencido (status `Vencido` ou `Ativo` com a data
+   seguir esse outro); Reabrir: se nenhum aviso em andamento do contato o inclui (`certificados_do_aviso`), ele volta a
+   guiar os avisos da onda dele (os guiados por um certificado que vence até `janela` dias depois dele); sem nenhum, ou
+   com a campanha acabada, volta para a fila (revisão de 04/12/2026: antes, com outros avisos do contato na campanha,
+   ficava preso a ela sem aviso nenhum; `test_reabrir_devolve_os_avisos_ao_certificado`). Certificado vencido (status `Vencido` ou `Ativo` com a data
    passada; aba Vencidos) também mostra Renovado e Não vai renovar (sem Cancelar avisos: vencido não recebe aviso;
    pedido da Maria em 17/11/2026, `test_certificado_vencido_tambem_pode_ser_marcado_renovado`). Cancelar a campanha devolve à fila quem não
    recebeu nenhum aviso (`liberar_da_campanha`); excluir marca `fora_motivo` em quem já recebeu (`antes_de_excluir`).
@@ -257,9 +262,15 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    de verdade, exclusão de dados) cancela todos.
    **SAIR só daquela renovação** (pedido da Maria em 26/11/2026, "SAIR só do certificado": "você para de mandar os
    avisos referente àquela determinada empresa, mas não deixe de avisar das novas que vem para frente"; ela foi avisada
-   do risco: regra do WhatsApp, LGPD e denúncias contra o número oficial). `renovacao.aviso_respondido(db, leads)` = a
-   última mensagem enviada ao número (sem as respostas da equipe) era um aviso de renovação → `sair_dos_avisos(db,
-   lead, origem, tarefa)`: os certificados daquele aviso (`certificados_do_aviso`) ficam "Avisos cancelados" (com
+   do risco: regra do WhatsApp, LGPD e denúncias contra o número oficial). `renovacao.aviso_respondido(db, leads,
+   canal, conexao=, pelo_qr=)` = a última mensagem enviada ao número pelo canal e pelo caminho da resposta (sem as
+   respostas da equipe) era um aviso de renovação: o SAIR escrito para o número oficial olha só o que saiu por ele
+   (`conexao="oficial:<phone_number_id>"`), o bloqueio do WhatsApp Leads só o que saiu pelos números QR (`pelo_qr`) e
+   o SAIR classificado em `processar_resposta`, os envios do canal da resposta (`sair_dos_avisos(..., canal=)`: a
+   resposta por e-mail olha os e-mails). Revisão de 04/12/2026: antes valia a última mensagem de qualquer canal e
+   número; o e-mail do aviso (umas 2 h depois do WhatsApp) virava a "última mensagem" e o SAIR dado a outra mensagem
+   (ex.: as Empresas novas de outro cliente do mesmo contador) parava só aquela renovação, sem opt-out. Sendo aviso →
+   `sair_dos_avisos(db, lead, origem, tarefa)`: os certificados daquele aviso (`certificados_do_aviso`) ficam "Avisos cancelados" (com
    `fora_motivo`), os avisos pendentes da onda são cancelados, uma anotação no histórico (só quando muda algo) e NADA
    de opt-out. Vale no SAIR escrito (`sdr.processar_resposta`, classe OPT-OUT), no bloqueio do WhatsApp Leads
    (`sdr.aplicar_novidades_whatsapp`, lista `bloqueados`: lá o SAIR bloqueia tudo na hora; a Prospecção pede
@@ -269,8 +280,13 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    números nada é desbloqueado. O SAIR que não responde a um aviso de renovação e o descadastro do e-mail continuam
    parando tudo. A frase do 1º aviso: `FRASE_DO_SAIR` ("Se não quiser mais avisos sobre esta renovação, é só responder
    SAIR. Avisaremos de novo só quando outro certificado estiver para vencer."); a antiga (`FRASE_DO_SAIR_ANTIGA`), que
-   ficou nos textos salvos das marcas, é trocada na leitura (`mensagens`). Testes: `testes/test_renovacao_sair.py` e
-   `test_sair_escrito_no_numero_oficial_para_so_aquela_renovacao`.
+   ficou nos textos salvos das marcas, é trocada na leitura (`mensagens`). Testes: `testes/test_renovacao_sair.py`,
+   `test_sair_escrito_no_numero_oficial_para_so_aquela_renovacao` e `testes/test_revisao_sdr_b2.py`.
+   **Celular com vários leads** (revisão de 04/12/2026): o mesmo celular pode estar em vários leads da marca (as
+   Empresas novas não juntam o celular do contador). `sdr.leads_pelo_telefone`/`lead_pelo_telefone` (respostas do
+   WhatsApp Leads e do número oficial, tela Conversas) vêm do que recebeu o último WhatsApp ao que nunca recebeu
+   (empate: o lead mais novo); antes era o que o banco devolvesse primeiro, e a resposta cancelava os toques e abria a
+   oportunidade na empresa errada. Teste: `test_resposta_de_celular_com_varias_empresas_vai_para_a_que_recebeu`.
 16. **API oficial da Meta** (etapa 2, `docs/whatsapp-oficial.md`): com `renov_envio_oficial` ligado no quadro 4
    (`Campanha.envio_oficial`), o WhatsApp dos avisos sai pelo número oficial com o modelo aprovado
    (`whatsapp_oficial.processar_fila`), a arte desenhada pelo computador do WhatsApp Leads a pedido da nuvem e os botões
