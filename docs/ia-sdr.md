@@ -132,7 +132,7 @@ automático de ângulos/CTAs, fila em Redis para volumes acima de milhares de en
 
 `campanhas.enviar_teste` (ação `/campanhas/{id}/testar`): a pessoa escolhe a campanha (`campanha_teste`, qualquer uma que ela pode ver, aguardando/ativa/pausada), o canal (`canal_teste` = whatsapp ou email) e o destino dela; vão os toques daquele canal de 1 a 5 empresas (só o primeiro ou todos), com "[TESTE]". A tela mostra quantas mensagens de cada canal a campanha tem (`mensagens_para_teste`). Não grava `Mensagem` nos leads, não conta nos limites, não muda a campanha; fica só no log (`testou_campanha`).
 
-Aviso do HTML (23/11/2026, pedido da Maria: o teste do 1º contato chegou só em texto e parecia que o HTML não saía): cada campanha da lista leva `visual.dicas_do_teste` (em que toque começam o HTML do e-mail, da arte ou do e-mail com a marca, e a imagem do WhatsApp; `data-dica-*`/`data-desde-*` no `<option>`). A tela mostra o aviso do canal escolhido e, quando o HTML começa no 2º toque e o teste é "Só o primeiro contato", o botão "Escolher “Todos os 4 toques”". `enviar_teste` devolve `com_visual` (e-mails com o HTML ou WhatsApps com a imagem) e `visual.depois_do_teste` completa o aviso de enviado ("2 com o HTML; o 1º contato vai só em texto") ou explica num alerta por que foi só texto (o 1º contato sai assim, ou a campanha não tem arte no e-mail). Testes: `testes/test_teste_da_campanha.py`.
+Aviso do HTML (23/11/2026, pedido de `<responsável>`: o teste do 1º contato chegou só em texto e parecia que o HTML não saía): cada campanha da lista leva `visual.dicas_do_teste` (em que toque começam o HTML do e-mail, da arte ou do e-mail com a marca, e a imagem do WhatsApp; `data-dica-*`/`data-desde-*` no `<option>`). A tela mostra o aviso do canal escolhido e, quando o HTML começa no 2º toque e o teste é "Só o primeiro contato", o botão "Escolher “Todos os 4 toques”". `enviar_teste` devolve `com_visual` (e-mails com o HTML ou WhatsApps com a imagem) e `visual.depois_do_teste` completa o aviso de enviado ("2 com o HTML; o 1º contato vai só em texto") ou explica num alerta por que foi só texto (o 1º contato sai assim, ou a campanha não tem arte no e-mail). Testes: `testes/test_teste_da_campanha.py`.
 
 Canal: a IA não faz ligações. Com WhatsApp permitido, o celular informado à Receita vira o WhatsApp do lead (`celular_do_lead`), com o 9 da frente (`util.celular`: a Receita e a CNPJá guardam quase todos os celulares no formato antigo, sem o 9; até 16/11/2026 só valia celular já com o 9, e nenhuma empresa da lista da CNPJá saía com WhatsApp). Empresas só com telefone fixo também entram (depois das que têm canal): a cadência cria passos de WhatsApp sem número, os ids vão para `Campanha.so_fixo` e a campanha mostra o cartão "Pesquisar WhatsApp" (links de busca + campo para salvar, ação `whatsapp-lead`). `cadencias.aplicar` nunca cria ligação/LinkedIn em campanha da IA, e `aprovar` cancela ligações de campanhas antigas.
 
@@ -152,7 +152,7 @@ sem oportunidade e sem cancelar a sequência. A IA também pode devolver essa cl
 responde no máximo 1 vez a cada 24 h por lead. `criar_oportunidade` junta novas respostas na oportunidade "nova" do lead.
 Agente de IA do lead: assinatura "*Nome:*" no começo (`ASSINATURA_DE_AGENTE`) ou 4+ mensagens em 10 min também contam como robô. A resposta automática da SDR respeita o limite diário do número por onde sai.
 
-**Revisão de 17/11/2026 (pedido da Maria: "muitos leads das campanhas de novas empresas têm bots como resposta").**
+**Revisão de 17/11/2026 (pedido de `<responsável>`: "muitos leads das campanhas de novas empresas têm bots como resposta").**
 Das 42 oportunidades de 03 a 17/11, 22 eram de máquina: ausência do WhatsApp Business ("X agradece sua mensagem. Não
 estamos disponíveis no momento"), menu de departamentos, "você será atendido por um atendente", "removido do menu por
 inatividade", pesquisa de satisfação, "este canal é exclusivo para documentos" e devoluções de e-mail (essas de antes
@@ -204,7 +204,7 @@ que mais enviou.
 
 `app/marca.py`. Campos em `usuarios`: `empresa_nome`, `empresa_site`, `empresa_descricao` (vazio = `marca.PADRAO`,
 a MS). Tela: Minha conta (`POST /minha-conta/empresa`). (`empresa_validacao`, `empresa_preco_a1/a3` existem no banco
-mas não são usados: a Maria pediu para tirar.)
+mas não são usados: `<responsável>` pediu para tirar.)
 
 - `marca.aplicar(texto, usuario)` troca nos textos dos modelos "MS Certificação Digital"/"MS Certificados", o site,
   "Autoridade de Registro ICP-Brasil", tira "presencial em Recife ou por videoconferência"/"em Recife" e troca "a/da/com a MS" (com "do/no/
@@ -239,7 +239,7 @@ permissão `campanhas.ver`; configurar/buscar com `campanhas.gerenciar`).
   `novas_ultima_data`+1 até hoje, no máximo 7 dias; erro da API tenta de novo na próxima volta).
 - Edição de mensagens na campanha de venda usa `sdr.texto_sem_spam` (preço permitido) em vez de `texto_seguro`.
   `rotinas.responder_automaticamente` não responde leads de venda (`empresas_novas.e_lead_de_venda`).
-- Sem filtro de atividade (pedido da Maria: venda para qualquer empresa nova). Telefones pelo `type` da CNPJá
+- Sem filtro de atividade (pedido de `<responsável>`: venda para qualquer empresa nova). Telefones pelo `type` da CNPJá
   (LANDLINE = fixo, MOBILE = celular).
 - Cada busca fica em `buscas_cnpja` + `buscas_cnpja_empresas` (`registrar_busca`), com `motivo_fora`: repetida,
   MEI (opção), já numa lista importada (`novas_excluir_listas`, tabela `bases_empresas`) ou lead já trabalhado.
@@ -249,7 +249,7 @@ permissão `campanhas.ver`; configurar/buscar com `campanhas.gerenciar`).
 
 ## Empresas novas: maior capital social primeiro (nov/2026)
 
-Pedido da Maria em 23/11/2026: "sempre dar preferência às empresas que tenham o maior capital social".
+Pedido de `<responsável>` em 23/11/2026: "sempre dar preferência às empresas que tenham o maior capital social".
 - A CNPJá não ordena a pesquisa `GET /office`, mas filtra pelo capital (`company.equity.gte`/`company.equity.lte`;
   o registro traz `company.equity`, em reais). `buscar_abertas(..., por_capital=True, custo=...)` (usado por
   `buscar_e_criar`: Buscar agora e busca automática) pede faixa por faixa, da mais alta para a mais baixa
@@ -269,10 +269,10 @@ Pedido da Maria em 23/11/2026: "sempre dar preferência às empresas que tenham 
 ## Empresas novas: foco no WhatsApp (nov/2026)
 
 `cadencias.aplicar(..., foco_whatsapp=True)` (usado por `_montar` quando `Campanha.tipo == "empresas_novas"`): o
-WhatsApp é sempre o canal principal de quem tem celular. Pedido da Maria em 10/11/2026: só WhatsApp para quem tem
+WhatsApp é sempre o canal principal de quem tem celular. Pedido de `<responsável>` em 10/11/2026: só WhatsApp para quem tem
 celular (antes era e-mail E WhatsApp, e o e-mail chegava primeiro porque o WhatsApp esperava o clique).
 
-**12/11/2026 — e-mail de volta, com o WhatsApp primeiro** (pedido da Maria: "coloque também os disparos de e-mails mas
+**12/11/2026 — e-mail de volta, com o WhatsApp primeiro** (pedido de `<responsável>`: "coloque também os disparos de e-mails mas
 que continue priorizando os disparos de WhatsApp"): quem tem WhatsApp **e** e-mail válido ganha o e-mail em cada toque
 (`canal_extra = "email"`, o mesmo das campanhas de parceiros), marcado para depois do WhatsApp com
 `cadencias.depois_de` (~2 h depois, `INTERVALO_DEPOIS_DO_WHATSAPP`; não cabendo no horário, o próximo dia de envio).
@@ -280,7 +280,7 @@ A fila de e-mail (`campanhas.processar_fila`) não solta o e-mail de campanha em
 mesma empresa tem, na mesma campanha, WhatsApp pendente marcado para antes ou para a mesma hora
 (`_whatsapp_da_empresa_pendente`). Não seguram: WhatsApp atrasado mais de `DIAS_ATRASO_AUTOMATICO` (espera clique) e
 campo WhatsApp em branco. **Desde 17/11/2026 o e-mail atrasado (marcado para um dia que já passou) também não espera**
-(`Tarefa.data >= hoje` na condição; pedido da Maria: com o número do WhatsApp no limite do dia, os e-mails acumulavam
+(`Tarefa.data >= hoje` na condição; pedido de `<responsável>`: com o número do WhatsApp no limite do dia, os e-mails acumulavam
 junto na fila). Resposta no WhatsApp cancela os toques seguintes, inclusive o e-mail. Telas:
 `emails_que_esperam_whatsapp` (parâmetro `espera_whatsapp` de `fila._situacao`): "Sai sozinho depois do WhatsApp
 desta empresa". Campanhas montadas antes: `empresas_novas.incluir_emails(db, camp)` cria os e-mails dos toques de
@@ -290,7 +290,7 @@ outro). Testes: `test_busca_monta_campanha_de_venda`, `test_fila_de_email_espera
 
 ## WhatsApp primeiro e campo WhatsApp em branco (nov/2026)
 
-Pedido da Maria em 10/11/2026. A configuração `prioridade_canais` volta a `whatsapp,email,linkedin`: quem tem WhatsApp
+Pedido de `<responsável>` em 10/11/2026. A configuração `prioridade_canais` volta a `whatsapp,email,linkedin`: quem tem WhatsApp
 recebe o toque por ele. Em campanha com o canal WhatsApp, `cadencias.aplicar` cria a mensagem de WhatsApp para **todas**
 as empresas. Quem está com o campo WhatsApp em branco recebe o toque por e-mail e também ganha uma tarefa de WhatsApp
 pronta, que espera o número. As duas tarefas ficam sem a reserva do outro canal, para o mesmo toque não sair duas vezes.
@@ -318,7 +318,7 @@ os dois desde 12/11/2026, mas o e-mail fica para depois do WhatsApp (ver "Empres
   mesmo com `status.id.in=2`).
 - `registrar_busca` marca "já veio na busca de..." quem estava apto numa busca anterior que virou campanha.
 - `buscar_e_criar(quantidade=...)`: no **Buscar agora** o usuário escolhe quantas empresas buscar
-  (`QUANTIDADES_BUSCA` = 10/20/30/40/50/100, pedido da Maria em 12/11/2026; valor fora da lista vira 10):
+  (`QUANTIDADES_BUSCA` = 10/20/30/40/50/100, pedido de `<responsável>` em 12/11/2026; valor fora da lista vira 10):
   `limit` = quantidade e a campanha leva todas as que podem entrar (`criar_campanha_da_busca(quantidade=None)` = a
   lista toda, o mesmo do botão "Montar a campanha com estas empresas"). Busca automática (sem `quantidade`):
   `limit` = 2 × `novas_maximo_dia` e a campanha leva `novas_maximo_dia`. Antes o Buscar agora também pedia o dobro e
@@ -341,18 +341,18 @@ de cada envio `_anotar_envio` sorteia o próximo horário liberado (`INTERVALO_A
 `proximo_envio_automatico:<canal>`). Com a rodada a cada minuto, cada envio sai 3 ou 4 minutos depois do anterior.
 E-mail recusado pelo destinatário também conta (o servidor foi chamado). Testes desligam com `ESPACAR_ENVIOS=0`
 (conftest); a regra tem teste próprio em `testes/test_intervalo_envios.py`.
-**WhatsApp mais devagar (17/11/2026):** o WhatsApp restringiu o número do Paulo Lucas (u3) por "envio de spam" depois
+**WhatsApp mais devagar (17/11/2026):** o WhatsApp restringiu o número de um administrador da AR MS (u3) por "envio de spam" depois
 de 66 mensagens no dia, 65 para quem nunca tinha respondido (50 das campanhas de `<dono do sistema>`, que usa o número
-compartilhado), uma a cada 3-4 min e uma rajada de 11 cliques em 15 min às 07:30. A pedido da Maria: o WhatsApp
+compartilhado), uma a cada 3-4 min e uma rajada de 11 cliques em 15 min às 07:30. A pedido de `<responsável>`: o WhatsApp
 automático usa `campanhas.intervalo_automatico(db, "whatsapp")` = Configurações > Geral `intervalo_whatsapp_min`/`max`
 (minutos, padrão 8 a 12; o e-mail continua com `INTERVALO_AUTOMATICO_SEG`); `limite_hora_whatsapp` = 6 na nuvem (era
 15); no WhatsApp Leads `intervalo_min_seg`/`max_seg` = 180/360 (era 30/90), que espaça também os envios por clique.
-Sem teto diário de frios (a Maria escolheu só o intervalo). As telas mostram o intervalo da fila
+Sem teto diário de frios (`<responsável>` escolheu só o intervalo). As telas mostram o intervalo da fila
 (`texto_do_intervalo`) ou "alguns minutos", nunca mais "um a cada 3 minutos".
 
 ## Vagas de WhatsApp por número (23/11/2026)
 
-Pedido da Maria ("se eu fizer muitas campanhas, essas campanhas vão acumular a quantidade de disparos dentro de um
+Pedido de `<responsável>` ("se eu fizer muitas campanhas, essas campanhas vão acumular a quantidade de disparos dentro de um
 único número ... que não fique gargalando, não fique acumulando e que eu não fique com as mensagens atrasadas aqui na
 minha fila"). Em 23/11 havia 128 WhatsApps marcados para o dia (Empresas novas 79 + parceiros 49) e a fila mandava uns
 75 por dia somando todos os números: as campanhas eram marcadas pelos dias da cadência sem olhar o que já estava
@@ -394,7 +394,7 @@ marcado e, com mais de 2 dias de atraso, o toque parava esperando o clique.
 
 ## Vagas de e-mail da marca (25/11/2026)
 
-Pedido da Maria, sobre o quadro de vagas de WhatsApp: "gostei muito disso aqui e agora desenvolva a mesma coisa para os
+Pedido de `<responsável>`, sobre o quadro de vagas de WhatsApp: "gostei muito disso aqui e agora desenvolva a mesma coisa para os
 emails!". `app/vagas_email.py` faz o mesmo que `app/vagas.py`, com as regras do e-mail:
 
 - **De quem são as vagas:** da MARCA (`chave_da_marca(tenant_id)`), não de cada conta. Os limites de e-mail
@@ -435,7 +435,7 @@ Empresas novas, que virou um painel em 4 passos (estados por caixinha, `name="uf
 
 ## Quanto cabe por dia na marca (25/11/2026)
 
-Pedido da Maria: "faça um cálculo de quantas empresas novas e quantas campanhas eu consigo fazer no máximo diariamente
+Pedido de `<responsável>`: "faça um cálculo de quantas empresas novas e quantas campanhas eu consigo fazer no máximo diariamente
 de forma automática ... use uma cadência de 4 toques" e, com a conta pronta, "faça aparecer isso nas marcas que têm
 e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesmas regras das vagas:
 
@@ -507,7 +507,7 @@ e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesm
   identifica DSN (multipart/report, mailer-daemon/postmaster + assunto), extrai `Final-Recipient`/`X-Failed-Recipients`
   ou o e-mail citado no texto e o Message-ID original; só devolução permanente (5.x.x ou texto "não encontrado",
   "user unknown"...) marca. 1ª leitura por caixa: 60 dias (`devolucoes_lidas_v2:<conta>` em config).
-  Desde 24/11/2026 (pedido da Maria: "identifique quando os e-mails estão retornando ... para cancelar o envio") também
+  Desde 24/11/2026 (pedido de `<responsável>`: "identifique quando os e-mails estão retornando ... para cancelar o envio") também
   marca quando o servidor de envio desistiu (`Action: failed` ou assunto "(Failure)") com 4.1.x/4.2.x/4.4.x: caixa cheia
   ou servidor do destinatário fora do ar depois de dias de tentativas (2 leads da imagem dela, 3 e-mails cada). O aviso
   de atraso (`Action: delayed`, "(Delay)") e 4.7.x (limite/reputação) não marcam. A chave passou a `_v2` para reler os
@@ -570,7 +570,7 @@ empresas, com as MESMAS colunas da `base_receita`, para reaproveitar `base_recei
   primeiro celular entre o telefone principal e o secundário). Na campanha com WhatsApp, `celular` vira o WhatsApp do
   lead (`_buscar_candidatos`). Em 16/11/2026 a lista da CNPJá tinha 19,9 mil das 35,6 mil empresas com celular, todos
   sem o 9, e a base da Receita 461 mil assim (36 com o 9).
-  Campanha com WhatsApp escolhe primeiro quem tem celular (pedido da Maria, 16/11/2026): `_buscar_candidatos` chama
+  Campanha com WhatsApp escolhe primeiro quem tem celular (pedido de `<responsável>`, 16/11/2026): `_buscar_candidatos` chama
   `bases_importadas.buscar(..., preferir_celular=True)`; `base_receita.buscar` ordena o recorte do banco por
   `_tem_celular` (`case` no ORDER BY, antes do `.limit`; mesma regra de `util.celular`, SQLite e Postgres) e, na
   `ordem`, quem tem celular vem logo depois do critério do nome. Na fase "pesquisar", `elegiveis` põe quem tem WhatsApp
@@ -668,7 +668,7 @@ empresas, com as MESMAS colunas da `base_receita`, para reaproveitar `base_recei
 
 ## Oportunidades da equipe toda e motivo "Já renovou" (16/11/2026)
 
-Pedido da Maria: "deixe aberto para toda equipe ver, pois o foco é ser o mais eficiente possível, foco em atender o
+Pedido de `<responsável>`: "deixe aberto para toda equipe ver, pois o foco é ser o mais eficiente possível, foco em atender o
 cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha de **assumir** o lead (virava dona dele).
 
 - `oportunidades.ver` ficou **sem alcance** (`com_escopo=False` no `autorizacao.CATALOGO`): quem tem a permissão vê e
@@ -710,7 +710,7 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
   (`novas_visual_id/canais/toques` na configuração, copiados para a campanha diária em `empresas_novas.criar_campanha`).
   `Campanha.visual_id`, `visual_canais` ("email,whatsapp") e `visual_toques` ("seguintes" ou "todos");
   `cadencias.aplicar` marca `Tarefa.com_visual` com `visual.no_toque` (índice do passo).
-  "Como enviar a campanha" (23/11/2026, pedido da Maria: "organize melhor a área de criação de campanhas ... crie um
+  "Como enviar a campanha" (23/11/2026, pedido de `<responsável>`: "organize melhor a área de criação de campanhas ... crie um
   botão de como ele pode enviar a campanha"; antes as campanhas 115 e 116 saíram sem a arte porque o "E-mail em HTML
   com a marca" parecia ser ela): 4 botões `envio_html` (`visual.ENVIOS`: whatsapp_email, whatsapp, email, texto) e,
   com HTML, o modelo em `visual_id` (id da arte ou "marca", só para o e-mail) + `visual_toques`.
@@ -719,7 +719,7 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
   campanha da IA SDR da pessoa; as Empresas novas, a configuração `novas_*`). Formulário sem `envio_html` segue as
   caixinhas de antes (`escolha_do_formulario` + `email_html`). Testes: `testes/test_como_enviar.py`.
   `visual.montar_html` tira a vírgula antes de um campo vazio ("Olá, {{nome}}!" sem o nome vira "Olá!"; antes "Olá, !").
-- Regra do HTML (23/11/2026, pedido da Maria: "você envia o primeiro toque em texto e no segundo toque o HTML apenas, e
+- Regra do HTML (23/11/2026, pedido de `<responsável>`: "você envia o primeiro toque em texto e no segundo toque o HTML apenas, e
   segue com HTML"): `visual.texto_que_vai` dá a versão em texto do e-mail; com a arte que é o e-mail inteiro
   (`visual.arte_inteira`: sem {{mensagem}}) é `visual.texto_do_html(html)`, não o texto do toque, e a `Mensagem`
   registrada guarda esse texto (o que a empresa recebeu). Vale no envio (`campanhas._enviar_email_da_tarefa`) e no teste.
@@ -735,7 +735,7 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
   O teste da campanha (`campanhas.testar`) usa o visual e manda a imagem mesmo sem conversa (vai para quem testa);
   a área de teste avisa em que toque o visual começa (ver "Testar antes de aprovar").
 - Testes: `testes/test_visual.py` (e `whatsapp-leads/testes/teste_ponta_a_ponta.py`, parte 24).
-- **E-mail com a marca (padrão)** (pedido da Maria em 16/11/2026: "Do 2º e-mail em diante"): sem visual de e-mail na
+- **E-mail com a marca (padrão)** (pedido de `<responsável>` em 16/11/2026: "Do 2º e-mail em diante"): sem visual de e-mail na
   campanha, `visual.html_do_email` usa `visual.html_da_marca` quando `usa_html_da_marca`: o **módulo** "email_html"
   (`autorizacao.MODULOS`, chave `modulo_email_html`, de cada AR em `banco.CHAVES_DA_AR` e `CHAVES_SO_MASTER`; padrão
   "0"; o Admin Master libera por marca no Painel master > Módulos de cada AR, 17/11/2026) liberado, campanha da IA SDR
@@ -780,7 +780,7 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
   (`__minha__` + `cta_livre`, recusada se não passar em `texto_seguro`). Antes a pergunta escolhida era ignorada pelos
   modelos do segmento (consultivo) e pelos tons pergunta/formal; agora, com pergunta escolhida, o 1º contato termina
   nela em qualquer tom (`_usar_modelos_do_segmento(manter={"apresentacao"})`, `tons.PRIMEIRA_COM_CTA`).
-- Pergunta escrita à mão e cadência que não começa pela apresentação (04/12/2026, pedido da Maria: "não salvaram a
+- Pergunta escrita à mão e cadência que não começa pela apresentação (04/12/2026, pedido de `<responsável>`: "não salvaram a
   mensagem que colocaram"): a pergunta era gravada, mas na "Pergunta primeiro" ia para o 2º toque e no "Convite por
   e-mail" não aparecia. Agora `cadencias.angulo_do_primeiro_toque(cad)` vai como `primeiro=` para
   `sdr.mensagens_por_regras` e `sdr.gerar_mensagens` (por `campanhas._mensagens` e `cadencias.aplicar`). Com o 1º
@@ -795,7 +795,7 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
 
 ## Corrigir e montar de novo (24/11/2026)
 
-Pedido da Maria: a "Campanha 9" parou com "Não encontrei empresas novas de ... em "Campo Verde"/MT na lista
+Pedido de `<responsável>`: a "Campanha 9" parou com "Não encontrei empresas novas de ... em "Campo Verde"/MT na lista
 "contabilidades e adm cond PE & MG"" (a lista só tem PE e MG) e só dava para arquivar ou excluir. "Sugiro uma opção
 para editar ou refazer campanha."
 
@@ -885,7 +885,7 @@ para editar ou refazer campanha."
 
 ## Empresas novas: WhatsApp sai sozinho depois da aprovação (nov/2026)
 
-- Pedido da Maria em 11/11/2026 ("se eu aprovei a campanha, era para entrar na fila de disparos"). Antes, o WhatsApp
+- Pedido de `<responsável>` em 11/11/2026 ("se eu aprovei a campanha, era para entrar na fila de disparos"). Antes, o WhatsApp
   para quem nunca conversou com a MS esperava o clique em todas as campanhas (inclusive as da IA SDR: dos 121
   WhatsApps de parceiros, 106 saíram por clique).
 - `campanhas.campanhas_que_saem_sozinhas` (tipos em `TIPOS_QUE_SAEM_SOZINHOS` = Empresas novas, ativas e aprovadas) e
@@ -908,7 +908,7 @@ para editar ou refazer campanha."
   `horas_entre_contatos_whatsapp` = 0 na nuvem, a Britânica (Campanha 3) recebeu o 1º toque (atrasado) e o 2º com
   10 minutos. Telas: `leads_com_whatsapp_recente` (parâmetro `recentes` de `fila._situacao`): "Sai sozinho depois:
   a empresa recebeu WhatsApp há menos de 20 h". Envio por clique segue a configuração.
-- **E-mail também (17/11/2026, pedido da Maria):** `processar_fila` só pega empresa que não recebeu e-mail há
+- **E-mail também (17/11/2026, pedido de `<responsável>`):** `processar_fila` só pega empresa que não recebeu e-mail há
   `horas_minimas_automatico(db, "email")` (`_recebeu_ha_pouco(db, "email", Tarefa.lead_id)`, a mesma conta do
   WhatsApp, com o helper usado pelas duas filas) e nunca dá dois e-mails à mesma empresa na mesma rodada. Caso real:
   com `horas_entre_contatos_email` = 0 na nuvem, 8 empresas de Empresas novas receberam 2 e-mails no mesmo dia em
@@ -916,7 +916,7 @@ para editar ou refazer campanha."
   `leads_com_contato_recente(db, ids, "email")` (parâmetro `recentes_email` de `fila._situacao`): "Sai sozinho
   depois: a empresa recebeu e-mail há menos de 20 h". A tela Envios mostra o intervalo da fila automática
   (`horas_minimas_automatico`), não o de Configurações. Envio manual segue a configuração.
-- **Horário previsto de saída (17/11/2026, pedido da Maria: "do lado de programado, coloque o horário exato que vai
+- **Horário previsto de saída (17/11/2026, pedido de `<responsável>`: "do lado de programado, coloque o horário exato que vai
   sair o disparo"):** `fila.itens_da_fila` monta as linhas das telas Minha fila e Envios com `situacao_e_previsao`
   (`_situacao` ficou como atalho sem o horário). Para o toque que sai sozinho (`automatico`: e-mail com o envio
   automático ligado; WhatsApp `sozinho` que não espera o anterior), `_previsao` parte do horário marcado (nunca antes de
@@ -932,7 +932,7 @@ para editar ou refazer campanha."
   último WhatsApp..."). Toque que pode sair agora mas está fora da janela da Renovação passa de "Sai sozinho" para
   "Fora do horário". A previsão não simula a fila (um WhatsApp a cada 8-12 min e um e-mail a cada 3-4 min na plataforma): com muitos livres na mesma hora,
   alguns saem minutos depois. Teste: `testes/test_previsao_de_saida.py`.
-- Campanhas de parceiros (12/11/2026, pedido da Maria: "a partir do momento de aprovadas, entrem na fila de
+- Campanhas de parceiros (12/11/2026, pedido de `<responsável>`: "a partir do momento de aprovadas, entrem na fila de
   envios"): **toda campanha nova da IA SDR já vem com o WhatsApp automático ligado** (`rotas/sdr.py`, config
   `whatsapp_sozinho_padrao` = "1" em Configurações > Geral; "0" volta ao clique nas próximas) e as campanhas em aberto
   daquele dia foram ligadas por script. O admin desliga em cada campanha no cartão **WhatsApp sai sozinho depois da

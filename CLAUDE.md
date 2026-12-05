@@ -23,13 +23,17 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   `app/conexoes.py` (números de WhatsApp), `app/alertas.py` (avisos por e-mail).
 - `app/ars.py`, `app/isolamento.py`, `app/marca.py`: white label (marcas = AR). `app/autorizacao.py`: permissões.
 - `app/integracoes/`: `email_smtp`, `email_imap`, `whatsapp_leads` (ponte com o WhatsApp Leads), `whatsapp_cloud`, `dns_email`.
+- `app/util.py` (números, textos, máscaras); `app/rede.py`: endereços que o servidor abre (site do lead, servidor de
+  e-mail do "Outro provedor"): só os da internet, conferidos no DNS (`rede.host_publico`; `event_hooks=rede.SO_INTERNET`
+  nos `httpx`, que confere também cada redirecionamento).
 - `app/templates/` e `app/static/`: telas Jinja2, CSS e JS.
 - `testes/`: pytest (cerca de 110 arquivos); `conftest.py` cria um banco SQLite temporário.
 - `servidor/`: instalação e rotinas do servidor (`instalar_servidor.sh`, `instalar_sistema.sh`, unidades systemd,
   `Caddyfile.modelo`, `ms_manutencao.py`, `aviso_google.gs`) e os roteiros que o computador chama por `ssh -t`
   (`redefinir_senha.sh`, `restaurar_backup.sh`, `dados_da_marca.sh`; os dois últimos pelo `com_configuracoes.py`);
   `servidor/pc/`: scripts que rodam no computador, como o `enviar_codigo.sh` da publicação (Git Bash), o
-  `baixar_copias.py` das cópias e o `entrar_no_servidor.py` (`ssh -t` e `scp` dos `.bat` acima).
+  `baixar_copias.py` das cópias, o `entrar_no_servidor.py` (`ssh -t` e `scp` dos `.bat` acima) e o
+  `preparar_migracao.py` (`--da-copia` monta as configurações de um servidor novo pela cópia das chaves).
 - `docs/`: `migracao-hostinger.md` (servidor e publicação), `manutencao-servidor.md`, `arquitetura.md`,
   `white-label.md`, `ia-sdr.md`, `renovacao.md`, `whatsapp-oficial.md`, `permissoes.md`.
 - Raiz: `.bat`/`.py` de uso no computador (instalar, iniciar, testar, backup, importar...); `api/index.py` e
@@ -67,7 +71,8 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
 - `configuracoes` (plataforma), `configuracoes_ar`, `tenants`, `marcas_ar`, `acessos_master`.
 - `mensagens_whatsapp`/`anexos_whatsapp` (cópia das conversas), `ponte_whatsapp` (fila para o WhatsApp Leads),
   `trabalhos` e `travas` (tarefas longas e trava entre cópias do sistema).
-- `parceiros`, `clientes`, `produtos`, `vendas`, `certificados` (Renovação), `cadencias`/`passos_cadencia`, `logs`
+- `parceiros`, `clientes`, `produtos`, `vendas` (`certificado_anterior_id` = o certificado que a venda de renovação
+  renovou), `certificados` (Renovação), `cadencias`/`passos_cadencia`, `logs`
   (auditoria), `notificacoes`, `base_conhecimento` (respostas da IA).
 
 ## Servidor e publicação
@@ -76,12 +81,16 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   O Supabase antigo ficou de reserva.
 - Rotinas (systemd, `servidor/*.timer`): relógio a cada minuto; cópias às 06:10 (Prospecção) e 06:30 (WhatsApp
   Leads); manutenção semanal no domingo às 03:00 (cópias, atualizações, limpeza, reinício se precisar); conferência
-  diária às 07:15 e 3 min depois de ligar (`docs/manutencao-servidor.md`). Atualizações de segurança todo dia às 05:00
+  diária às 07:15 e 3 min depois de ligar (`docs/manutencao-servidor.md`), que desde 05/12/2026 confere também o
+  relógio (desabilitado, ou sem rodada boa em 10 min pelo `journalctl`) e as cópias fora do servidor (marca
+  `/var/lib/ms-manutencao/copias_fora.ok` com mais de 48 h). Atualizações de segurança todo dia às 05:00
   (até 05:30), fora da janela das cópias: reiniciam na hora o banco e os sistemas quando muda uma biblioteca deles.
 - Avisos: `app/alertas.py` (e-mail aos administradores: filas paradas, cópia que falhou, manutenção, API de licenças do
   Assinador); de fora do servidor, o Apps Script do Google (`servidor/aviso_google.gs`, a cada 5 min, o principal) e,
   de reserva, o `.github/workflows/vigia.yml`, que confere `/api/saude` quando o GitHub consegue rodar (de 1 a 5 vezes
-  por dia desde 22/11/2026, não a cada 30 min) e se desliga depois de 60 dias sem mudança no repositório.
+  por dia desde 22/11/2026, não a cada 30 min) e se desliga depois de 60 dias sem mudança no repositório. O
+  `/api/saude` responde 503 quando o relógio das filas não roda há mais de 30 min (`relogio.parado_desde`) e o vigia
+  falha com isso: os avisos de `app/alertas.py` rodam dentro da rodada e param junto, e o Apps Script só abre o `/login`.
 - Voltar uma cópia (`restaurar_backup.bat`, opção 1) e exportar ou apagar os dados de uma marca (`exportar_ar.bat` e
   `apagar_ar.bat`, opção 2) rodam no servidor, por `ssh -t` (`servidor/restaurar_backup.sh`, `servidor/dados_da_marca.sh`).
   Cópia na hora: `systemctl start prospeccao-copia` no servidor. O `dados/supabase.txt` (Supabase antigo) nunca é o banco
@@ -91,6 +100,13 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   (`Meu Drive\Backup Sistema MS`): tarefa do Windows `SDR MS\Copias do servidor`, de hora em hora a partir das 08:15,
   → `dados/chamar_cron.ps1` → `servidor/pc/baixar_copias.py` (`docs/migracao-hostinger.md`, "Cópias fora do
   servidor"). O relógio de reserva do computador ficou desligado (sem `CRON_SECRET` em `dados/agendador.txt`).
+  O `baixar_copias.py` baixa com o nome terminado em `.parcial` e só conta a cópia com o tamanho que ela tem no
+  servidor; rodada sem erro grava a marca `copias_fora.ok` no servidor por `ssh` (a conferência diária avisa com mais
+  de 48 h); sem o `.venv`, a tarefa registra o erro no `dados/agendador.log`. Desde 05/12/2026 a cópia da Prospecção
+  leva junto as chaves do servidor: `chaves_AAAA-MM-DD.cripto`, cópia do `/etc/prospeccao/ambiente.base` (com
+  `SECRET_KEY` e `CHAVE_CRIPTOGRAFIA`), com a mesma senha das cópias, gravada por `fazer_backup.guardar_chaves`; sem
+  elas, o `prospeccao-copia` termina com erro. O `baixar_copias.py` traz esse arquivo com as cópias da Prospecção.
+  Servidor novo: `servidor/pc/preparar_migracao.py --da-copia` (`docs/migracao-hostinger.md`, "Servidor novo").
 - Publicar: testes → commit → push na `main` → num computador com a chave SSH do servidor (`~/.ssh/ms_servidor`):
   `bash servidor/pc/enviar_codigo.sh <IP>` e depois, no servidor, `instalar_sistema.sh sistema.mscertificados.com.br
   <nome do servidor na Hostinger>` (os dois endereços; os valores de verdade e os comandos prontos estão na ficha da
@@ -119,6 +135,10 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
 - Hora de Brasília (`config.py` fixa UTC-3): `date.today()` e `banco.agora()` são a hora local. Nos testes, o "agora" é
   trocado por módulo (monkeypatch em `fila.agora`, `vagas.agora`...); não há freezegun.
 - Testes usam SQLite e a produção PostgreSQL: SQL específico de um banco pode quebrar no outro.
+- O banco dos testes é um só para a rodada inteira e guarda os envios dos outros testes: teste que depende dos limites
+  de envio ajusta esses limites dentro dele, como o `testes/test_sdr.py` já faz.
+- Rota `async def` que fala com a rede (sites, APIs, SMTP, IMAP) trava o site inteiro enquanto espera: use
+  `await run_in_threadpool(...)` ou uma rota `def` comum.
 - As filas e as vagas leem `Tarefa.data`/`hora`; `vagas.replanejar` regrava data e hora dos atrasados de hora em hora.
 - O planejador de vagas conta pelo ritmo (6 por hora no horário de envio), não pelos limites por dia do número (total e
   contatos frios) nem pelo da campanha, que a fila respeita: o que passa disso sobra para o dia seguinte.

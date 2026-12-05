@@ -1,6 +1,6 @@
 # Assertiva (consultas de CPF, CNPJ, telefone, e-mail e nome)
 
-Pedido da Maria em 18/11/2026: integrar a API da Assertiva
+Pedido de `<responsável>` em 18/11/2026: integrar a API da Assertiva
 ([documentação v3](https://integracao.assertivasolucoes.com.br/v3/doc), produto **Localize**, seção "Consultas
 principais") e deixar cada marca (AR) usar a própria chave, configurada em **Configurações > Integrações**, no mesmo
 lugar da CNPJá.

@@ -2,7 +2,7 @@
 
 > **Saindo da Vercel (17/11/2026, opção B do plano Hostinger):** o sistema vai para um servidor próprio na Hostinger (site, banco e WhatsApp Leads juntos). Kit, ensaio e roteiro da virada em [migracao-hostinger.md](migracao-hostinger.md). Este documento continua valendo até a virada e como reserva.
 
-Endereço: o domínio gratuito da Vercel (`https://<projeto>.vercel.app`, escolha da Maria; domínio próprio é opcional). O sistema roda na Vercel, os dados ficam num
+Endereço: o domínio gratuito da Vercel (`https://<projeto>.vercel.app`, escolha de `<responsável>`; domínio próprio é opcional). O sistema roda na Vercel, os dados ficam num
 **PostgreSQL** (Supabase, plano grátis) e o **WhatsApp continua no computador da MS** (WhatsApp Leads).
 Planos: Vercel **Hobby** e Supabase **Free** (escolha da MS); ver "Plano grátis" abaixo.
 
@@ -149,13 +149,13 @@ administrador age.
 sessão em `dados/sessoes/<id>.db`; o principal continua em `dados/sessao_whatsapp.db`) com fila, pausa e limite
 diário próprios; só o principal dispara as automações/Atendente IA de lá (SAIR vale em todos). O status chega em
 `status.conexoes`; pedidos e envios levam `conexao`. A IA SDR envia pelo número do responsável pelo lead
-(`conexoes.responsavel` → `para_enviar`: o próprio ou um compartilhado com ele — `pode_disparar`, regra da Maria em
+(`conexoes.responsavel` → `para_enviar`: o próprio ou um compartilhado com ele — `pode_disparar`, regra de `<responsável>` em
 13/11/2026: ser administrador não basta para disparar pelo número de outra pessoa; o número fixado na campanha só vale
 se for do responsável ou compartilhado com ele, `da_campanha(db, camp, quem)` — sempre um número de verdade antes de
 um em MODO TESTE, `conexoes.em_modo_teste`: o modo teste do WhatsApp Leads só simula; em 11 e 12/11/2026, 14 mensagens
 de campanha saíram pelo principal em modo teste com um número de verdade conectado; só com números em modo teste: em
 produção (`config.PRODUCAO`) o envio espera e avisa como "ainda não conectou" (17/11/2026: 45 mensagens saíram
-simuladas pelo principal depois que o número do Paulo Lucas caiu), fora de produção sai por ele); sem número, a fila espera e
+simuladas pelo principal depois que o número de um administrador da AR MS caiu), fora de produção sai por ele); sem número, a fila espera e
 avisa a pessoa (1 vez por dia). Se o administrador fixou um número na campanha (`Campanha.conexao_id`, passo 4 ou página da
 campanha), ele vale para todos os WhatsApps dela (`conexoes.da_campanha`; desconectado = espera e avisa, não troca de número;
 em modo teste = a página da campanha avisa em vermelho que as mensagens não chegam). Dono e administrador compartilham (`/whatsapp/compartilhar`: toda a equipe ou
@@ -175,8 +175,8 @@ mensagem escrita na tela (com o 9) ia para outra conversa e "sumia". As linhas a
 faz a nuvem rodar uma vez). A busca por número acha com ou sem o 9. Enquanto há lote cheio (`wl_conv_pendente`) a ponte troca a cada 3 s.
 O que se escreve na tela vira `ponte_whatsapp.manual = 1` → `integracao.enviar_manual` → fila "manual" (sai na
 hora). Opt-out da Prospecção bloqueia; quando o número é de um lead, entra no histórico dele.
-**Qual número abre** (24/11/2026, pedido da Maria: a resposta do Diego chegou pelo WhatsApp do Paulo Lucas e a da
-Milena também, mas o "Ver conversa" das Oportunidades abria o número principal, vazio ou só com a 1ª mensagem): a
+**Qual número abre** (24/11/2026, pedido de `<responsável>`: a resposta de um lead chegou pelo WhatsApp de um administrador da AR MS e a de
+outro lead também, mas o "Ver conversa" das Oportunidades abria o número principal, vazio ou só com a 1ª mensagem): a
 conversa é de um contato **num número** (`telefone` + `conexao`). `/conversas?telefone=` sem `numero` (ou com um que a
 pessoa não vê) abre pelo número da mensagem mais recente com o contato entre os que ela vê
 (`conversas._numero_da_conversa`); sem conversa, pelo número padrão (`_numero_padrao`). A API da conversa faz o mesmo
@@ -184,7 +184,7 @@ sem `numero`, e a resposta inteira traz `outros_numeros` (`_outros_numeros`: os 
 conversa com o contato, o mais recente primeiro); a tela mostra o aviso `#c-outros` "Este contato também tem conversa
 pelo ..." com o nome que abre a de lá. Em 24/11/2026, 79 contatos tinham conversa em 2 números ou mais.
 Teste: `testes/test_conversa_numero_certo.py`.
-**Número oficial (API da Meta)** (27/11/2026, pedido da Maria: "quando eu clico em ver conversa não aparece nada pra
+**Número oficial (API da Meta)** (27/11/2026, pedido de `<responsável>`: "quando eu clico em ver conversa não aparece nada pra
 mim"; a cliente tocou em "Quero renovar" no aviso que saiu pelo número oficial, e a conversa estava só em
 `mensagens_oficiais`): nas Oportunidades, o "Ver conversa" do lead cujo último WhatsApp saiu pelo número oficial
 (`Mensagem.conexao` "oficial:...", `rotas/sdr._conversa_pelo_oficial`, uma consulta para a tela toda) abre
@@ -192,7 +192,7 @@ mim"; a cliente tocou em "Quero renovar" no aviso que saiu pelo número oficial,
 `no_oficial` (`conversas._conversou_pelo_oficial`: há mensagens em `mensagens_oficiais` com o telefone e a pessoa tem
 `oficial.ver`), e o aviso `#c-outros` ganha o link para a tela API Oficial. Teste: `testes/test_ver_conversa_oficial.py`.
 
-**Apagar para todos** (24/11/2026, pedido da Maria: "suba a opção de apagar mensagem no whatsapp lead"): nos "Dados da
+**Apagar para todos** (24/11/2026, pedido de `<responsável>`: "suba a opção de apagar mensagem no whatsapp lead"): nos "Dados da
 mensagem" (`_dados_mensagem.html`, `abrirDadosMensagem({..., apagada, apagada_por, apagar})`) o botão aparece quando a
 conversa diz `pode_apagar` (permissão `conversas.enviar`, ponte ligada e `conversas._motivo_para_nao_apagar` vazio:
 saída, `status` enviada, com `id_wl`, ainda não apagada e `criado_em` há menos de `HORAS_PARA_APAGAR` = 48 h, o prazo
@@ -206,7 +206,7 @@ ao WhatsApp o "apagar para todos" (`ConectorQR.apagar` → neonize `revoke_messa
 `mensagens.apagada_em` e `recibo_em` (o status vai de novo para a nuvem com `apagada_em`). Na volta,
 `api.ponte_retorno` chama `conversas.mensagem_apagada` (comando feito → `mensagens_whatsapp.apagada_em` e
 `apagada_por_id`); o status (`_guardar_conversas`) também grava `apagada_em` se faltar. A conversa e a lista mostram
-"🚫 Você apagou esta mensagem" (a lista sem o "Você:"). **Para nós a mensagem não some** (24/11/2026, pedido da Maria:
+"🚫 Você apagou esta mensagem" (a lista sem o "Você:"). **Para nós a mensagem não some** (24/11/2026, pedido de `<responsável>`:
 "apague para o cliente mas não para nós", como o sistema de atendimento dela): a bolha mostra o aviso em vermelho
 (`.aviso-apagada`) em cima do texto em itálico, com a foto/o áudio/o arquivo e os ✓✓. A recebida que o **contato** apagou
 também: o WhatsApp Leads reconhece o aviso do WhatsApp (`whatsapp.mensagem_que_apagou`: protocolMessage REVOKE) e grava
@@ -215,9 +215,9 @@ também a que o celular do número apagou), sem criar mensagem nova; `conversas_
 com `recibo_em` recente, e `_guardar_conversas` grava `apagada_em` e muda a versão das conversas (as listas abertas se
 atualizam). Recebida apagada = "🚫 Essa mensagem foi apagada pelo contato" (`conversas.APAGADA_PELO_CONTATO`, na
 bolha e na lista).
-**Apagar conversa** (25/11/2026, pedido da Maria: "deletar a conversa com o determinado número"): botão
+**Apagar conversa** (25/11/2026, pedido de `<responsável>`: "deletar a conversa com o determinado número"): botão
 `#apagar-conversa` no topo da conversa aberta (só com a ponte ligada e a permissão `conversas.apagar`, nova no catálogo:
-a equipe toda, padrão `E`; nasceu só para administrador e gestor e, no mesmo dia, a Maria pediu para todos, "não está
+a equipe toda, padrão `E`; nasceu só para administrador e gestor e, no mesmo dia, `<responsável>` pediu para todos, "não está
 aparecendo para as outras marcas", onde quem usa as Conversas é vendedor ou funcionário:
 `autorizacao._liberar_apagar_conversa` dá uma vez aos papéis que já existiam, config `permissoes_apagar_conversa_todos`).
 `POST /conversas/api/apagar-conversa` `{"telefone", "numero"}` (CSRF; 404 se o
@@ -236,7 +236,7 @@ A tela API Oficial não tem o botão (não foi pedido; antes de fazer, conferir 
 enviada: em 24/11/2026 a documentação só falava do aviso de mensagem apagada pelo cliente). Teste:
 `testes/test_apagar_mensagem.py` (e as partes 26 e 29 do `whatsapp-leads/testes/teste_ponta_a_ponta.py`).
 
-**Fotos e áudios** (24/11/2026, pedido da Maria: "faça com que whatsapp leads também consiga ler imagens e reproduzir
+**Fotos e áudios** (24/11/2026, pedido de `<responsável>`: "faça com que whatsapp leads também consiga ler imagens e reproduzir
 áudios"): o WhatsApp Leads baixa a foto, a figurinha e o áudio de cada mensagem nova (as que chegam e as que saem pelo
 celular do número; `whatsapp.guardar_anexo`, o áudio vira mp3 pelo ffmpeg do servidor) e, depois de a mensagem chegar
 à nuvem, manda o arquivo em `POST /api/ponte/anexo/<id_wl>` (senha da ponte, o tipo no content-type: jpeg, png, webp,
@@ -250,7 +250,7 @@ embaixo; com um áudio tocando, a conversa não se redesenha até ele parar. As 
 WhatsApp Leads só baixa as novas). Vídeo, documento e visualização única (como no WhatsApp Web): só o rótulo. Teste: `testes/test_anexos_conversas.py` (e a
 parte 27 do `whatsapp-leads/testes/teste_ponta_a_ponta.py`).
 
-**Enviar arquivo (📎)** (24/11/2026, pedido da Maria: "dê também a possibilidade de enviar arquivos"):
+**Enviar arquivo (📎)** (24/11/2026, pedido de `<responsável>`: "dê também a possibilidade de enviar arquivos"):
 `POST /conversas/api/enviar-arquivo` (multipart: `arquivo`, `telefone`, `numero`, `texto` = legenda, `nome`; CSRF no
 cabeçalho; `conversas.enviar`, número entre os que a pessoa vê, opt-out e ponte como no envio de texto). Só as extensões
 de `conversas.TIPOS_DE_ARQUIVO` (o tipo vem da extensão, nunca do navegador), até `MAXIMO_ARQUIVO` (15 MB); o nome
@@ -268,7 +268,7 @@ foto sai por `enviar_imagem`, o resto por `enviar_documento` (neonize `send_docu
 arquivo sai de lá depois de enviado. Teste: `testes/test_enviar_arquivo.py` (e a parte 28 do
 `whatsapp-leads/testes/teste_ponta_a_ponta.py`).
 
-**Número vermelho do menu Conversas** (23/11/2026, pedido da Maria: "assim como oportunidades tem um contador de
+**Número vermelho do menu Conversas** (23/11/2026, pedido de `<responsável>`: "assim como oportunidades tem um contador de
 mensagens coloque também em conversas e api oficial"): `conexoes.mensagens_nao_lidas` = recebidas com `lida` falso nos
 números que a pessoa vê (`conexoes.acessiveis`, a soma das bolinhas da lista), calculado em `web.tela` com a AR de quem
 vê; a lista (`/conversas/api/lista`) devolve `nao_lidas_total` e a tela acerta o número do menu sem recarregar. Lida =
@@ -282,7 +282,7 @@ celular e 73 pela tela até 23/11/2026): sem essa regra, o número só crescia. 
 `criar_indices_parciais`; a marca `indice:<nome>` faz a nuvem criar na publicação). Teste: `testes/test_contador_conversas.py`.
 O da API Oficial (`oficial_nao_lidas`) já existia: ver `docs/whatsapp-oficial.md`.
 
-**Avisos como no WhatsApp** (23/11/2026, pedido da Maria: "replique o funcionamento de notificações do WhatsApp para o
+**Avisos como no WhatsApp** (23/11/2026, pedido de `<responsável>`: "replique o funcionamento de notificações do WhatsApp para o
 sistema, além de que adicione esse som para quando alguém responder em alguma conversa ou algum disparo de alguma
 campanha"): `static/notificacoes.js` (em todas as telas da equipe, `base.html`) pergunta a `GET /novidades`
 (`rotas/novidades.py` → `app/novidades.resumo`, porteiro `usuario_logado`, parceiro recebe vazio) a cada 15 s com a aba
@@ -294,7 +294,7 @@ lidas): **conversa** (recebida nos números que a pessoa vê, `conexoes.acessive
 oficial da AR, com `oficial.ver`) e **resposta** (aviso do sininho da pessoa com link `/oportunidades...`, criado por
 `sdr.notificar` na resposta de campanha; os outros avisos do sininho só mudam o "Avisos (N)"). O navegador atualiza
 os números (`#contador-conversas`, `#contador-oficial`, `#contador-oportunidades`, `#link-avisos`), põe "(N)" no
-título da aba (Conversas + API Oficial + Oportunidades), toca `static/sons/notificacao.wav` (o som que a Maria
+título da aba (Conversas + API Oficial + Oportunidades), toca `static/sons/notificacao.wav` (o som que `<responsável>`
 mandou, 0,7 s) uma vez por pergunta e, com a permissão do navegador (`Notification`, botão "Ativar avisos na tela" no
 menu que abre no nome da pessoa, no canto de cima) e o sistema fora da frente, mostra até 3 avisos na tela do computador (`tag` por conversa; o clique
 abre o `link`, só endereço do próprio sistema). Som ligado/desligado fica no navegador (`ms_novidades_som`). Com
@@ -310,7 +310,7 @@ tela mostra "WhatsApp desligado" e o botão de envio avisa em vez de deixar a me
 
 ## Passo a passo
 
-### 1. Contas (a Maria cria)
+### 1. Contas (`<responsável>` cria)
 1. **GitHub**: repositório **privado** `prospeccao-parceiros`.
 2. **Vercel**: conta entrando com o GitHub; plano **Hobby** (grátis).
 3. **Banco**: em supabase.com, *New project* no plano **Free**, região **East US (North Virginia)**, a mesma das

@@ -56,7 +56,8 @@ para o domingo seguinte. Nunca roda fora de hora (por exemplo logo depois de lig
   mexe (só anota).
 - **Agendamentos** habilitados que pararam: liga de novo. Por isso o `servidor/restaurar_backup.sh` (voltar uma cópia)
   para a conferência enquanto a cópia volta e, se ela parar no meio, deixa o relógio desabilitado (e não só parado).
-- **Unidades com falha** (`systemctl --failed`), menos o relógio, que roda a cada minuto e se resolve sozinho.
+- **Unidades com falha** (`systemctl --failed`), menos o relógio, que roda a cada minuto e se resolve sozinho (o
+  relógio tem item próprio, abaixo: desabilitado ou sem rodada boa em 10 min).
 - **Endereços**: `/login`, `/api/saude` e `/assinador/api/v1/ready` precisam responder 200 (3 tentativas).
 - **Cadeado** (certificado) do site: com menos de 14 dias para vencer, algo travou a renovação automática do Caddy.
 - **Disco**: 85% ou mais.
@@ -100,7 +101,9 @@ O sistema lê a situação a cada 5 minutos e avisa a plataforma (Admin Master e
 Limite: se o servidor inteiro cair, ou o site não voltar, esses avisos não saem, porque quem manda o e-mail é o próprio
 sistema. A conferência tenta reiniciar o site antes, e os avisos de sempre (WhatsApp parado, agendador parado) avisam
 quando ele volta. Para a queda inteira existe o aviso de fora, no Google (próxima seção), e, de reserva, o vigia do
-GitHub (seção seguinte).
+GitHub (seção seguinte). Com o relógio das filas parado, os avisos de dentro também param (eles rodam dentro da
+rodada), mesmo com o site no ar: aí quem avisa é o vigia do GitHub, porque o `/api/saude` responde 503 (o aviso do
+Google abre só o `/login`, que continua respondendo).
 
 ## Aviso de fora do servidor (Google Apps Script)
 
@@ -139,7 +142,10 @@ Google, fora do servidor, então avisa mesmo com o servidor desligado. É o avis
 ## Vigia do GitHub (reserva)
 
 `.github/workflows/vigia.yml` abre `https://sistema.mscertificados.com.br/api/saude` e, se o sistema não responder em
-3 tentativas, a rodada falha e o GitHub manda e-mail para a conta dona do repositório.
+3 tentativas, a rodada falha e o GitHub manda e-mail para a conta dona do repositório. Desde 05/12/2026 o `/api/saude`
+também responde 503 quando o relógio das filas não roda há mais de 30 minutos, e o vigia falha com isso: com o relógio
+parado, os avisos por e-mail do próprio sistema param junto, e é o vigia quem avisa (o registro da rodada, em
+Actions, mostra desde quando o relógio está parado).
 
 - **Quando roda**: está marcado para os minutos 7 e 37 de cada hora das 07:00 às 20:59 e para o minuto 23 de
   madrugada (antes eram os minutos 0, 30 e 15), mas o GitHub roda os agendamentos quando consegue: desde 22/11/2026

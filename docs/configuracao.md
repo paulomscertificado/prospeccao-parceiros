@@ -85,7 +85,7 @@ Na 1ª leitura depois desta mudança, o sistema começa do zero (`imap_ler_desde
 endereço, login e senha de app criptografada (Google Workspace: smtp.gmail.com:587 e imap.gmail.com:993).
 - Conta de envio de um lead (`para_enviar`): a do cadastro do responsável; sem conta própria, uma que compartilharam
   com ele (`compartilhadas_para_disparo`: ligada, da mesma AR, primeiro as compartilhadas com a pessoa pelo nome, depois
-  as de toda a equipe; pedido da Maria em 18/11/2026, como no WhatsApp). Continua valendo a regra de 13/11/2026 ("cada
+  as de toda a equipe; pedido de `<responsável>` em 18/11/2026, como no WhatsApp). Continua valendo a regra de 13/11/2026 ("cada
   usuário tem seu disparo, nunca misture os disparos de um usuário com outro"): ninguém dispara pelo e-mail de outra
   pessoa sem que ela (ou o administrador/gestor) compartilhe. A principal conta só como do cadastro do dono dela
   (`garantir_principal` dá o primeiro administrador como dono quando falta): compartilhada, ela não vale para os
@@ -145,7 +145,7 @@ Renovação: `seg-qui 08:00-18:00; sex 08:00-17:30`; `agenda_horarios.faixas_por
 expediente inválido). Os horários oferecidos = expediente − reuniões já marcadas − feriados da pessoa. Integração com
 Google Calendar: prevista. Testes: `testes/test_expediente.py`.
 
-### Feriados de cada pessoa (Configurações > Feriados; pedido da Maria em 18/11/2026)
+### Feriados de cada pessoa (Configurações > Feriados; pedido de `<responsável>` em 18/11/2026)
 `app/feriados.py`. Cada pessoa tem **cidade e UF** (`Usuario.cidade`/`uf`; Configurações > Usuários ou Minha conta >
 "Onde eu trabalho"; `conferir_cidade` grava o nome como o IBGE escreve e avisa com o mais parecido quando não acha). Os
 feriados dela = os nacionais (`util.feriados_nacionais`, com Carnaval, Sexta-feira Santa e Corpus Christi) + os do
@@ -156,7 +156,7 @@ dos anos 2024-2026 = todo ano, só em 2026 = só em 2026, nacionais de fora) + o
 Feriados (chave da AR `feriados_locais`, em `banco.CHAVES_DA_AR`: JSON `{"PE": "...", "PE/RECIFE": "..."}`, uma data por
 linha, `16/07 Nome` todo ano, `20/11/2026 Nome` só naquele ano e `-16/07` tira da base; um nacional nunca sai;
 `ler_lista`). `da_pessoa(db, pessoa)` junta tudo (cache por sessão). Sem UF no cadastro, a pessoa segue o estado e a cidade **da marca**
-(`MarcaAR.uf`/`cidade`, Configurações > Marca; `local_da_pessoa`; pedido da Maria em 19/11/2026, "é para puxar
+(`MarcaAR.uf`/`cidade`, Configurações > Marca; `local_da_pessoa`; pedido de `<responsável>` em 19/11/2026, "é para puxar
 os feriados"); a tela Feriados mostra o quadro dela como "padrão da marca" e salvar a marca remarca os toques de
 quem está sem cidade (`admin.salvar_marca` → `_remarcar_feriados`). Para atualizar a base (quando o repositório
 ganhar 2027): baixar os JSON de `dados/feriados/{estadual,municipal}/json/<ano>.json` e

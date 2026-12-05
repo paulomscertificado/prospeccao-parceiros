@@ -160,14 +160,14 @@ entra; módulos por AR; papel de mesmo nome em duas ARs) e `testes/test_modulos_
 duas listas; a Assertiva ficou de fora até 19/11/2026 e o painel ligava/desligava em todas as ARs). O teste do
 porteiro (`test_permissoes`) voltou a enxergar as rotas (o FastAPI novo guarda os routers incluídos à parte).
 
-**Feito em 14/11/2026:** administradores das ARs promovidos (Paulo Lucas e Jefferson na AR MS, Thamires no Grupo
+**Feito em 14/11/2026:** administradores das ARs promovidos (duas pessoas na AR MS e uma no Grupo
 Certy; só o Admin Master dá o papel de administrador, e ele pede o código do celular na entrada).
 
 ## Fase 4: filas justas e avisos por AR
 
 **Fila justa** (`campanhas._revezar` / `_anotar_vez`, configuração `revezamento:<canal>`): as filas de e-mail e de
 WhatsApp buscam os toques prontos com a AR de cada um e põem na frente os da AR que mandou há mais tempo (dentro da AR,
-a ordem de sempre). A regra da Maria continua igual para a plataforma toda: um envio automático por vez por canal, com
+a ordem de sempre). A regra de `<responsável>` continua igual para a plataforma toda: um envio automático por vez por canal, com
 3 a 4 minutos sorteados entre eles; só muda quem tem a vez.
 
 **Uma AR parada não trava as outras:** limite do dia ou da hora de uma AR (e-mail) ou limite que não é do número
@@ -286,7 +286,7 @@ publicação saíram 8.548 mensagens de 01/04/2025 a 14/11/2025, todas da AR MS:
 **Outras decisões de 14/11/2026:** a mesma empresa pode receber mensagens de duas ARs (cada AR é independente; a
 reserva de 60 dias continua valendo entre as pessoas de uma mesma AR; o nome escolhido de um contato na tela
 Conversas é um por telefone: a segunda AR não troca nem vê o da primeira, `conversas._de_outra_ar`); a chave da
-CNPJá continua da plataforma (sem preferência; rever com os planos); o caio barreto continua administrador da AR MS.
+CNPJá continua da plataforma (sem preferência; rever com os planos); o administrador da AR MS continua o mesmo.
 Por causa disso (15/11/2026): cada resposta é da AR que recebeu. WhatsApp: o lead da AR do número que recebeu
 (`sdr.ar_da_conexao`, `lead_pelo_telefone(..., ar, conexao=)`; com vários leads no número, o que recebeu o último
 WhatsApp pela mesma conversa, os números QR ou o número oficial, revisão de 04/12/2026 e de 05/12/2026); e-mail:

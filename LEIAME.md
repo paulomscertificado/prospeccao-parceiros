@@ -113,6 +113,8 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
 - **WhatsApp** (em **Configurações > Comunicação**; quem não vê as Configurações, como os vendedores, acha no menu
   lateral): a mesma tela do WhatsApp Leads, dentro do site. Mostra se o celular está conectado e
   tem os botões **Conectar com QR code**, **Usar modo teste**, **Pausar**, **Desligar** e as **regras de envio**.
+  As regras de envio (pausas, limite por dia, horário e palavras de SAIR) valem para os números de todas as empresas:
+  só o Admin Master muda; os administradores das marcas (também os da AR MS) só veem (revisão de 04/12/2026).
   O QR code aparece ali mesmo, para ler com o celular. Os botões levam alguns segundos, porque quem faz a
   conexão é o WhatsApp Leads, que roda no servidor do sistema.
 
@@ -128,15 +130,15 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
 | Qualificar e gerar abordagem | Ficha do lead: **Qualificar lead**, **Gerar abordagem com IA**, **Qual é o próximo melhor passo?** |
 | Transformar em parceiro | Ficha do lead: **Converter em parceiro** (ou arraste para a coluna "Parceiro") |
 | Achar um cliente pelo nome da empresa ou do responsável | **Clientes**: digite no campo de busca uma parte do nome da empresa, do responsável (pessoa de contato), o CNPJ/CPF, o telefone ou o e-mail e clique em **Filtrar** (não liga para acento nem para maiúsculas). Abaixo da lista aparece também o que a busca achou nos certificados da **Renovação** (com o link para abrir lá) e nos **Leads** (procurando também nos sócios): cada parte só para quem pode ver aquela tela, só com os leads que a pessoa alcança e só da sua marca. O filtro de parceiro e de status vale só para a lista de clientes |
-| Registrar uma venda | **Vendas** (a comissão e o vencimento são calculados sozinhos) |
-| Ver quem vai vencer | **Vencimentos** (alertas 90, 60, 30, 15 e 7 dias antes viram tarefas na Agenda) |
-| Pagar comissões | **Comissões**: marque e clique em "Marcar como pagas" |
+| Registrar uma venda | **Vendas** (a comissão e o vencimento são calculados sozinhos). Valor com ponto de milhar ("1.500") vale mil e quinhentos. Os quadros do alto somam todas as vendas da seleção (a tabela mostra as 500 mais recentes e avisa). Excluir uma venda de renovação volta o certificado renovado por ela a Ativo e os lembretes dele voltam |
+| Ver quem vai vencer | **Vencimentos** (alertas 90, 60, 30, 15 e 7 dias antes viram tarefas na Agenda). Os certificados da planilha da Renovação ficam só na tela **Renovação** (não aparecem em Vencimentos, na exportação nem no quadro do Dashboard) |
+| Pagar comissões | **Comissões**: marque e clique em "Marcar como pagas". O total soma todas as comissões da seleção (a tabela mostra as 1000 mais recentes e avisa). Produto com texto no preço, no custo ou na comissão não é salvo: use números (ex.: 150,00 ou 1.500,00) |
+| Relatórios e exportação | **Relatórios** (PDF, Excel, CSV). Texto que começa com =, +, - ou @ sai como texto, nunca como fórmula (no CSV aparece com um apóstrofo na frente) |
+| Perguntar sobre o negócio | **IA Comercial** (perguntas prontas funcionam mesmo sem IA). "Quais clientes precisam renovar?" mostra os da Renovação só para quem abre a tela Renovação, e os do módulo Vendas como na tela Vencimentos |
 
 **Vendas, Vencimentos, Comissões e a Agenda ficam ocultos** no menu e no Dashboard (a Agenda: Configurações > Geral >
 Menu > "Mostrar a Agenda de prospecção"). Para mostrar de novo: Configurações > Geral > Menu > ligue
 "Mostrar Vendas, Vencimentos e Comissões" > Salvar alterações.
-| Relatórios e exportação | **Relatórios** (PDF, Excel, CSV) |
-| Perguntar sobre o negócio | **IA Comercial** (perguntas prontas funcionam mesmo sem IA) |
 
 ### Como criar uma campanha
 1. **Prospecção** → busque a cidade (ou **Leads** → filtre os leads).
@@ -162,9 +164,17 @@ Menu > "Mostrar a Agenda de prospecção"). Para mostrar de novo: Configuraçõe
 - Depois que alguém da equipe assume o lead, e nas mensagens de parceiros, a IA não responde nem muda a etapa:
   só avisa quem cuida.
 - Se a pessoa pedir para sair, clique em **Pediu para sair / Registrar opt-out**: ela nunca mais entra em campanha.
-  Quem responde **SAIR no WhatsApp** sai das campanhas de **todas as marcas** (o WhatsApp Leads bloqueia o número
-  para todos); o descadastro pelo link do e-mail vale para a marca que mandou. **Exceção, a Renovação** (desde
-  26/11/2026): o SAIR em resposta a um aviso de renovação para só os avisos **daquela renovação** (veja Renovação).
+  Quem responde **SAIR no WhatsApp** sai das campanhas só da **marca do número que recebeu** (desde 05/12/2026; antes
+  saía de todas). As outras marcas continuam com o contato, mas o WhatsApp Leads bloqueia esse celular em todos os
+  números QR: os WhatsApps QR delas para ele não saem até alguém desbloquear lá (o e-mail e o número oficial seguem).
+  Se não der para saber qual número recebeu (ex.: bloqueio feito à mão no WhatsApp Leads), vale a marca da última
+  conversa pelo QR ou, sem ela, todas. O descadastro pelo link do e-mail vale para a marca que mandou. **Exceção, a
+  Renovação** (desde 26/11/2026): o SAIR em resposta a um aviso de renovação para só os avisos **daquela renovação**
+  (veja Renovação).
+- **Mesmo celular em várias empresas** (ex.: o do contador): a resposta vai para a empresa que recebeu o último
+  WhatsApp pela mesma conversa. A resposta ao número oficial é de quem recebeu o último aviso por ele; a dos números
+  QR, de quem recebeu o último WhatsApp por eles. O pedido para sair, escrito com qualquer palavra, olha o aviso dessa
+  mesma conversa (revisão de 04/12/2026).
 - Cada lead guarda **de onde veio** (fonte) e a **base legal**. Pedido de exclusão: ficha do lead → **Excluir dados (LGPD)**.
 - O sistema **não inventa dados**: se a fonte não traz telefone ou e-mail, o lead fica sem.
 - **Cópia das conversas do WhatsApp (tela Conversas):** guarda todas as conversas dos números conectados, por um
@@ -261,6 +271,8 @@ preço nem comissão e não fecha parceria.
    empresas de software em São Paulo"). Se faltar a região ou o segmento, a tela pergunta.
 2. A IA monta a campanha: acha as empresas, pesquisa o site de cada uma, calcula o potencial, escolhe as melhores e
    escreve uma mensagem **diferente para cada empresa**, nos toques da cadência escolhida (padrão: dia 1, 3, 7 e 12).
+   A pesquisa (e o enriquecimento do lead) só lê sites da internet: site que leva para dentro do servidor ou para a
+   rede interna é ignorado, como um site fora do ar (revisão de 04/12/2026).
    **Deu erro ao montar?** (por exemplo, a cidade não tem empresas na base ou na lista escolhida.) A campanha mostra o
    motivo e o botão **Corrigir e montar de novo** (na lista de campanhas, **Corrigir**). A tela abre com tudo o que
    foi escolhido: troque a cidade, o estado, a base ou os tipos de empresa e clique em **Montar a campanha de novo**.
@@ -555,6 +567,9 @@ leads: as respostas vão para **Oportunidades** e o time conversa.
   50 ou 100; cada 10 gastam 1 crédito) e clique em **Buscar e montar campanha**. A campanha leva **todas** as
   empresas que vierem e puderem entrar: nada pago fica sem uso. O **Máximo de empresas por campanha diária**
   (passo 2) vale só para a busca automática, que pede à CNPJá o dobro desse número e usa esse número.
+  Depois do clique, o botão fica desligado, com **Buscando na CNPJá...**, até a busca terminar (um 2º clique não faz
+  outra busca paga); o **Testar** também (**Testando...**). Enquanto isso, as outras telas do sistema funcionam
+  normalmente (revisão de 04/12/2026).
 - **Muitas empresas de uma vez:** o WhatsApp sai no ritmo do número (uns 6 por hora; o teto de contatos frios por
   dia está desligado desde 17/11/2026). Com 50 ou 100 empresas, leva algumas horas ou dias. O quadro **Vagas de
   WhatsApp no número de quem envia**, embaixo do Buscar agora, mostra quantas vagas livres há hoje e nos próximos dias;
@@ -689,7 +704,8 @@ renovação novo antes, para entrarem os clientes de janeiro).
   aviso (aparece no filtro **Sem WhatsApp e e-mail**): o contato vem só da planilha.
 - **Teto por dia (quando ligado):** com o teto de contatos frios ligado em Configurações > Geral (era 20; desligado
   desde 17/11/2026, e aí os avisos ficam nos dias certos e saem no ritmo de 15 por hora), a campanha espalha os avisos: no máximo 20 WhatsApps de renovação por dia, quem vence antes recebe antes, todo mundo recebe o
-  1º aviso e os lembretes entram nas vagas que sobram. Com 100 clientes, os primeiros avisos levam uma semana.
+  1º aviso e os lembretes entram nas vagas que sobram. Com 100 clientes, os primeiros avisos levam uma semana. Esse
+  máximo é **por marca**: cada marca conta só os avisos dela (revisão de 04/12/2026).
 - **Renovação antes das Empresas novas:** as duas usam o mesmo número e o mesmo limite. No mesmo dia, a renovação sai
   primeiro (tem prazo). Nos dias cheios de renovação, as Empresas novas esperam.
 - **Os mesmos cuidados com o WhatsApp:** uma mensagem a cada 8 a 12 minutos, limite por hora, só no horário de
@@ -700,7 +716,12 @@ renovação novo antes, para entrarem os clientes de janeiro).
   (eles ficam como "Avisos cancelados" na lista), mas continua recebendo os avisos dos certificados que vencerem depois.
   No número QR, o WhatsApp Leads bloqueia o contato na hora do SAIR e o sistema tira o bloqueio em seguida. Quem pediu
   SAIR antes de 26/11/2026 (com a frase antiga, que falava em parar os avisos) continua sem receber nada. O descadastro
-  pelo link do e-mail e o SAIR em resposta a outras mensagens (não a um aviso de renovação) continuam parando tudo.
+  pelo link do e-mail e o SAIR em resposta a outras mensagens (não a um aviso de renovação) continuam parando tudo
+  naquela marca (o SAIR no WhatsApp, na marca do número que recebeu).
+  O SAIR só conta como resposta ao aviso quando o aviso foi a **última mensagem que saiu pelo mesmo caminho** da
+  resposta (revisão de 04/12/2026): SAIR escrito para o número oficial, o último WhatsApp que saiu por ele; SAIR no
+  número QR, o último WhatsApp pelos números QR; resposta por e-mail, o último e-mail. O e-mail do aviso não conta para
+  o SAIR do WhatsApp, e o SAIR dado a outra mensagem (ex.: Empresas novas) para tudo.
 - **Quando o cliente responde:** os avisos seguintes **daquele certificado** param (os dos certificados de que ele
   ainda não foi avisado continuam) e a resposta vai para **Oportunidades** e **Quem precisa de mim hoje**. A IA não responde esses clientes: quem conversa é a equipe. Se ele disser que já renovou, descarte a
   resposta com o motivo **Já renovou**: o certificado vira Renovado sozinho.
@@ -735,18 +756,20 @@ renovação novo antes, para entrarem os clientes de janeiro).
   cliente fictício), o canal (WhatsApp ou e-mail), digite o **seu** WhatsApp ou e-mail, escolha os avisos (só o 1º, um
   deles ou os 4) e deixe marcado **Mandar a arte junto** para receber a arte do site com os dados do cliente. Chega
   com "[TESTE]" no começo, assinado por quem assina as campanhas de renovação e pelo WhatsApp/e-mail dele. Nenhum
-  cliente recebe nada e nenhuma campanha muda. A arte do teste de e-mail vem da arte que o computador desenhou no teste
-  de WhatsApp do mesmo cliente: mande primeiro o teste no WhatsApp e, 1 minuto depois, o de e-mail.
+  cliente recebe nada e nenhuma campanha muda. A arte do teste de e-mail vem da arte que o WhatsApp Leads (no servidor)
+  desenhou no teste de WhatsApp do mesmo cliente: mande primeiro o teste no WhatsApp e, 1 minuto depois, o de e-mail.
 - **Achar um cliente:** no quadro **Certificados da planilha**, digite no campo de pesquisa (ao lado do título) uma
   parte do nome do cliente ou do responsável, o CNPJ/CPF, o telefone ou o e-mail e clique em **Buscar**. A busca olha
   **todas as abas** (inclusive renovados, cancelados e vencidos), não liga para acento nem para maiúsculas e aceita o
   número com ou sem pontos e traços. Os botões da linha funcionam ali mesmo, e **Limpar a busca** volta para a aba.
 - **Renovou?** Na lista de certificados, clique em **Renovado** (ou **Não vai renovar**): os avisos que ainda não
-  saíram param (WhatsApp e e-mail). **Reabrir** desfaz. Vale também para o certificado que **já venceu** (o cliente
+  saíram param (WhatsApp e e-mail). **Reabrir** desfaz: volta a mandar os avisos que faltam para aquele certificado
+  (ou para outro do mesmo cliente que vence perto); sem aviso nenhum para ele, o certificado volta para a fila e entra
+  na próxima campanha (revisão de 04/12/2026). Vale também para o certificado que **já venceu** (o cliente
   que renova depois do vencimento): na aba **Vencidos**, os botões **Renovado** e **Não vai renovar** aparecem na
   linha e ele passa para a aba **Renovados e não vão renovar**.
 - **Parar os avisos de um cliente** sem dizer se renovou: botão vermelho **Cancelar avisos** na linha dele. Os avisos
-  que ainda não saíram param e ele vai para a aba **Avisos cancelados** (**Reabrir** desfaz).
+  que ainda não saíram param e ele vai para a aba **Avisos cancelados** (**Reabrir** desfaz, como acima).
 - **Cancelar a campanha inteira:** botão **Cancelar campanha**, no aviso do topo (campanha esperando aprovação) ou no
   quadro **Campanhas de renovação**. Nenhum aviso dela que ainda não saiu vai sair.
 - A data de nascimento que vem no relatório **não é guardada**.
@@ -891,7 +914,8 @@ círculo: deixe o logo no centro, longe dos cantos. A foto que está valendo apa
 a nova aparece em alguns minutos.
 
 Quem responder ao número oficial: a resposta aparece no lead (para os próximos toques e avisa a equipe) e quem
-mandar SAIR deixa de receber mensagens. Por enquanto, responda pelo app WhatsApp Business do celular.
+mandar SAIR deixa de receber mensagens da marca desse número; o SAIR em resposta a um aviso de renovação que saiu por
+esse número para só aquela renovação. Por enquanto, responda pelo app WhatsApp Business do celular.
 
 **Avisos da Renovação pelo número oficial:**
 1. Em **Configurações > WhatsApp > API oficial da Meta**, clique em **Enviar os modelos para a Meta aprovar**. São
@@ -924,10 +948,11 @@ pessoa**.
 
 Como fica: os mesmos dias e horários de sempre, a arte do aviso em cima (quem tem vários certificados recebe a lista
 no texto) e sem o limite de 20 por dia do QR code (a Meta cobra por mensagem). Quando o cliente toca em um botão:
-**Quero renovar** vira uma oportunidade quente para a equipe; **Já renovei** marca o certificado como Renovado (com
-vários certificados, a equipe confere qual); **Parar avisos** funciona como o SAIR dos avisos: para só os avisos
-daquela renovação, e os certificados que vencerem depois continuam recebendo aviso. A arte é desenhada no computador do
-WhatsApp Leads; se ele estiver desligado, o aviso sai só com o texto.
+**Quero renovar** vira uma oportunidade quente para a equipe; **Já renovei** marca como Renovado só o certificado
+daquele aviso: se ele já não está ativo e o cliente tem outro ativo, ou se o cliente tem vários, a equipe confere qual
+(a resposta vai para Oportunidades; revisão de 04/12/2026); **Parar avisos** funciona como o SAIR dos avisos: para só
+os avisos daquela renovação, e os certificados que vencerem depois continuam recebendo aviso. A arte é desenhada pelo
+WhatsApp Leads, no servidor; se ele não responder, o aviso sai só com o texto.
 
 **Calendário para quem quer renovar.** Na tela **Renovação**, quadro 4, ligue **Calendário para quem tocar em "Quero
 renovar"** e escolha a **Agenda de quem atende**. Quem tocar em "Quero renovar" recebe na hora, pelo número oficial, o
@@ -949,7 +974,7 @@ calendário até 24 horas depois do toque do cliente.
 
 | Perfil | Vê |
 |---|---|
-| Administrador | Tudo, inclusive Configurações, usuários, todos os números de WhatsApp e as regras de envio |
+| Administrador | Tudo, inclusive Configurações, usuários e todos os números de WhatsApp; as regras de envio do WhatsApp ele só vê (quem muda é o Admin Master) |
 | Gestor | O que é dele e o de **quem está abaixo** (funcionários e vendedores), com os indicadores; aprova as campanhas dessas pessoas e configura a Renovação e as Empresas novas (não altera configurações) |
 | Funcionário MS | Quase toda a plataforma (prospecção, campanhas, IA, cadências, templates, categorias, conversas); **vê** o que é dele e o dos vendedores, mas só **mexe** no que é dele e no que for compartilhado com ele; não mexe em Configurações |
 | Vendedor | Só os próprios leads, campanhas, tarefas e vendas |
@@ -968,6 +993,12 @@ uma das pessoas abaixo ou "todos". Essas telas abrem com o que é da própria pe
 campanhas a equipe tem e mostra o botão **Ver as campanhas da equipe** (26/11/2026). As **Oportunidades** continuam abertas para a equipe toda (16/11/2026). As telas
 **Renovação** e **Empresas novas** (planilha da certificadora e busca paga na CNPJá) são só de quem as configura
 (administrador e gestor).
+
+**Nos Leads, ver não é mexer** (revisão de 04/12/2026). Na ficha de um lead que a pessoa só vê (ex.: o funcionário, no
+lead de um vendedor), aparece o aviso "Você pode ver este lead, mas não mexer nele" e os botões de mexer somem. Mudar
+o status (também no Pipeline), registrar contato, mandar mensagem, converter, opt-out e excluir os dados ficam com o
+responsável ou com quem está acima dele. Nas ações em lote da lista, os leads que a pessoa só vê ficam de fora, com
+aviso.
 
 Crie usuários em **Configurações > Usuários** (o perfil padrão é Funcionário MS).
 
@@ -1045,7 +1076,9 @@ Categorias de parceiros, Base de conhecimento da IA) e **Segurança** (Registro 
 **Usuários separados por marca:** cada marca tem o seu quadro com as pessoas dela (nome e e-mail, papel, equipe,
 situação). **Editar** abre os campos da pessoa logo abaixo da linha; **+ Nova pessoa** cria a pessoa já na marca do
 quadro (equipe, parceiro e papel precisam ser da mesma marca). A busca no topo acha a pessoa pelo nome ou e-mail. O
-admin master vê todas as marcas (e a plataforma); o administrador de uma marca vê só a dele.
+admin master vê todas as marcas (e a plataforma); o administrador de uma marca vê só a dele. O e-mail é único no
+sistema todo: se já for de uma pessoa de outra marca, aparece o aviso "Este e-mail já é usado no sistema. Fale com o
+suporte da plataforma." (antes dava erro).
 
 ### Permissões (Configurações > Pessoas e acesso, só o administrador)
 
@@ -1115,7 +1148,9 @@ próprio número e dos números compartilhados com ele. O número oficial da API
 **Compartilhar um número:** no cartão do número, **Compartilhar este número** → "Toda a equipe" ou escolha as
 pessoas. O dono do número, o administrador e o gestor escolhem com quem compartilhar; só o dono e o administrador
 conectam, pausam ou desligam. Quem não é o dono não pode se incluir, não pode liberar para toda a equipe e não mexe no
-número (ou no e-mail) de um administrador: isso só o dono ou o admin master.
+número (ou no e-mail) de um administrador: isso só o dono ou o admin master. **"Toda a equipe" vale só para a equipe
+da mesma marca do número**, como no e-mail (revisão de 04/12/2026): quem é de outra marca precisa conectar o próprio
+número ou receber um compartilhado pelo nome; até lá, os WhatsApps de campanha dele esperam e ele recebe o aviso.
 
 **Cada pessoa com o seu e-mail:** em **Contas de e-mail** (Configurações > Comunicação, ou o item **E-mail** do grupo
 Operação do menu para quem não vê as Configurações), cada um pode cadastrar o próprio e-mail @mscertificados.com.br
@@ -1133,7 +1168,10 @@ por exemplo joao@contabil.exemplo.com.br. Em **Contas de e-mail**:
    Locaweb, servidor próprio...).
 2. Outro provedor: copie do painel do provedor o **servidor de envio (SMTP)** e a porta (quase sempre 587 ou 465) e
    o **servidor de leitura (IMAP)** (porta 993). Digite a senha do e-mail. A tela traz os dados do Microsoft 365 e
-   da Hostinger como exemplo.
+   da Hostinger como exemplo. Os dois servidores precisam ser **nomes da internet**: nomes que levam a este servidor
+   ou à rede interna são recusados ao salvar e na hora de usar. A leitura das respostas usa só a porta **993** (IMAP
+   com SSL). Se o teste da leitura não conecta, a tela mostra o servidor e a porta, sem o motivo técnico (revisão de
+   04/12/2026).
 3. Clique em **Salvar** e depois em **Enviar e-mail de teste**.
 4. Logo abaixo aparece **"O domínio ... está pronto para não cair no spam?"**, com SPF, DKIM e DMARC. O que estiver
    "Falta configurar" traz o passo a passo; quem cuida do domínio faz isso em poucos minutos.
@@ -1191,7 +1229,7 @@ permissão, a conta para de enviar na hora.
 | "Sai sozinho depois do WhatsApp desta empresa" | Empresas novas: o e-mail espera o WhatsApp da mesma empresa sair primeiro (o WhatsApp tem prioridade). Não precisa fazer nada |
 | E-mail "[Prospecção MS] ⚠️ ..." | Aviso automático de problema: o próprio e-mail diz o que fazer. Quando resolver, chega o "✅ Resolvido" |
 | (site na internet) "O computador com o WhatsApp Leads está desligado" | O WhatsApp Leads do servidor não está respondendo: avise quem cuida do sistema (no servidor: `systemctl status whatsapp-leads`). A conferência diária do servidor (07:15) também tenta religar. Não abra o WhatsApp Leads em outro computador |
-| (site na internet) Campanha ou busca parada em "Na fila" | Espere 1 minuto. Se continuar, avise quem cuida do sistema: o relógio do servidor (`prospeccao-relogio`) pode estar parado |
+| (site na internet) Campanha ou busca parada em "Na fila" | Espere 1 minuto. Se continuar, avise quem cuida do sistema: o relógio do servidor (`prospeccao-relogio`) pode estar parado (veja **Configurações > Integrações > Relógio das filas**) |
 | A IA não escreve as mensagens | Sem a chave da IA, o sistema usa os templates. Veja `docs/configuracao.md` |
 
 **Seus dados ficam na pasta `dados/`. Não apague essa pasta.** Faça cópia dela de vez em quando (backup).
@@ -1202,8 +1240,20 @@ feita; o servidor guarda as 14 mais novas. O computador que publica o sistema **
 hora, a partir das 08:15) para `dados\backups` e para o Google Drive (`Meu Drive\Backup Sistema MS`). Detalhes em
 [`docs/migracao-hostinger.md`](docs/migracao-hostinger.md), "Cópias fora do servidor".
 - **A senha das cópias** fica no servidor e precisa estar guardada também **fora dele** (gerenciador de senhas,
-  cofre ou papel guardado): sem ela, nenhuma cópia abre. Não mande essa senha por e-mail nem WhatsApp.
-- Cópia atrasada: a conferência diária do servidor (07:15) e os avisos por e-mail avisam.
+  cofre ou papel guardado): sem ela, nenhuma cópia abre (nem as chaves do servidor). Não mande essa senha por e-mail
+  nem WhatsApp.
+- **As chaves do servidor vão junto** (desde 05/12/2026): a cópia da Prospecção leva também
+  `chaves_AAAA-MM-DD.cripto`, com a mesma senha. São essas chaves que abrem as senhas das contas de e-mail, os tokens
+  da Meta e da Assertiva, as chaves Pix e o 2 etapas guardados no sistema, e que fazem valer os links de descadastro
+  dos e-mails já enviados: sem elas, a cópia não serviria num servidor novo. Como a senha das cópias passa a abrir
+  também essas chaves, guarde-a com ainda mais cuidado. Servidor perdido:
+  [`docs/migracao-hostinger.md`](docs/migracao-hostinger.md), item "Servidor novo".
+- **Onde ver:** em **Configurações > Integrações** (Admin Master), a linha da cópia mostra a última cópia e a última
+  vez que ela foi para o Google Drive (selo vermelho **parada há mais de 2 dias**). Uma cópia que chegou pela metade
+  (internet caiu, computador desligado no meio) não vai para o Drive: é baixada de novo na vez seguinte.
+- Cópia atrasada: a conferência diária do servidor (07:15) e os avisos por e-mail avisam. A conferência diária também
+  avisa por e-mail quando as cópias ficam mais de 2 dias sem ir para o Google Drive (o computador que baixa está
+  desligado ou com erro).
 - **Cópia na hora** (antes de uma mudança arriscada): peça a quem cuida do sistema (no servidor:
   `systemctl start prospeccao-copia`). O `fazer_backup.bat` do computador não faz mais cópia: até 04/12/2026 ele
   copiava o banco antigo, de reserva, e não o sistema no ar.
@@ -1213,19 +1263,41 @@ hora, a partir das 08:15) para `dados\backups` e para o Google Drive (`Meu Drive
   sistema** e coloca a cópia escolhida; no fim religa tudo. Se parar no meio, os envios automáticos ficam
   desligados até voltar uma cópia inteira (a tela mostra o comando para religar). A opção 2 volta a cópia só no
   banco deste computador (`dados/banco.db`), para olhar uma cópia antiga sem mexer no sistema no ar.
+  **Cuidado com mensagem repetida:** o que saiu depois da cópia (e-mails e WhatsApps) não está nela, e o relógio
+  religado mandaria de novo. Antes de voltar a cópia, peça a quem cuida do sistema para desligar o relógio
+  (`systemctl disable --now prospeccao-relogio.timer`; o `restaurar_backup.bat` só religa o que estava ligado).
+  Depois, cancele na **Minha fila** o que já tinha saído (os WhatsApps aparecem nas Conversas; os e-mails, na caixa
+  de enviados) e só então religue o relógio (`systemctl enable --now prospeccao-relogio.timer`). Passo a passo em
+  [`docs/migracao-hostinger.md`](docs/migracao-hostinger.md), item "Voltar uma cópia".
 
 **Avisos por e-mail quando algo para:** o sistema confere tudo a cada 5 minutos e manda um e-mail para os
-administradores quando: o WhatsApp Leads (no servidor) para de responder (mais de 15 minutos), um número de WhatsApp
-em uso fica desconectado (mais de 15 minutos), os e-mails da fila não saem, uma rotina dá erro 3 vezes seguidas, o
-banco chega a 80% do tamanho, o backup fica dias sem ser feito ou o agendador fica parado (o aviso chega quando ele
-volta). Também confere o **servidor de licenças do Assinador MS** (desde 26/11/2026): se ele não responder em duas
-conferências seguidas (uns 10 minutos), o aviso vai só para a MS (o Admin Master e os administradores da AR MS), nunca
-para as outras marcas. Enquanto ele estiver fora, quem já entrou no Assinador continua assinando por até 72 horas, mas
-ninguém consegue entrar na conta nem renovar a licença. Quem chama o sistema a cada minuto é o relógio do servidor (o relógio de reserva do computador está desligado desde
-02/12/2026). Quem está fazendo as filas andarem aparece em
-**Configurações > Integrações**, na linha "Relógio das filas". Vem um lembrete a cada 12 horas enquanto o problema durar e outro e-mail quando volta ao normal. O aviso
-também aparece no sino. Quem recebe: os administradores, ou a lista em **Configurações > Geral > Avisos e
-LGPD > "Quem recebe os avisos de problema"**. Para testar: **Configurações > Integrações > Mandar e-mail de teste do aviso**.
+administradores quando: o WhatsApp Leads (que roda no servidor desde 18/11/2026) para de responder (mais de 15
+minutos), um número de WhatsApp em uso fica desconectado (mais de 15 minutos), os e-mails da fila não saem (também
+quando a caixa de envio recusa os e-mails das campanhas por mais de 1 hora, por exemplo com a senha de app trocada ou
+a conta bloqueada), uma rotina dá erro 3 vezes seguidas, o banco chega a 80% do **Tamanho máximo do banco**
+(Configurações > Geral > Avisos e LGPD; padrão 10000 MB), o backup fica dias sem ser feito ou o agendador fica parado
+(o aviso chega quando ele volta).
+- **WhatsApp Leads parado:** o aviso ("WhatsApp parado: o WhatsApp Leads não responde") manda avisar quem cuida do
+  sistema, para conferir o serviço `whatsapp-leads` no servidor. Não abra o WhatsApp Leads num computador: dois
+  ligados disputam os mesmos números.
+- **Caixa de e-mail recusando:** o aviso da caixa de uma pessoa vai para os administradores da marca dela (e para a
+  plataforma); o da caixa principal, só para a plataforma.
+- **Tamanho máximo do banco:** se a tela mostrar **500** (valor antigo do plano grátis do Supabase, que ficou gravado
+  onde a tela já foi salva), troque para **10000** e salve: com 500, o aviso de banco cheio sai cedo demais.
+- **Assinador MS:** também confere o **servidor de licenças do Assinador MS** (desde 26/11/2026): se ele não
+  responder em duas conferências seguidas (uns 10 minutos), o aviso vai só para a MS (o Admin Master e os
+  administradores da AR MS), nunca para as outras marcas. Enquanto ele estiver fora, quem já entrou no Assinador
+  continua assinando por até 72 horas, mas ninguém consegue entrar na conta nem renovar a licença.
+- **Relógio das filas:** quem chama o sistema a cada minuto é o relógio do servidor (`prospeccao-relogio`; o relógio
+  de reserva do computador está desligado desde 02/12/2026). Em **Configurações > Integrações** (Admin Master), a
+  linha "Relógio das filas" mostra a última rodada (selo vermelho **parado há mais de 30 min**). Com o relógio parado,
+  os avisos de dentro do sistema também param (eles rodam junto com o relógio): quem avisa é o **vigia do GitHub**,
+  porque o `/api/saude` passa a responder 503 (revisão de 05/12/2026).
+
+Vem um lembrete a cada 12 horas enquanto o problema durar e outro e-mail quando volta ao normal. O aviso também aparece
+no sino. Quem recebe: os administradores, ou a lista em **Configurações > Geral > Avisos e LGPD > "Quem recebe os avisos
+de problema"**. Para testar: **Configurações > Integrações > Mandar e-mail de teste do aviso**. Quem é de uma marca vê
+ali só os administradores da marca dele, e o e-mail de teste vai só para eles.
 
 Testes automáticos: dois cliques em `testar.bat` (não mexe nos seus dados).
 

@@ -1,6 +1,6 @@
 # Renovação (avisos de vencimento do certificado)
 
-Pedido da Maria em 12/11/2026: "um espaço para renovação, com as mesmas funcionalidades das Empresas novas, só que a
+Pedido de `<responsável>` em 12/11/2026: "um espaço para renovação, com as mesmas funcionalidades das Empresas novas, só que a
 base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renovacao.py` + `app/templates/renovacao.html`
 (tela `/renovacao`, menu "Renovação"). Testes em `testes/test_renovacao.py`. Manual: LEIAME, seção "Renovação".
 
@@ -16,7 +16,7 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    Excel perde o zero da frente: `_documento` devolve (CPF com 11, CNPJ com 14).
    **Ponto e Unidade** (26/11/2026): as colunas Ponto e Unidade do relatório vão para `Certificado.ponto`/`unidade`.
    Na planilha da MS de 26/11, 173 dos 746 certificados eram do ponto GILBERTO CONTABIL, cujos clientes não devem
-   receber os avisos (pedido da Maria). No quadro 4, **Pontos de atendimento que não recebem avisos**
+   receber os avisos (pedido de `<responsável>`). No quadro 4, **Pontos de atendimento que não recebem avisos**
    (`renov_pontos_fora`, por marca, `normalizar_pontos`). Vale o nome do ponto ou o da unidade, sem diferença de
    acento e maiúscula (`no_ponto_fora`). Esses certificados ficam na lista ("Ponto fora dos avisos", em
    `situacao_na_tela`), mas `a_avisar` os tira de tudo que monta campanha ("Montar campanha", "todos da planilha" e a
@@ -24,17 +24,17 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    avisos"). Certificado importado antes disso fica sem ponto até a planilha ser importada de novo. Testes:
    `testes/test_renovacao_pontos.py`.
 2. **Contato** (`dados_do_registro`): WhatsApp = primeiro celular (11 dígitos com o 9) entre o telefone da pessoa e o
-   da empresa; e-mail = o da pessoa, senão o da empresa. Só da planilha (pedido da Maria): nada é buscado em outro
+   da empresa; e-mail = o da pessoa, senão o da empresa. Só da planilha (pedido de `<responsável>`): nada é buscado em outro
    lugar.
 3. **Campanha** (`criar_campanha`, "Montar campanha agora" com 10/20/30/40/50/100 contatos, "Montar com todos da
    planilha" = `criar_campanha(ate=ATE_TODOS, desde=inicio_da_ultima_planilha(db))`: os ativos fora de campanha da
    ÚLTIMA planilha importada da marca (`importar` grava `renov_ultima_importacao_em`, por marca; `a_avisar(desde=)`
    filtra `importado_em`), de qualquer mês; a tela mostra o período (1º e último vencimento) e conta na marca em que a
-   campanha vai ser montada (`ar_de_quem_monta`); pedido da Maria em 26/11/2026, ou `rodada_diaria`):
+   campanha vai ser montada (`ar_de_quem_monta`); pedido de `<responsável>` em 26/11/2026, ou `rodada_diaria`):
    certificados `Ativo`, sem campanha, sem `fora_motivo`, vencendo de amanhã até 30 dias (`a_avisar`), **agrupados por
    contato** (`agrupar`: chave = WhatsApp, senão e-mail). Na planilha de 12/11/2026 um número aparece em 57
    certificados: um aviso por certificado seria spam. Fica de fora (`motivo_de_fora`, as mesmas regras de
-   `cadencias.aplicar`) só quem pediu SAIR ou foi anonimizado (grava `fora_motivo`). Desde 26/11/2026 (pedido da Maria:
+   `cadencias.aplicar`) só quem pediu SAIR ou foi anonimizado (grava `fora_motivo`). Desde 26/11/2026 (pedido de `<responsável>`:
    "se eu mandei 746, é para você criar campanha para os 746 certificados, tanto de CPF quanto de CNPJ") o cliente
    atendido por alguém da equipe, que já respondeu, marcado como Perdido ou que já recebe os avisos de outro
    certificado (ex.: na piloto) também recebe os avisos dos certificados novos: na planilha de jan-mar/2027 da MS eram
@@ -55,8 +55,8 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    segundo plano ficam na AR da campanha (`isolamento.no_trabalho_da_ar`). O número gravado na campanha só é o da
    configuração (`renov_conexao`) se quem monta puder disparar por ele; senão fica no automático.
 4. **Avisos** (`datas_dos_avisos`): 30, 15, 5 e 1 dia antes do vencimento do PRIMEIRO certificado do contato. Fim de
-   semana vem para a sexta antes. Quem entra tarde começa pelo aviso da **etapa dos dias que faltam** (pedido da
-   Maria em 19/11/2026: "se o certificado vence dia 20/11, não envie a primeira mensagem, mas a de acordo com os dias
+   semana vem para a sexta antes. Quem entra tarde começa pelo aviso da **etapa dos dias que faltam** (pedido de
+   `<responsável>` em 19/11/2026: "se o certificado vence dia 20/11, não envie a primeira mensagem, mas a de acordo com os dias
    que faltam"), hoje (ou no próximo dia útil), e recebe só os seguintes que cabem com pelo menos 2 dias entre eles
    (`INTERVALO_MINIMO_DIAS`). A etapa (`etapa_do_dia`) é a mais adiantada entre o último aviso cujo dia já chegou (como
    para quem está desde o começo) e a dos dias que faltam (12, 6, 3 e 1: faltam 7 a 12 = 1º aviso, 4 a 6 = lembrete, 2
@@ -104,21 +104,21 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
 8. **Parar** (`encerrar_toques`, chamado pelas filas e pela rotina de hora em hora): aviso de certificado que venceu
    ou foi marcado Renovado / Não renovará / Avisos cancelados é cancelado. `mudar_situacao` (botões da tela):
    Renovado/Não renovará/"Cancelar avisos" (status `Avisos cancelados`, em `ENCERRADOS`, aba "Avisos cancelados";
-   pedido da Maria em 13/11/2026) cancela os avisos pendentes do contato (se ele tiver outro certificado ativo na mesma campanha, os avisos passam a
+   pedido de `<responsável>` em 13/11/2026) cancela os avisos pendentes do contato (se ele tiver outro certificado ativo na mesma campanha, os avisos passam a
    seguir esse outro); Reabrir: se nenhum aviso em andamento do contato o inclui (`certificados_do_aviso`), ele volta a
    guiar os avisos da onda dele (os guiados por um certificado que vence até `janela` dias depois dele); sem nenhum, ou
    com a campanha acabada, volta para a fila (revisão de 04/12/2026: antes, com outros avisos do contato na campanha,
    ficava preso a ela sem aviso nenhum; `test_reabrir_devolve_os_avisos_ao_certificado`). Certificado vencido (status `Vencido` ou `Ativo` com a data
    passada; aba Vencidos) também mostra Renovado e Não vai renovar (sem Cancelar avisos: vencido não recebe aviso;
-   pedido da Maria em 17/11/2026, `test_certificado_vencido_tambem_pode_ser_marcado_renovado`). Cancelar a campanha devolve à fila quem não
+   pedido de `<responsável>` em 17/11/2026, `test_certificado_vencido_tambem_pode_ser_marcado_renovado`). Cancelar a campanha devolve à fila quem não
    recebeu nenhum aviso (`liberar_da_campanha`); excluir marca `fora_motivo` em quem já recebeu (`antes_de_excluir`).
-   **Pesquisa na lista** (pedido da Maria em 16/11/2026): `GET /renovacao?q=` filtra os certificados já carregados para
+   **Pesquisa na lista** (pedido de `<responsável>` em 16/11/2026): `GET /renovacao?q=` filtra os certificados já carregados para
    a tela (nenhuma consulta a mais no banco), em todas as abas (`rotas/renovacao._na_busca`): só números (3 ou mais,
    com ou sem pontos/traços) procuram no CNPJ/CPF, WhatsApp, telefone e protocolo; com letras, cada palavra (sem
    acento e sem maiúscula) em cliente, responsável, e-mail, certificado, parceiro, protocolo ou CNPJ. Os botões da linha
    mandam `q` junto e voltam para a mesma pesquisa (`_endereco_da_lista`). Teste:
    `test_campo_de_pesquisa_acha_o_certificado_em_todas_as_abas`.
-9. **Arte do aviso** (pedido da Maria em 12/11/2026: "pegue o HTML e vá atualizando para cada cliente"): a arte
+9. **Arte do aviso** (pedido de `<responsável>` em 12/11/2026: "pegue o HTML e vá atualizando para cada cliente"): a arte
    é a do site, `https://mscertificados.com.br/interno/aviso-vencimento` (canvas 1080 x 1350). Com `renov_arte` = 1
    (padrão), `arte_do_toque` monta os dados do toque (`tarefa`, `modelo` cnpj/cpf, `tipo` A1/A3, `nome`, `doc`, `data`)
    só para contato com UM certificado ativo na campanha (com vários, a lista vai no texto). `sdr.enviar_whatsapp_conectado`
@@ -126,12 +126,12 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    computador do WhatsApp Leads (`app/arte_aviso.py` lá) baixa a página do site (de novo a cada 6 h; última cópia boa
    se o site cair), injeta os dados, escreve "FALTAM N DIAS" ao lado de "AVISO DE VENCIMENTO" e exporta o próprio
    canvas pelo Google Chrome sem janela (`--dump-dom`; o Edge não serve). A imagem sai com o texto de legenda, PARA
-   TODOS (também contato frio: risco aceito pela Maria; nas outras campanhas a imagem continua só para quem já
+   TODOS (também contato frio: risco aceito por `<responsável>`; nas outras campanhas a imagem continua só para quem já
    conversou). Uma cópia volta em `POST /api/ponte/arte/<id da ponte>` (senha da ponte) → `ArteAviso` (guardada
    `DIAS_GUARDANDO_ARTE` dias, `limpar_artes` na rotina de hora em hora; fora do backup) e vai no e-mail do mesmo
    aviso, dentro do HTML (`email_com_arte`, `cid:arte-aviso`, multipart/related em `email_smtp.enviar(imagens=)`).
    Sem Chrome ou com erro, sai só o texto; a tela avisa quando nenhuma arte voltou em 7 dias (`situacao_das_artes`).
-   **Arte de cada marca** (pedido da Maria em 23/11/2026: "coloque um campo editável"): campo **Endereço da arte do
+   **Arte de cada marca** (pedido de `<responsável>` em 23/11/2026: "coloque um campo editável"): campo **Endereço da arte do
    aviso** no quadro 4 (`#arte-url`), um por AR (`renov_arte_url` em `banco.CHAVES_DA_AR`, gravado por
    `banco.gravar_config_da_ar` na AR da tela, `_ar_da_renovacao`). Só o Admin Master troca (quem abre a página, com os
    dados do cliente, é o servidor); os outros veem o endereço. `url_da_arte(db, ar)` lê só o valor próprio da AR
@@ -144,11 +144,11 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    (`www-<site>.filesusr.com/html/...`, achado nos dados da página, módulo `thunderbolt-features` em
    `siteassets.parastorage.com`): grava o endereço da ferramenta (o site do Grupo Certy é Wix, 23/11/2026; se eles
    mudarem o HTML incorporado, o endereço pode mudar: colar a página de novo).
-   **Dono e número de cada AR** (23/11/2026): salvar o quadro 4 dentro do Grupo Certy apagou o dono (Paulo Lucas) e o
+   **Dono e número de cada AR** (23/11/2026): salvar o quadro 4 dentro do Grupo Certy apagou o dono (um administrador da AR MS) e o
    número dos disparos da MS, porque a tela dentro de uma AR só lista as pessoas e os números dela e os dois eram da
    plataforma. `renov_dono_id` e `renov_conexao` entraram em `banco.CHAVES_DA_AR`; as rotas da Renovação trabalham na
    AR da tela (`_na_ar_da_renovacao`: o Admin Master fora das ARs mexe nos da AR MS) e a `rodada_diaria` lê os da AR
-   MS. **Desde 24/11/2026 (pedido da Maria: "só separe a parte de renovação, que cada uma tem a sua base de dados
+   MS. **Desde 24/11/2026 (pedido de `<responsável>`: "só separe a parte de renovação, que cada uma tem a sua base de dados
    interna") todo o resto também é de cada marca**: `renov_ativo`, `renov_hora`, `renov_maximo_dia`, `renov_canais`,
    `renov_arte`, `renov_email_html`, `renov_dias`, `renov_hora_inicio`, `renov_hora_fim`, `renov_feriados`,
    `renov_ativo_desde`, `renov_mensagens`, `renov_ultima_rodada`, `renov_ultimo_resultado` e `renov_ultima_importacao`
@@ -163,12 +163,12 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    feriados da 2ª onda (`montar_ondas`, em `campanhas._montar`) agora vêm da marca da campanha (`usar_config_da_ar`
    com `camp.tenant_id`). A aprovação dias depois (`reajustar_na_aprovacao`, em `campanhas.aprovar` com
    `config_da_ar`) conta as datas com os dias da marca, mesmo aprovada pelo Admin Master fora das marcas.
-   Testes: `testes/test_renovacao_montagem_da_marca.py`. **Área de montar** (26/11/2026, pedido da Maria: "ajuste
+   Testes: `testes/test_renovacao_montagem_da_marca.py`. **Área de montar** (26/11/2026, pedido de `<responsável>`: "ajuste
    melhor essa área de criar as campanhas de renovação"; o Grupo Certy tinha ligado a campanha automática às 08:45, e
    ela não roda lá): `renovacao.automatica_na_ar(db, ar)` diz se a `rodada_diaria` roda para a marca (hoje só a AR
    principal, `marca.ar_padrao`). Nas outras, o quadro 4 não mostra o liga/desliga, o horário, o "Começar em" nem o
    máximo, e salvar grava `renov_ativo` = 0 sem mexer em `renov_hora`/`renov_ativo_desde`/`renov_maximo_dia`.
-   **Quadro 4 em blocos** (26/11/2026, pedido da Maria: "melhore essa área de configuração pois está muito confuso"):
+   **Quadro 4 em blocos** (26/11/2026, pedido de `<responsável>`: "melhore essa área de configuração pois está muito confuso"):
    título "4. Como os avisos saem", resumo **Como está hoje** (dias, horário, canais, quem assina, campanha do dia, só
    com o que está salvo) e os blocos `#quando` (dias, horário, outros feriados), `#por-onde` (canais, quem assina, API
    oficial, número QR: com o oficial ligado, "de reserva"), `#junto` (arte, e-mail com a marca, endereço da arte num
@@ -185,7 +185,7 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    da tela) mandam `"url"` junto; o WhatsApp Leads confere de novo (`arte_aviso.endereco_da_arte`) e guarda uma cópia
    por página. Sem a arte na tela, o "Arte do aviso junto" vai escondido no formulário (salvar o quadro 4 numa AR sem
    arte não desliga a arte da MS: `renov_arte` é da plataforma). Testes: `testes/test_arte_por_marca.py`.
-10. **Área de teste** (`POST /renovacao/testar`, `enviar_teste`; pedido da Maria em 12/11/2026, "igual à da IA SDR",
+10. **Área de teste** (`POST /renovacao/testar`, `enviar_teste`; pedido de `<responsável>` em 12/11/2026, "igual à da IA SDR",
     com a opção de mandar a arte): manda os avisos (o 1º, um deles ou os 4) para o WhatsApp ou o e-mail de quem testa,
     com "[TESTE · cliente · aviso]" no começo, pelo número/conta de quem assina as campanhas (`dono`, senão quem
     testa). O contato vem de `contato_do_teste`: o cliente escolhido (com os outros certificados do mesmo contato que
@@ -193,13 +193,13 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
     fictício (`EXEMPLO_TESTE`, vence em 30 dias). Com "Mandar a arte junto", o WhatsApp vai pela ponte com
     `arte = {"teste": id do certificado, ...}` (sem `tarefa`), `manual=True`. O teste de e-mail leva a arte que voltou do
     teste de WhatsApp do mesmo cliente na última hora (`arte_do_teste_no_email`). Não mexe em campanha nem certificado.
-11. **Número do WhatsApp** (pedido da Maria em 12/11/2026, depois que o teste dela saiu pelo "principal" em MODO
+11. **Número do WhatsApp** (pedido de `<responsável>` em 12/11/2026, depois que o teste dela saiu pelo "principal" em MODO
     TESTE, que só simula): `renov_conexao` (tela, só com `campanhas.escolher_numero`) é gravado em cada campanha nova
     (`Campanha.conexao_id`, troca na página da campanha). Vazio = `numero_automatico`: o número de quem assina ou um
     compartilhado, preferindo SEMPRE um conectado por QR a um em modo teste. No teste, o número escolhido no quadro
     (`conexao_teste`) vale como foi escolhido e a tela avisa quando ele está em modo teste (`numero_em_modo_teste`).
     `numeros_para_escolher` lista todos com conectado/modo teste. A área de teste é o 1º quadro da tela.
-12. **Dias, horário e início configuráveis** (piloto da Maria de 13/11/2026 a 01/01/2027): `renov_dias` (4 dias,
+12. **Dias, horário e início configuráveis** (piloto de `<responsável>` de 13/11/2026 a 01/01/2027): `renov_dias` (4 dias,
     `dias_aviso`, padrão 30,15,5,1; piloto 12,6,3,1) — `janela` = o 1º dia (quem entra na campanha), `nomes_dos_avisos`
     nas telas; `renov_hora_inicio` (`hora_inicio`, ex.: 10:00) vai como `hora_minima` para `cadencias.aplicar` →
     `dia_e_hora_futuros`/`hora_natural`/`depois_de(minimo=)` e na aprovação (`campanhas._hora_minima`,
@@ -209,12 +209,12 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
     `montar_ondas` (aplicar com `permitir_em_andamento`), cada aviso com o `certificado_id` da onda (arte e "Renovado"
     por onda: `arte_do_toque` e `mudar_situacao` olham só a onda do aviso). Os textos terminam com "Se você já renovou,
     pode desconsiderar esta mensagem."
-13. **Onde aparece** (pedido da Maria em 13/11/2026: "preciso dela como renovação"): a campanha de renovação é uma
+13. **Onde aparece** (pedido de `<responsável>` em 13/11/2026: "preciso dela como renovação"): a campanha de renovação é uma
     `Campanha` com `tipo="renovacao"`, aberta na página comum `/campanhas/<id>`, mas a página marca o menu Renovação, mostra
     "Campanha de Renovação" no topo (sem cidade/tom da IA SDR) e o "Voltar" leva à tela Renovação
     (`rotas/sdr.AREAS_DAS_CAMPANHAS`; Empresas novas: igual, para a tela delas). A lista da IA SDR (`/campanhas`) não
     mostra campanhas de renovação: elas ficam no quadro "Campanhas de renovação" da tela Renovação.
-14. **Só em dia comercial** (pedido da Maria em 13/11/2026: "segunda a sexta das 10:00 - 18:00"):
+14. **Só em dia comercial** (pedido de `<responsável>` em 13/11/2026: "segunda a sexta das 10:00 - 18:00"):
     `fora_do_horario(db, momento, margem_minutos)` devolve o motivo no sábado/domingo, antes de `hora_inicio`
     (`renov_hora_inicio`) ou a partir de `hora_fim` (`renov_hora_fim`, padrão 18:00) menos a margem. As filas
     (`campanhas.processar_fila` e `processar_fila_whatsapp`, este com `MARGEM_WHATSAPP_MINUTOS`=10, porque o WhatsApp
@@ -238,7 +238,7 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
     Desde 18/11/2026 valem também os feriados do estado e da cidade de quem é a campanha (`dias_sem_envio(db, pessoa)`,
     `app/feriados.py`, Configurações > Feriados): na montagem (`criar_campanha` → `datas_da_campanha(pessoa=)`), na
     aprovação (`reajustar_na_aprovacao`) e em `remarcar_feriados` (cada campanha com os feriados do dono dela).
-    **E-mail no dia do WhatsApp** (pedido da Maria em 26/11/2026; antes, desde 13/11, só o e-mail que passaria do
+    **E-mail no dia do WhatsApp** (pedido de `<responsável>` em 26/11/2026; antes, desde 13/11, só o e-mail que passaria do
     vencimento voltava): `emails_no_dia_do_whatsapp(db, camp)` (no fim da montagem e na aprovação, com o horário e os
     feriados da marca da campanha) põe o e-mail de cada aviso no dia do WhatsApp do mesmo aviso, umas 2 h depois dele
     ou, se isso passar do horário, logo depois dele (`cadencias.depois_de(..., mesmo_dia=True)`: 3 a 8 minutos depois,
@@ -246,7 +246,7 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
     WhatsApp do fim da tarde ia para o dia útil seguinte: na campanha 127 do Grupo Certy (avisos até as 17:30), o do
     último aviso caía no dia do vencimento. `reajustar_na_aprovacao` e `remarcar_feriados` usam a mesma regra. Teste:
     `test_email_do_aviso_sai_no_dia_do_whatsapp`. As Empresas novas continuam com o dia útil seguinte.
-    **Aprovar na tela** (pedido da Maria em 13/11/2026): a tela Renovação mostra no topo a campanha
+    **Aprovar na tela** (pedido de `<responsável>` em 13/11/2026): a tela Renovação mostra no topo a campanha
     `aguardando_aprovacao` com o botão (e a lista de campanhas também); o formulário manda `voltar=/renovacao` e
     `rotas/sdr.acao_campanha` volta para lá (só endereços de `AREAS_DAS_CAMPANHAS`). A página da campanha de renovação
     tem o botão na faixa "APROVAÇÃO NECESSÁRIA".
@@ -254,13 +254,13 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    (`empresas_novas.e_lead_de_venda` inclui a origem "Renovação"). No WhatsApp Leads o contato ganha a etiqueta da IA
    SDR (a Atendente IA de lá não responde). Cliente que diz que já renovou: descartar a oportunidade com o motivo
    **Já renovou** marca o certificado como Renovado (`rotas/sdr._ja_renovou` + `ativos_do_lead`; só com um certificado
-   ativo no contato, senão avisa para marcar na tela; pedido da Maria em 16/11/2026).
+   ativo no contato, senão avisa para marcar na tela; pedido de `<responsável>` em 16/11/2026).
    **Resposta para só os avisos daquele certificado** (26/11/2026): `leads_servico.cancelar_tarefas_de_prospeccao`
    cancela os avisos de renovação só das ondas (campanha + certificado guia) de que o cliente já recebeu algum aviso
    (`ondas_ja_avisadas`; o botão tocado informa a onda dele em `ondas=`); os de um certificado de que ele ainda não foi
    avisado continuam (`aviso_de_certificado_novo`; também nos rascunhos de `sdr._equipe_cuida`). `tudo=True` (opt-out
    de verdade, exclusão de dados) cancela todos.
-   **SAIR só daquela renovação** (pedido da Maria em 26/11/2026, "SAIR só do certificado": "você para de mandar os
+   **SAIR só daquela renovação** (pedido de `<responsável>` em 26/11/2026, "SAIR só do certificado": "você para de mandar os
    avisos referente àquela determinada empresa, mas não deixe de avisar das novas que vem para frente"; ela foi avisada
    do risco: regra do WhatsApp, LGPD e denúncias contra o número oficial). `renovacao.aviso_respondido(db, leads,
    canal, conexao=, pelo_qr=)` = a última mensagem enviada ao número pelo canal e pelo caminho da resposta (sem as
@@ -318,7 +318,7 @@ Configurações (`renov_*`): `renov_ativo`, `renov_hora`, `renov_maximo_dia`, `r
 
 ## Permissões
 
-Grupo **Renovação** nas permissões (desde 26/11/2026, pedido da Maria: ele não aparecia nas Exceções por pessoa):
+Grupo **Renovação** nas permissões (desde 26/11/2026, pedido de `<responsável>`: ele não aparecia nas Exceções por pessoa):
 `renovacao.ver` abre a tela Renovação (e o item do menu); `renovacao.gerenciar` importa a planilha, monta, testa,
 muda textos e configurações e a situação de cada certificado. Administrador e gestor por padrão; para liberar a outra
 pessoa: Configurações > Exceções por pessoa > PERMITIR. Antes vinha dentro de `campanhas.configurar`, que ficou só

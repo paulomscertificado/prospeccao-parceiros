@@ -12,7 +12,7 @@ dos detalhes como veio; `--cta` (botões de ação e escolhas marcadas) = cor do
 segunda barra; `--sobre-destaque` = a letra em cima da cor dos detalhes, escura ou branca). O verde de
 "deu certo" (selos OK, avisos de sucesso) não muda. Sem marca própria = as cores de sempre. Logo da AR em
 `/marca/logo/<ar>/<assinatura>?v=<versão>`; sem logo, o nome curto em texto. A tela de entrada é neutra.
-Logo da plataforma (28/11/2026, pedido da Maria: "quero a logo marca da MS bem bonita aqui"): o Admin Master fora
+Logo da plataforma (28/11/2026, pedido de `<responsável>`: "quero a logo marca da MS bem bonita aqui"): o Admin Master fora
 das ARs vê o logo da linha `marca.AR_DA_PLATAFORMA` (0) de `marcas_ar` (Configurações > Marca, fora das ARs;
 `marca.salvar_logo_da_plataforma`), em `/marca/logo/0/...`; sem ele, o nome `plataforma_nome` em texto, sem o
 rótulo ao lado (`.menu-cima.plataforma.sem-logo`). Com o logo, o rótulo volta, como nas marcas. A tela de entrada
@@ -25,7 +25,7 @@ sobre a cor do menu: branco e com fundo transparente (Configurações > Marca > 
 
 ## Menu na barra de cima (27/11/2026)
 
-Pedido da Maria: "altere a visualização do sistema para como está mostrando as imagens". Vale para todas as ARs, com
+Pedido de `<responsável>`: "altere a visualização do sistema para como está mostrando as imagens". Vale para todas as ARs, com
 as cores, a fonte e o logo de cada uma; nenhuma cor de marca fica escrita no CSS. O menu lateral saiu.
 
 - `templates/_menu_cima.html`, incluído por `base.html`. Grupos e telas vêm de `web.menu_em_grupos` (`GRUPOS_DO_MENU`;

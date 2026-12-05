@@ -23,7 +23,7 @@ uma mudança localizada: uma coluna `empresa_id` nos registros e mais uma condi�
 **Ordem de decisão:** módulo desligado → NEGAR do usuário → PERMITIR do usuário → papel → nega.
 
 Regras fixas de segurança:
-- **Admin master** (`Usuario.master`; pedido da Maria em 13/11/2026, depois de validar a escalada de privilégio):
+- **Admin master** (`Usuario.master`; pedido de `<responsável>` em 13/11/2026, depois de validar a escalada de privilégio):
   quem fez o primeiro acesso (na MS, `<dono do sistema>`; `autorizacao.garantir_master` marca o administrador ativo mais
   antigo se faltar). Só ele cria ou promove administradores e dá papéis/permissões de administração (`SENSIVEIS`);
   o cadastro, a senha, o 2FA e as permissões dele só ele altera; os de outro administrador (ou de quem tem poder de
@@ -43,7 +43,7 @@ Regras fixas de segurança:
 - `usuarios.perfil` continua sendo o **tipo base** (decide portal × equipe e 2FA); `papel_id` só é usado por papéis
   criados na tela.
 
-- `oportunidades.ver` não tem alcance desde 16/11/2026 (pedido da Maria: "deixe aberto para toda equipe ver"): quem
+- `oportunidades.ver` não tem alcance desde 16/11/2026 (pedido de `<responsável>`: "deixe aberto para toda equipe ver"): quem
   tem a permissão vê e atende todas as oportunidades da AR. A ficha do lead continua no alcance de `leads.ver` e o
   "Assumir lead" da ficha no de `leads.editar`.
 
@@ -68,7 +68,7 @@ com o aviso apontando o Painel master).
 
 ## Hierarquia (17/11/2026)
 
-Pedido da Maria: "quero que quem for acima veja as coisas de quem está abaixo". O nível vem do tipo base do papel
+Pedido de `<responsável>`: "quero que quem for acima veja as coisas de quem está abaixo". O nível vem do tipo base do papel
 (`autorizacao.NIVEIS`: administrador 4 > gestor 3 > funcionário 2 > vendedor 1 > parceiro 0; papel criado na tela = o
 nível do papel de que foi copiado; o admin master fica acima de todos). O alcance `abaixo` ("Eu e quem está abaixo")
 alcança os registros da própria pessoa e os de quem tem nível menor, na mesma AR, inclusive de quem já saiu
@@ -88,7 +88,7 @@ outras pessoas (`autorizacao.escolhe_de_quem`) e listam só elas (`autorizacao.p
 que é da própria pessoa ("Só as minhas"). Lista de Campanhas vazia para quem alcança outras pessoas: o aviso diz quantas
 campanhas a equipe tem (não arquivadas, sem as da Renovação para quem abre a tela Renovação, `_sem_as_da_renovacao`) e
 leva a elas pelo botão "Ver as campanhas da equipe" (`?ver=todas&de=todos`; `rotas/sdr.lista_campanhas`, `da_equipe`).
-Pedido da Maria em 26/11/2026: o usuário novo do Jefferson (Grupo Certy) abriu em "Só as minhas", ainda sem campanhas,
+Pedido de `<responsável>` em 26/11/2026: o usuário novo de uma pessoa do Grupo Certy abriu em "Só as minhas", ainda sem campanhas,
 trocou a pessoa com a aba "Arquivadas" aberta e achou que não via as da equipe. Teste:
 `test_hierarquia.test_lista_vazia_leva_as_campanhas_da_equipe`.
 
@@ -105,7 +105,7 @@ dos vendedores. Teste: `testes/test_revisao_sdr_c1.py`.
 
 **Renovação e Empresas novas** valem para a AR toda (planilha da certificadora, busca paga na CNPJá). As Empresas
 novas (tela, textos, "Buscar agora") exigem `campanhas.configurar`. A **Renovação tem grupo próprio** desde
-26/11/2026 (pedido da Maria: "o módulo de renovação não está aparecendo" nas Exceções por pessoa; antes vinha
+26/11/2026 (pedido de `<responsável>`: "o módulo de renovação não está aparecendo" nas Exceções por pessoa; antes vinha
 dentro de `campanhas.configurar`, e dar a Renovação a alguém dava também a busca paga): `renovacao.ver` abre a tela
 e `renovacao.gerenciar` mexe nela (planilha, "Montar", teste, textos, configurações e a situação dos
 certificados). As três são de administrador e gestor por padrão. A separação (`autorizacao._separar_renovacao`, uma

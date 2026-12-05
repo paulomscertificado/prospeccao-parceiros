@@ -16,7 +16,7 @@ Pensado para a escala da MS (milhares de leads, dezenas de usuários). Para deze
 ativos ou vários servidores: mover buscas e enriquecimento para uma fila (RQ/Celery) e os limitadores de
 pedidos para Redis.
 
-**Trava da entrada** (26/11/2026, pedido da Maria: a Thamires errou a senha, a entrada travou e ninguém sabia da
+**Trava da entrada** (26/11/2026, pedido de `<responsável>`: uma administradora do Grupo Certy errou a senha, a entrada travou e ninguém sabia da
 trava): 5 erros em 15 minutos (senha: mesmo IP + e-mail; código do celular: mesma pessoa) travam a entrada por
 15 minutos (`seguranca.trava_de_entrada`, `registrar_tentativa_errada`, `zerar_tentativas`). Os erros ficam no
 banco (tabela `tentativas_erradas`, só o SHA-256 da chave, sem e-mail nem IP; as de mais de 1 dia saem), iguais nos
@@ -97,7 +97,7 @@ Detalhes em [ia-sdr.md](ia-sdr.md).
 ## Segurança
 
 - Senhas: PBKDF2-SHA256 com sal; troca de senha derruba as outras sessões (`versao_sessao`).
-- Senha provisória (26/11/2026, pedido da Maria: "toda vez que ele entrar no sistema pela primeira vez, mande ele
+- Senha provisória (26/11/2026, pedido de `<responsável>`: "toda vez que ele entrar no sistema pela primeira vez, mande ele
   trocar a senha"): a senha que o administrador escolhe para outra pessoa (pessoa nova ou "Nova senha" em
   Configurações > Usuários, `rotas/admin.salvar_usuario`; a própria senha trocada ali não conta) e a do
   `redefinir_senha.py` deixam `Usuario.senha_provisoria` ligado. Com ele, `seguranca.usuario_logado` levanta

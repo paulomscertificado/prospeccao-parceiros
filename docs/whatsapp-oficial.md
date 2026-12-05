@@ -1,6 +1,6 @@
 # API oficial do WhatsApp (Plataforma do WhatsApp Business, da Meta)
 
-Pedido da Maria em 16/11/2026: trocar aos poucos o WhatsApp por QR code (WhatsApp Leads, não oficial, risco de
+Pedido de `<responsável>` em 16/11/2026: trocar aos poucos o WhatsApp por QR code (WhatsApp Leads, não oficial, risco de
 banimento, teto de 20 contatos frios por número por dia) pela API oficial da Meta. Documentação da Meta:
 <https://developers.facebook.com/documentation/business-messaging/whatsapp/overview>.
 
@@ -12,15 +12,15 @@ app WhatsApp Business: provavelmente coexistência, o app continua no celular), 
 únicos em 7 dias com alta qualidade). Cobrança da conta em USD. Esse número não está no WhatsApp Leads.
 
 **17/11/2026:** a conta do Facebook de `<dono do sistema>`, única administradora do portfólio da MS, tem restrição definitiva
-de publicidade e não liga app nem adiciona pessoas. Decisão da Maria: a API vai para um **portfólio novo no Facebook de
-Carol, com um número novo** (no modelo novo de contas da Meta, número não muda de portfólio). Em 18/11/2026 a Maria
-começou a montar o portfólio pela conta de Carol (passo a passo abaixo); nada salvo ainda no sistema.
+de publicidade e não liga app nem adiciona pessoas. Decisão de `<responsável>`: a API vai para um **portfólio novo no Facebook de
+outra pessoa, com um número novo** (no modelo novo de contas da Meta, número não muda de portfólio). Em 18/11/2026 `<responsável>`
+começou a montar o portfólio pela conta dessa pessoa (passo a passo abaixo); nada salvo ainda no sistema.
 
 ## Regras da Meta que mudam o jeito de prospectar
 
 - **Aceitação (opt-in)**: só pode receber mensagem da empresa quem deu o número e aceitou receber mensagens dela
   (<https://developers.facebook.com/documentation/business-messaging/whatsapp/getting-opt-in>). Renovação (clientes)
-  encaixa; Empresas novas e parceiros frios não têm aceite (decisão pendente da Maria).
+  encaixa; Empresas novas e parceiros frios não têm aceite (decisão pendente de `<responsável>`).
 - **Primeira mensagem só com modelo aprovado** (`type: template`); texto livre só na janela de 24 h depois da
   última mensagem do contato.
 - **Limite por portfólio** (todas as contas e números dele juntos): 250 → 2.000 (empresa verificada) → 10.000 →
@@ -36,7 +36,7 @@ começou a montar o portfólio pela conta de Carol (passo a passo abaixo); nada 
 | 2 | Modelos do WhatsApp (criar, mandar para aprovação, acompanhar) e ligação dos toques da **Renovação** aos modelos (utilidade) | **no ar (16/11/2026)**, desligado até a Meta aprovar e o admin ligar |
 | 3 | Cópia das conversas oficiais (tela **API Oficial**) | **no ar (21/11/2026)** |
 | 3b | Responder dentro da janela de 24 h pela API (IA SDR, envio manual pela tela API Oficial) | a fazer |
-| 4 | Campanhas de parceiros/Empresas novas pela API (depende da decisão sobre o opt-in) | decisão da Maria |
+| 4 | Campanhas de parceiros/Empresas novas pela API (depende da decisão sobre o opt-in) | decisão de `<responsável>` |
 | 5 | White label: a plataforma como Provedor de Tecnologia da Meta e Cadastro Incorporado (cada AR liga o próprio número) | depois da validação |
 
 ## Etapa 1 (no ar)
@@ -67,7 +67,7 @@ começou a montar o portfólio pela conta de Carol (passo a passo abaixo); nada 
   e o webhook completa a conta que estiver sem ID (`contas_por_numero`: o `entry.id` de cada evento). É o que o "Início rápido" do app faria; ele cria um número de teste e,
   para a MS, foi travado pela Meta em 16/11/2026 ("impedido temporariamente"): não é preciso usá-lo. A situação
   guarda `app_ligado` e os `avisos` (mostrados na tela).
-- **Ativar o número** (pedido da Maria em 18/11/2026): número novo precisa ser **registrado** na Cloud API
+- **Ativar o número** (pedido de `<responsável>` em 18/11/2026): número novo precisa ser **registrado** na Cloud API
   (`POST /{phone_number_id}/register` com `messaging_product` e `pin` de 6 números, a verificação em duas etapas do
   número). A Meta só aceita pela API, não pelo Gerenciador do WhatsApp nem pelo painel do app, e conta 10 pedidos por
   número a cada 72 h (erro 133016). Tela: quadro "Ativar o número na Meta" (`#ativar`, senha e repetição) →
@@ -77,7 +77,7 @@ começou a montar o portfólio pela conta de Carol (passo a passo abaixo); nada 
   (`whatsapp_cloud.registro_do_numero`; se a Meta recusar, o teste não cai) e guarda `ativado` (`numero_ativado`:
   `CLOUD_API`) e `status_numero`. Sem ativar: a tela avisa ("Achado na Meta, mas ainda não ativado") e a Renovação não
   liga o envio pela API (`falta_para_renovacao`). Testes: `testes/test_whatsapp_oficial.py`.
-- **Foto do perfil** (25/11/2026, pedido da Maria: o logo da MS com "Canal oficial" no número da API): o número não
+- **Foto do perfil** (25/11/2026, pedido de `<responsável>`: o logo da MS com "Canal oficial" no número da API): o número não
   abre em celular nenhum e o Gerenciador do WhatsApp só abre para a dona do portfólio na Meta, então a foto muda pela
   tela. Quadro "Foto do perfil no WhatsApp" (`#foto`, dentro da API oficial) → `POST /whatsapp/oficial/foto` →
   `whatsapp_oficial.trocar_foto`: `preparar_foto` (Pillow; o quadrado do meio, no máximo 640 x 640, JPEG; transparente
@@ -122,7 +122,7 @@ começou a montar o portfólio pela conta de Carol (passo a passo abaixo); nada 
 
 ## Etapa 2 (no ar): Renovação pelo número oficial
 
-Pedido da Maria em 16/11/2026: "que continue fazendo essa campanha mas que seja enviada pela API da Meta".
+Pedido de `<responsável>` em 16/11/2026: "que continue fazendo essa campanha mas que seja enviada pela API da Meta".
 
 - **Modelos** (tabela `modelos_whatsapp_oficial`, `modelos.ModeloWhatsAppOficial`, por conta/AR): dois, categoria
   **utilidade** (`UTILITY`; a Meta pode mudar para marketing: `categoria_meta`), idioma `pt_BR`:
@@ -181,9 +181,9 @@ Pedido da Maria em 16/11/2026: "que continue fazendo essa campanha mas que seja 
   SAIR só daquela renovação, SEM opt-out (`renovacao.sair_dos_avisos` com a tarefa do botão): os certificados do aviso
   (`certificados_do_aviso`) ficam "Avisos cancelados" e os avisos da onda param; os certificados que vencerem depois
   continuam recebendo aviso, e as outras mensagens também. Os três param os próximos avisos daquela renovação.
-- **Calendário do "Quero renovar"** (23/11/2026, pedido da Maria: "dar a opção de um calendário e ele informar a data e
+- **Calendário do "Quero renovar"** (23/11/2026, pedido de `<responsável>`: "dar a opção de um calendário e ele informar a data e
   horário que ele quer"). O modelo aprovado não muda: o toque abre a janela de 24 h e o sistema responde com um
-  formulário do WhatsApp (Flow). Escolhas da Maria: próximos 15 dias, a agenda de uma pessoa fixa (Paulo Lucas) e a
+  formulário do WhatsApp (Flow). Escolhas de `<responsável>`: próximos 15 dias, a agenda de uma pessoa fixa (um administrador da AR MS) e a
   confirmação "Combinado! Nossa equipe vai falar com você na quarta, 25/11, às 10:00 para fazer a sua renovação." Liga na
   tela Renovação, quadro 4 (`renov_agenda` e `renov_agenda_usuario_id`, por marca em `banco.CHAVES_DA_AR`; sem pessoa,
   quem cuida do cliente). Ao ligar, ou no 1º teste, `whatsapp_oficial.garantir_flow_agenda` cria o formulário, sobe o
@@ -217,16 +217,16 @@ Pedido da Maria em 16/11/2026: "que continue fazendo essa campanha mas que seja 
   na tela Renovação) e só vale para a marca com a API oficial pronta (`renovacao.envio_oficial_da_ar`, na criação da
   campanha; `aplicar_envio_oficial` ao ligar pula as campanhas das marcas sem a API pronta). Antes valia para todas: ligada
   na MS, as campanhas do Grupo Certy (sem API oficial) iriam para o número oficial e os avisos ficariam parados.
-- **Uso decidido pela Maria (22/11/2026):** o número oficial fica só para os avisos de renovação (nada de prospecção
+- **Uso decidido por `<responsável>` (22/11/2026):** o número oficial fica só para os avisos de renovação (nada de prospecção
   fria por ele, que é o que mais derruba uma conta oficial; as campanhas de parceiros e Empresas novas continuam no QR code).
-- **Falta (etapa 3b)**: responder o cliente pelo sistema dentro da janela de 24 h (oferecido; a Maria preferiu deixar o
+- **Falta (etapa 3b)**: responder o cliente pelo sistema dentro da janela de 24 h (oferecido; `<responsável>` preferiu deixar o
   número só para os avisos). Até lá a equipe responde pelo
   próprio WhatsApp ou por telefone (o número oficial foi ligado direto na API: não abre em celular nenhum, e um número
   que já está na API não passa para a "coexistência" app + API da Meta).
 
 ## Tela API Oficial (no ar desde 21/11/2026)
 
-Pedido da Maria: "preciso ver as respostas dos clientes em algum lugar ... separado das conversas ... como API
+Pedido de `<responsável>`: "preciso ver as respostas dos clientes em algum lugar ... separado das conversas ... como API
 Oficial". Item **API Oficial** no menu (`rotas/oficial.py`, `templates/oficial.html`), separado da tela Conversas (que
 é a dos números por QR code do WhatsApp Leads).
 
@@ -240,7 +240,7 @@ Oficial". Item **API Oficial** no menu (`rotas/oficial.py`, `templates/oficial.h
 - **A tela**: lista das conversas (a mais recente primeiro, com as não lidas) e a conversa aberta, no visual da tela
   Conversas; busca por nome, empresa ou telefone; link para a ficha do lead (quem pode vê-lo); abrir a conversa marca
   as que chegaram como lidas. Com a aba à vista, confere a cada 20 s (`/oficial/marca`) e recarrega se algo mudou.
-- **Dados da mensagem** (23/11/2026, pedido da Maria com o print do WhatsApp): a Meta manda a hora (`timestamp`) junto
+- **Dados da mensagem** (23/11/2026, pedido de `<responsável>` com o print do WhatsApp): a Meta manda a hora (`timestamp`) junto
   com cada situação; `ler_webhook` passa como `quando` e `atualizar_entrega(..., quando)` guarda `entregue_em` e
   `visualizada_em` em `mensagens_oficiais` (só a primeira; a Meta avisa fora de ordem: a leitura que chega antes da
   entrega vale para as duas). Clicando numa mensagem que saiu, o painel `templates/_dados_mensagem.html` (o mesmo da
@@ -256,7 +256,7 @@ Oficial". Item **API Oficial** no menu (`rotas/oficial.py`, `templates/oficial.h
   Master liga e desliga; ligado por padrão) e o item só aparece na AR que tem a API oficial configurada, com o número
   vermelho das mensagens novas (`web.tela`: `tem_api_oficial`, `oficial_nao_lidas`; some quando alguém abre a
   conversa). Cada AR só vê as do número dela.
-- **Na tela WhatsApp** (23/11/2026, pedido da Maria: "a API não aparece aqui por quê? pois preciso compartilhar as
+- **Na tela WhatsApp** (23/11/2026, pedido de `<responsável>`: "a API não aparece aqui por quê? pois preciso compartilhar as
   conversas com a equipe"): quadro "Número oficial (API da Meta)" junto dos números do QR code
   (`templates/_numero_oficial.html`, `rotas/whatsapp._numeros_oficiais`), para quem tem `oficial.ver` ou
   `whatsapp.gerenciar_todos`: o número de cada AR que a pessoa enxerga (o Admin Master fora de uma AR vê o de todas),
@@ -264,7 +264,7 @@ Oficial". Item **API Oficial** no menu (`rotas/oficial.py`, `templates/oficial.h
   ativa da AR com a permissão, com os módulos da AR; sem o Admin Master). Não tem "Compartilhar": é da empresa, e quem
   vê é quem tem a permissão (para tirar alguém, exceção NEGAR em Configurações > Exceções por pessoa). Botões "Abrir
   as conversas" (`/oficial`) e "Configurar" (`#oficial`, só dentro da AR). Teste: `testes/test_numero_oficial_na_tela.py`.
-- **A imagem do aviso** (23/11/2026, pedido da Maria: "não consigo ver a imagem das mensagens para saber se saíram
+- **A imagem do aviso** (23/11/2026, pedido de `<responsável>`: "não consigo ver a imagem das mensagens para saber se saíram
   corretas"): a mensagem que foi com a arte guarda uma cópia da imagem que subiu para a Meta (tabela
   `imagens_oficiais`, modelo `ImagemOficial`; `guardar_conversa(..., imagem=)` em `enviar_toque` e no aviso de exemplo,
   que guarda a arte de exemplo). A de `artes_aviso` sai em 10 dias (`renovacao.DIAS_GUARDANDO_ARTE`); a cópia fica o
@@ -276,7 +276,7 @@ Oficial". Item **API Oficial** no menu (`rotas/oficial.py`, `templates/oficial.h
   Aviso com a arte sem a imagem guardada: "A imagem deste aviso não está guardada aqui." Os avisos que saíram antes
   ganharam a imagem na publicação (`guardar_imagens_que_faltam`, no `criar_tabelas`; acha a arte pela mensagem do
   sistema com o mesmo `wamid` → tarefa → `artes_aviso`). Teste: `testes/test_imagem_api_oficial.py`.
-- **As fotos dos contatos** (23/11/2026, pedido da Maria, "Sim, fazer"): `whatsapp_cloud.ler_webhook` passa o id da
+- **As fotos dos contatos** (23/11/2026, pedido de `<responsável>`, "Sim, fazer"): `whatsapp_cloud.ler_webhook` passa o id da
   mídia das mensagens `image` e `sticker` (e a legenda da foto vira o texto; sem legenda, "[image]"/"[sticker]");
   `guardar_conversa(..., midia_id=)` guarda em `mensagens_oficiais.midia_id`. O relógio, a cada minuto
   (`rotinas._fotos_whatsapp_oficial` → `whatsapp_oficial.baixar_imagens_recebidas`, até 5 por rodada), baixa da Meta
