@@ -6,6 +6,12 @@ menos a base da Receita (que se importa de novo dos .zip), e grava a cópia CRIP
 dados/backups/nuvem_AAAA-MM-DD.db.cripto. Guarda os últimos 14 dias. O computador que publica baixa as cópias e manda
 para o Google Drive (servidor/pc/baixar_copias.py; docs/migracao-hostinger.md, "Cópias fora do servidor").
 
+Desde 05/12/2026 grava também, ao lado, chaves_AAAA-MM-DD.cripto: as configurações do servidor
+(/etc/prospeccao/ambiente.base, com a SECRET_KEY e a CHAVE_CRIPTOGRAFIA), com a mesma senha e conferidas do mesmo jeito.
+Sem elas, a cópia volta num servidor novo com as senhas das contas de e-mail, as chaves Pix e o 2 etapas ilegíveis e os
+links de descadastro já enviados sem valer. Os valores nunca aparecem na tela nem no registro. Servidor novo:
+docs/migracao-hostinger.md, "Servidor novo".
+
 Auditoria de 11/11/2026 (P0.5): antes eram 14 cópias abertas no mesmo computador. Agora:
 - a senha fica em dados/senha_backup.txt (criada na primeira vez). GUARDE UMA CÓPIA DELA FORA DO COMPUTADOR:
   sem ela, nenhuma cópia abre;
@@ -58,6 +64,13 @@ FORA_DO_BACKUP = {"base_receita", "artes_aviso", "mensagens_whatsapp", "imagens_
 EXTENSAO = ".cripto"
 CABECALHO = b"MS-BACKUP-1\n"
 NOME_PASTA_FORA = "Backups Prospeccao MS"
+# As chaves do servidor (05/12/2026): o ambiente.base que o servidor/pc/enviar_configuracao.sh pôs em /etc/prospeccao
+# (640 root:prospeccao: o usuário das cópias lê), com a SECRET_KEY (sessões, códigos de recuperação e links de
+# descadastro), a CHAVE_CRIPTOGRAFIA (senhas de e-mail, Meta, Assertiva, chaves Pix, 2 etapas), o CRON_SECRET e o
+# WHATSAPP_PONTE_TOKEN. Vai em chaves_AAAA-MM-DD.cripto, com a senha das cópias.
+AMBIENTE_DO_SERVIDOR = Path("/etc/prospeccao/ambiente.base")
+PREFIXO_CHAVES = "chaves_"
+CHAVES_OBRIGATORIAS = ("SECRET_KEY", "CHAVE_CRIPTOGRAFIA")
 
 
 class SenhaErrada(Exception):
@@ -114,7 +127,8 @@ def criptografar(origem: Path, destino: Path, senha: str) -> None:
     parcial.replace(destino)
 
 
-def descriptografar(origem: Path, destino: Path, senha: str) -> None:
+def abrir(origem: Path, senha: str) -> bytes:
+    """O conteúdo de uma cópia criptografada, só na memória (nada fica aberto no disco)."""
     bruto = origem.read_bytes()
     if not bruto.startswith(CABECALHO):
         raise ValueError(f"{origem.name} não é uma cópia de segurança criptografada da Prospecção.")
@@ -124,7 +138,11 @@ def descriptografar(origem: Path, destino: Path, senha: str) -> None:
         dados = AESGCM(_chave(senha, sal)).decrypt(nonce, cifrado, CABECALHO)
     except InvalidTag:
         raise SenhaErrada("A senha não abre esta cópia (senha errada ou arquivo estragado).") from None
-    destino.write_bytes(zlib.decompress(dados))
+    return zlib.decompress(dados)
+
+
+def descriptografar(origem: Path, destino: Path, senha: str) -> None:
+    destino.write_bytes(abrir(origem, senha))
 
 
 def conferir(arquivo_db: Path) -> dict:
@@ -186,6 +204,32 @@ def anotar_na_nuvem(endereco: str, info: dict) -> None:
         motor.dispose()
 
 
+# ---------------------------------------------------------------- Chaves do servidor
+
+def nomes_das_chaves(texto: str) -> list[str]:
+    """Os nomes (nunca os valores) das linhas CHAVE=valor de um arquivo de configurações."""
+    return [linha.split("=", 1)[0].strip() for linha in texto.splitlines()
+            if "=" in linha and not linha.lstrip().startswith("#")]
+
+
+def guardar_chaves(senha: str, dia: str) -> Path:
+    """Grava as configurações do servidor (AMBIENTE_DO_SERVIDOR) criptografadas com a senha das cópias, abre de novo
+    para conferir e fica com as dos últimos FICAM dias. Os valores nunca aparecem: nos erros, só nomes e caminho."""
+    original = AMBIENTE_DO_SERVIDOR.read_bytes()
+    nomes = nomes_das_chaves(original.decode("utf-8", "replace"))
+    faltam = [chave for chave in CHAVES_OBRIGATORIAS if chave not in nomes]
+    if faltam:
+        raise RuntimeError(f"{AMBIENTE_DO_SERVIDOR} está sem {' e '.join(faltam)}")
+    final = PASTA / f"{PREFIXO_CHAVES}{dia}{EXTENSAO}"
+    criptografar(AMBIENTE_DO_SERVIDOR, final, senha)
+    if abrir(final, senha) != original:  # a cópia abre com a senha e está inteira?
+        final.unlink(missing_ok=True)
+        raise RuntimeError(f"a cópia de {AMBIENTE_DO_SERVIDOR} não abriu igual na conferência")
+    for antiga in sorted(PASTA.glob(f"{PREFIXO_CHAVES}*{EXTENSAO}"), reverse=True)[FICAM:]:
+        antiga.unlink(missing_ok=True)
+    return final
+
+
 # ---------------------------------------------------------------- Fazer
 
 def fazer(avisar=print) -> dict:
@@ -216,6 +260,11 @@ def fazer(avisar=print) -> dict:
     if not resultado["ok"]:
         raise RuntimeError("A cópia foi feita, mas não passou na conferência. Avise quem cuida do sistema.")
     apagar_antigos(PASTA)
+    chaves, erro_chaves = "", ""
+    try:
+        chaves = str(guardar_chaves(senha, dia))
+    except Exception as erro:  # noqa: BLE001 - a cópia do banco já está feita; o main avisa e termina com erro
+        erro_chaves = str(erro).splitlines()[0][:200] if str(erro) else type(erro).__name__
     fora, erro_fora = pasta_fora_do_pc(), ""
     if fora is not None:
         try:
@@ -226,12 +275,12 @@ def fazer(avisar=print) -> dict:
             erro_fora, fora = str(erro)[:200], None
     info = {"em": datetime.now().isoformat(timespec="seconds"), "tamanho_mb": round(final.stat().st_size / 1e6, 1),
             "leads": resultado["leads"], "conferido": True, "fora_do_pc": str(fora) if fora else "",
-            "erro_fora": erro_fora}
+            "erro_fora": erro_fora, "erro_chaves": erro_chaves}
     try:
         anotar_na_nuvem(endereco, info)
     except Exception as erro:  # noqa: BLE001 - o backup já está feito; só não avisou a nuvem
         info["erro_nuvem"] = str(erro).splitlines()[0][:200]
-    return {**info, "arquivo": str(final)}
+    return {**info, "arquivo": str(final), "chaves": chaves}
 
 
 def main() -> int:
@@ -250,13 +299,19 @@ def main() -> int:
         return 1
     print(f"Pronto em {(time.time() - inicio) / 60:.1f} min: {r['arquivo']} ({r['tamanho_mb']} MB, "
           f"{r['leads']} leads, conferida).")
+    if r["chaves"]:  # só o nome do arquivo: os valores nunca vão para a tela nem para o registro
+        print(f"Chaves do servidor (SECRET_KEY, CHAVE_CRIPTOGRAFIA...) junto, com a mesma senha: {r['chaves']}")
+    else:
+        print(f"ATENÇÃO: as chaves do servidor NÃO foram guardadas ({r['erro_chaves']}). Sem elas, a cópia volta "
+              "num servidor novo com as senhas de e-mail, as chaves Pix e o 2 etapas ilegíveis. Avise quem cuida do "
+              "sistema.")
     if r["fora_do_pc"]:
         print(f"Cópia fora do computador: {r['fora_do_pc']}")
     else:
         print("ATENÇÃO: ainda não há cópia fora deste computador. Instale o Google Drive para computador "
               "(entrando com o e-mail da MS) e a próxima cópia vai sozinha para lá.")
     print(f"A senha das cópias está em {ARQUIVO_SENHA}: guarde uma cópia dela fora do computador.")
-    return 0
+    return 0 if r["chaves"] else 1  # sem as chaves, o serviço termina com erro e a conferência diária avisa
 
 
 if __name__ == "__main__":

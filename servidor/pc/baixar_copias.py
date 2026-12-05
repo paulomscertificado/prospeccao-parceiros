@@ -1,6 +1,8 @@
 """Baixa do servidor (Hostinger) as cópias de segurança dos últimos dias, da Prospecção, do WhatsApp Leads e do banco
 de licenças do Assinador MS (desde 26/11/2026), guarda neste computador e manda para o Google Drive, como era antes da
-migração. Assim sempre existe uma cópia FORA do servidor.
+migração. Assim sempre existe uma cópia FORA do servidor. Desde 05/12/2026 vêm junto as chaves do servidor
+(chaves_AAAA-MM-DD.cripto, feitas pelo fazer_backup.py com a mesma senha), na pasta das cópias da Prospecção. Uma cópia
+só conta como baixada (e como já no Drive) com o tamanho que tem no servidor.
 
 As cópias são feitas no servidor todo dia às 06:10 e 06:30, as das licenças a cada 6 h (criptografadas, com a senha de
 dados/senha_backup.txt do servidor). Chamado 1 vez por dia pelo dados/chamar_cron.ps1 (cópia do
@@ -35,6 +37,8 @@ RAIZ = Path(__file__).resolve().parents[2]
 CHAVE = Path.home() / ".ssh" / "ms_servidor"
 SISTEMAS = (  # (pasta no servidor, prefixo dos arquivos, subpasta de dados/backups, pasta no Google Drive)
     ("/opt/prospeccao/dados/backups", "nuvem_", "", "Prospeccao"),
+    # as chaves do servidor (SECRET_KEY, CHAVE_CRIPTOGRAFIA...), com a cópia da Prospecção (fazer_backup.guardar_chaves)
+    ("/opt/prospeccao/dados/backups", "chaves_", "", "Prospeccao"),
     ("/opt/whatsapp-leads/dados/backups", "whatsapp_", "whatsapp-leads", "WhatsApp Leads"),
     # API de licenças do Assinador MS (cópia a cada 6 h, mesma senha e mesmo formato; assinador-ms/api_licencas)
     ("/var/backups/assinador-licencas", "licencas_", "assinador-licencas", "Assinador Licencas"),

@@ -14,12 +14,20 @@ Grava tudo em dados/migracao/ (fora do git). TEM SENHAS: nunca mostrar, mandar p
 Este programa só mostra os NOMES. Uso, na pasta prospeccao-parceiros:
     .venv\\Scripts\\python.exe servidor\\pc\\preparar_migracao.py <endereço do sistema, ex.: srv123456.hstgr.cloud>
 Roteiro: docs/migracao-hostinger.md.
+
+Servidor novo, com o de antes perdido (05/12/2026): as configurações saem da cópia das chaves que o servidor grava todo
+dia junto com a do banco (chaves_AAAA-MM-DD.cripto, em dados/backups e no Google Drive), não deste computador. Pede a
+senha das cópias (no PowerShell: ela não aparece na tela) e grava também a senha, para o servidor novo seguir com ela:
+    .venv\\Scripts\\python.exe servidor\\pc\\preparar_migracao.py --da-copia dados\\backups\\chaves_AAAA-MM-DD.cripto
+Roteiro: docs/migracao-hostinger.md, "Servidor novo".
 """
 from __future__ import annotations
 
+import getpass
 import os
 import shutil
 import sys
+import zlib
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -28,6 +36,8 @@ DADOS = RAIZ / "dados"
 SAIDA = DADOS / "migracao"
 DO_ENV_LOCAL = ("IA_MODELO", "OSM_CONTATO")  # as outras chaves do .env daqui (IA, Google, Meta) não estão na nuvem
 SEGURO_SEM_ASPAS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_@%+=:,./-")
+CABECALHO_DAS_COPIAS = b"MS-BACKUP-1\n"  # o formato das cópias do fazer_backup.py
+NA_COPIA_DAS_CHAVES = ("SECRET_KEY", "CHAVE_CRIPTOGRAFIA", "WHATSAPP_PONTE_TOKEN")  # sem elas, a cópia não serve
 
 
 def endereco_sessao(texto: str) -> str:
@@ -54,13 +64,27 @@ def linha_de_ambiente(chave: str, valor: str) -> str:
 
 def ler_chaves(arquivo: Path) -> dict[str, str]:
     """CHAVE=valor de um arquivo de configuração simples (ignora comentários)."""
+    return chaves_do_texto(arquivo.read_text(encoding="utf-8-sig")) if arquivo.is_file() else {}
+
+
+def chaves_do_texto(texto: str) -> dict[str, str]:
     valores = {}
-    if arquivo.is_file():
-        for linha in arquivo.read_text(encoding="utf-8-sig").splitlines():
-            if "=" in linha and not linha.lstrip().startswith("#"):
-                chave, valor = linha.split("=", 1)
-                valores[chave.strip()] = valor.strip().strip('"').strip("'")
+    for linha in texto.splitlines():
+        if "=" in linha and not linha.lstrip().startswith("#"):
+            chave, valor = linha.split("=", 1)
+            valores[chave.strip()] = valor.strip().strip('"').strip("'")
     return valores
+
+
+def ambiente_do_whatsapp(token: str) -> str:
+    """As configurações do WhatsApp Leads no servidor (/etc/whatsapp-leads/ambiente): o PROSPECCAO_TOKEN é o
+    WHATSAPP_PONTE_TOKEN do site."""
+    return "\n".join([
+        "# WhatsApp Leads no servidor: a ponte fala com o site do próprio servidor. TEM SENHA.",
+        "PROSPECCAO_URL=http://127.0.0.1:8001",
+        linha_de_ambiente("PROSPECCAO_TOKEN", token),
+        "ARTE_NAVEGADOR=/usr/bin/google-chrome-stable",
+    ]) + "\n"
 
 
 def ler_arquivo(arquivo: Path) -> str:
@@ -84,7 +108,62 @@ def configuracoes(dominio: str) -> tuple[dict[str, str], list[str]]:
     return valores, faltou
 
 
+def abrir_copia(arquivo: Path, senha: str) -> bytes:
+    """Abre uma cópia criptografada no formato do fazer_backup.py (AES-256-GCM com a chave derivada da senha por scrypt,
+    conteúdo compactado) sem importar o sistema, que criaria chaves novas em dados/."""
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+
+    bruto = arquivo.read_bytes()
+    if not bruto.startswith(CABECALHO_DAS_COPIAS):
+        raise ValueError(f"{arquivo.name} não é uma cópia criptografada da Prospecção")
+    inicio = len(CABECALHO_DAS_COPIAS)
+    sal, nonce, cifrado = bruto[inicio:inicio + 16], bruto[inicio + 16:inicio + 28], bruto[inicio + 28:]
+    chave = Scrypt(salt=sal, length=32, n=2 ** 15, r=8, p=1).derive(senha.encode("utf-8"))
+    try:
+        return zlib.decompress(AESGCM(chave).decrypt(nonce, cifrado, CABECALHO_DAS_COPIAS))
+    except InvalidTag:
+        raise ValueError("a senha não abre esta cópia (senha errada ou arquivo estragado)") from None
+
+
+def da_copia(arquivo: Path) -> int:
+    """Servidor novo: ambiente.base (o do servidor de antes), wl_ambiente e senha_backup.txt em dados/migracao/, a
+    partir da cópia das chaves (chaves_AAAA-MM-DD.cripto). Só mostra os nomes."""
+    if not arquivo.is_file():
+        print(f"Não achei {arquivo}. Nada foi feito.")
+        return 1
+    senha = getpass.getpass("Senha das cópias (não aparece na tela): ").strip()
+    try:
+        aberto = abrir_copia(arquivo, senha)
+        valores = chaves_do_texto(aberto.decode("utf-8"))
+    except UnicodeDecodeError:
+        print(f"{arquivo.name} não tem as configurações do servidor. Nada foi feito.")
+        return 1
+    except (OSError, ValueError) as erro:
+        print(f"Não deu para abrir {arquivo.name}: {str(erro)[:200]}. Nada foi feito.")
+        return 1
+    faltou = [chave for chave in NA_COPIA_DAS_CHAVES if not valores.get(chave)]
+    if faltou:
+        print(f"A cópia {arquivo.name} não tem {', '.join(faltou)}. Nada foi feito.")
+        return 1
+    SAIDA.mkdir(parents=True, exist_ok=True)
+    (SAIDA / "ambiente.base").write_bytes(aberto)
+    (SAIDA / "wl_ambiente").write_text(ambiente_do_whatsapp(valores["WHATSAPP_PONTE_TOKEN"]), encoding="utf-8",
+                                       newline="\n")
+    (SAIDA / "senha_backup.txt").write_text(f"{senha}\n\n# A senha das cópias de segurança (a mesma das cópias de "
+                                            "antes). Guarde também fora do servidor.\n", encoding="utf-8", newline="\n")
+    print(f"Pronto em {SAIDA} (da cópia {arquivo.name}):")
+    print(f"  ambiente.base: {', '.join(valores)}")
+    print("  wl_ambiente: PROSPECCAO_URL, PROSPECCAO_TOKEN, ARTE_NAVEGADOR")
+    print("  senha_backup.txt: a senha que abriu a cópia (as cópias do servidor novo continuam com ela)")
+    print("Próximo passo: bash servidor/pc/enviar_configuracao.sh <IP>  (Git Bash). Estes arquivos têm senhas.")
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == "--da-copia":
+        return da_copia(Path(sys.argv[2]))
     if len(sys.argv) != 2 or "." not in sys.argv[1]:
         print(__doc__)
         return 2
@@ -103,12 +182,8 @@ def main() -> int:
     linhas = ["# Configurações do sistema no servidor (servidor/pc/preparar_migracao.py). TEM SENHAS."]
     linhas += [linha_de_ambiente(chave, valor) for chave, valor in valores.items()]
     (SAIDA / "ambiente.base").write_text("\n".join(linhas) + "\n", encoding="utf-8", newline="\n")
-    (SAIDA / "wl_ambiente").write_text("\n".join([
-        "# WhatsApp Leads no servidor: a ponte fala com o site do próprio servidor. TEM SENHA.",
-        "PROSPECCAO_URL=http://127.0.0.1:8001",
-        linha_de_ambiente("PROSPECCAO_TOKEN", valores["WHATSAPP_PONTE_TOKEN"]),
-        "ARTE_NAVEGADOR=/usr/bin/google-chrome-stable",
-    ]) + "\n", encoding="utf-8", newline="\n")
+    (SAIDA / "wl_ambiente").write_text(ambiente_do_whatsapp(valores["WHATSAPP_PONTE_TOKEN"]), encoding="utf-8",
+                                       newline="\n")
     senha = DADOS / "senha_backup.txt"
     if senha.is_file():
         shutil.copy2(senha, SAIDA / "senha_backup.txt")

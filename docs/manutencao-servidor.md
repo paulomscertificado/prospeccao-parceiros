@@ -16,7 +16,7 @@ agendamentos `servidor/ms-manutencao.*` e `servidor/ms-manutencao-conferir.*`. T
 | A cada 5 minutos | Selo da auditoria do Assinador | `assinador-licencas-selo.timer` |
 | A cada 6 horas (00:15, 06:15, 12:15, 18:15) | Cópia das licenças do Assinador | `assinador-licencas-copia.timer` |
 | Todo dia às 04:40 | Teste de restauração da cópia das licenças | `assinador-licencas-limpeza.timer` |
-| Todo dia às 06:10 e 06:30 | Cópias da Prospecção e do WhatsApp Leads | `prospeccao-copia.timer`, `whatsapp-leads-copia.timer` |
+| Todo dia às 06:10 e 06:30 | Cópias da Prospecção (com as chaves do servidor desde 05/12/2026: sem elas, termina com erro) e do WhatsApp Leads | `prospeccao-copia.timer`, `whatsapp-leads-copia.timer` |
 | Todo dia às 05:00 (sorteado até 05:30) | Atualizações de **segurança**: não reinicia o servidor, mas reinicia na hora o banco, o site, o WhatsApp Leads e o Assinador quando muda uma biblioteca deles (`needrestart`) | `apt-daily-upgrade.timer` (unattended-upgrades; horário no `apt-daily-upgrade.timer.d/ms.conf`, do `instalar_servidor.sh`) |
 | **Todo dia às 07:15 e 3 minutos depois de o servidor ligar** | **Conferência**: serviços, agendamentos, endereços, cadeado, disco e cópias; serviço parado é reiniciado | `ms-manutencao-conferir.timer` |
 | **Todo domingo às 03:00** | **Manutenção semanal**: cópias, todas as atualizações, limpeza, reinício se precisar e conferência | `ms-manutencao.timer` |

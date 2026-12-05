@@ -19,10 +19,10 @@ Tudo que roda está em `servidor/` (testes em `testes/test_servidor_hostinger.py
 | `dados_da_marca.sh exportar\|apagar <apelido>` | servidor (root, com terminal) | LGPD: exporta ou apaga os dados de uma marca (AR) no banco do sistema no ar (`exportar_ar.py`/`apagar_ar.py`, como o usuário `prospeccao`). É o que a opção 2 do `exportar_ar.bat` e do `apagar_ar.bat` roda por `ssh -t` (04/12/2026) |
 | `com_configuracoes.py` | servidor (usuário `prospeccao`) | Carrega as configurações do site (`/etc/prospeccao/ambiente`) antes de rodar `restaurar_backup.py`, `exportar_ar.py` ou `apagar_ar.py`: sem elas o programa abriria outro banco |
 | `prospeccao*.service/.timer`, `whatsapp-leads-copia.*`, `Caddyfile.modelo` | servidor | Site (uvicorn em 127.0.0.1:8001, `api.index:app`), relógio a cada minuto (`/api/cron`), cópias diárias 06:10 e 06:30 |
-| `pc/preparar_migracao.py <endereço>` | computador da MS | Monta as configurações em `dados/migracao/` (tem senhas; só mostra nomes) |
+| `pc/preparar_migracao.py <endereço>` | computador da MS | Monta as configurações em `dados/migracao/` (tem senhas; só mostra nomes). Servidor novo: `--da-copia <chaves_AAAA-MM-DD.cripto>` monta as mesmas a partir da cópia das chaves, em qualquer computador com as cópias (05/12/2026; "Servidor novo", abaixo) |
 | `pc/enviar_codigo.sh <IP> [versão]` | computador com a chave do servidor (Git Bash) | Manda o código sem os dados: a `main` do GitHub e, se a pasta dele estiver ao lado, o WhatsApp Leads. Também é o jeito de publicar depois da virada (02/12/2026: mostra o que entra no ar e guarda a versão anterior) |
 | `pc/entrar_no_servidor.py` | computador com a chave do servidor | Entra no servidor por `ssh -t` (`SERVIDOR_IP` do `dados/agendador.txt` e a chave `~/.ssh/ms_servidor`) para o `restaurar_backup.bat`, o `exportar_ar.bat` e o `apagar_ar.bat`, e traz o arquivo exportado (`scp`) |
-| `pc/enviar_configuracao.sh <IP>` | computador da MS (Git Bash) | Põe as configurações no servidor e apaga `dados/migracao` daqui |
+| `pc/enviar_configuracao.sh <IP>` | computador da MS (Git Bash) | Põe as configurações no servidor e apaga `dados/migracao` daqui (o `supabase_sessao.url` só vem na migração do Supabase) |
 | `pc/enviar_whatsapp_dados.sh <IP>` | computador da MS (Git Bash) | Na virada: leva banco, sessões e mídias do WhatsApp Leads (recusa se o daqui estiver ligado) |
 | `pc/chamar_cron_servidor.ps1` | computador das cópias (o da MS; desde 02/12/2026, o que publica) | Nova versão do `dados/chamar_cron.ps1` depois da virada: não religa o WhatsApp Leads, baixa as cópias do servidor para o Drive; relógio de reserva só com `CRON_SECRET` (desligado desde 02/12/2026) |
 | `pc/baixar_copias.py` | computador das cópias (o da MS; desde 02/12/2026, o que publica) | Baixa as cópias do dia (Prospecção, WhatsApp Leads e licenças do Assinador) e manda para o Google Drive ("Cópias fora do servidor", abaixo) |
@@ -166,6 +166,13 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
 - **Cópias de segurança** (no servidor, todo dia): Prospecção às 06:10 (`prospeccao-copia.timer`) e WhatsApp Leads às
   06:30 (`whatsapp-leads-copia.timer`), criptografadas, em `/opt/prospeccao/dados/backups` e
   `/opt/whatsapp-leads/dados/backups`; o computador das cópias baixa as do dia ("Cópias fora do servidor", abaixo).
+  A da Prospecção leva junto, desde 05/12/2026, as **chaves do servidor**: `chaves_AAAA-MM-DD.cripto` é o
+  `/etc/prospeccao/ambiente.base` (`SECRET_KEY`, `CHAVE_CRIPTOGRAFIA`, `CRON_SECRET`, `WHATSAPP_PONTE_TOKEN`...),
+  criptografado com a mesma senha e conferido. Sem ele, um servidor novo voltaria a cópia com as senhas das contas de
+  e-mail, os tokens da Meta e da Assertiva, as chaves Pix e o 2 etapas ilegíveis, e os links de descadastro dos
+  e-mails já enviados deixariam de valer ("Servidor novo", abaixo). Se as chaves não puderem ser guardadas, o
+  `prospeccao-copia` termina com erro (a cópia do banco fica feita) e a conferência diária avisa; o motivo está em
+  `journalctl -u prospeccao-copia` (os valores nunca aparecem).
   Cópia na hora (antes de uma mudança arriscada): `ssh -i ~/.ssh/ms_servidor root@IP "systemctl start prospeccao-copia
   whatsapp-leads-copia"`. O `fazer_backup.bat` do computador não faz mais cópia: o computador não tem o banco do
   sistema (até 04/12/2026 ele copiava o Supabase antigo, de reserva, e a cópia baixada do dia podia ficar para trás).
@@ -198,7 +205,9 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
   08:15, o `dados/chamar_cron.ps1` (cópia de `servidor/pc/chamar_cron_servidor.ps1`), que 1 vez por dia chama o
   `servidor/pc/baixar_copias.py`: as 3 cópias mais novas de cada sistema vão para `dados/backups` (as do WhatsApp
   Leads e das licenças em subpastas) e para `Meu Drive\Backup Sistema MS\` (`Prospeccao`, `WhatsApp Leads`,
-  `Assinador Licencas`); ficam as 14 mais novas de cada. Resultado: linha "copias" em `dados/agendador.log` e
+  `Assinador Licencas`); ficam as 14 mais novas de cada. Desde 05/12/2026 vêm junto as chaves do servidor
+  (`chaves_AAAA-MM-DD.cripto`, com as da Prospecção), e só conta como baixada (ou como já no Drive) a cópia com o
+  tamanho que tem no servidor. Resultado: linha "copias" em `dados/agendador.log` e
   `dados/backups/baixar_saida.txt`. Depois de dias sem rodar: `.venv\Scripts\python.exe servidor\pc\baixar_copias.py
   --ultimas 14`. As cópias só abrem com a senha do `dados/senha_backup.txt` do servidor: ela precisa estar guardada
   também fora dele.
@@ -226,6 +235,41 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
   $ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
   Register-ScheduledTask -TaskPath "\SDR MS\" -TaskName "Copias do servidor" -Action $acao -Trigger $gatilho -Settings $ajustes
   ```
+- **Servidor novo** (o servidor foi perdido: disco, problema na conta da Hostinger, apagado por engano). Precisa de: a
+  cópia `nuvem_AAAA-MM-DD.db.cripto` e a `chaves_AAAA-MM-DD.cripto` mais novas (em `dados\backups` ou no Drive,
+  `Backup Sistema MS\Prospeccao`), a senha das cópias (guardada fora do servidor) e a chave `~/.ssh/ms_servidor`
+  cadastrada no servidor novo, no painel da Hostinger ("Outro computador", acima; se o IP for o mesmo de antes, apagar
+  o registro antigo com `ssh-keygen -R IP`). As chaves precisam ser as de antes: com chaves novas, a cópia volta com
+  as senhas das contas de e-mail, os tokens da Meta e da Assertiva, as chaves Pix e o 2 etapas ilegíveis, e os links
+  de descadastro dos e-mails já enviados deixam de valer. Primeiro, no PowerShell (a senha não aparece na tela), na
+  pasta `prospeccao-parceiros`:
+
+  ```powershell
+  .venv\Scripts\python.exe servidor\pc\preparar_migracao.py --da-copia dados\backups\chaves_AAAA-MM-DD.cripto
+  ```
+
+  Ele grava em `dados\migracao` o `ambiente.base` do servidor de antes, o do WhatsApp Leads (o `PROSPECCAO_TOKEN` é o
+  `WHATSAPP_PONTE_TOKEN`) e a senha das cópias (as do servidor novo continuam com ela), e só mostra os nomes. Trocar o
+  IP no registro A do endereço (Cloudflare, proxy desligado; o cadeado só sai depois disso), na linha `SERVIDOR_IP` do
+  `dados/agendador.txt` e na ficha da pasta pai. Depois, no Git Bash, na mesma pasta (`IP` = o do servidor novo):
+
+  ```bash
+  scp -i ~/.ssh/ms_servidor servidor/instalar_servidor.sh root@IP:/root/ && ssh -i ~/.ssh/ms_servidor root@IP "sed -i 's/\r$//' /root/instalar_servidor.sh && bash /root/instalar_servidor.sh"
+  bash servidor/pc/enviar_codigo.sh IP
+  bash servidor/pc/enviar_configuracao.sh IP
+  ssh -i ~/.ssh/ms_servidor root@IP "bash /opt/prospeccao/servidor/instalar_sistema.sh sistema.mscertificados.com.br <nome do servidor na Hostinger>"
+  scp -i ~/.ssh/ms_servidor dados/backups/nuvem_AAAA-MM-DD.db.cripto root@IP:/opt/prospeccao/dados/backups/
+  ssh -t -i ~/.ssh/ms_servidor root@IP "chown prospeccao:prospeccao /opt/prospeccao/dados/backups/*.cripto && bash /opt/prospeccao/servidor/restaurar_backup.sh"
+  ssh -i ~/.ssh/ms_servidor root@IP "bash /opt/prospeccao/servidor/instalar_sistema.sh sistema.mscertificados.com.br <nome do servidor na Hostinger>"
+  ```
+
+  O `enviar_configuracao.sh` apaga o `dados/migracao` depois de mandar. O primeiro `instalar_sistema.sh` não liga o
+  site (o banco ainda está vazio); o segundo, depois da cópia, liga. Depois: o WhatsApp Leads (a cópia dele vai para
+  `/opt/whatsapp-leads/dados/backups`, com `chown wleads:wleads`, e volta como em "Voltar uma cópia"; os números podem
+  pedir o QR code de novo) e `systemctl enable --now whatsapp-leads`; com o site conferido,
+  `systemctl enable --now prospeccao-relogio.timer`. As cópias deste computador voltam a ser baixadas sozinhas (com o
+  IP novo). O Assinador MS tem o próprio roteiro (`assinador-ms`, `docs/licencas/recuperacao.md`). Ainda não ensaiado:
+  na primeira vez, ensaiar num servidor de teste.
 - Registros: `journalctl -u prospeccao`, `-u prospeccao-relogio`, `-u whatsapp-leads`; acessos em `/var/log/caddy/`.
 - **Etapa 4 (30 dias depois, com o OK de `<responsável>`):** pausar o Supabase (guardar antes o último `/root/migracao/*.dump`) e
   manter a Vercel só redirecionando.
