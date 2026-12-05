@@ -28,7 +28,7 @@ def banco():
                               master=True),
             "ms": Usuario(nome="Vendedor MS", email="vend@ms.com.br", senha_hash="x",
                           empresa_nome="MS Certificação Digital"),
-            "certy": Usuario(nome="Vendedora Certy", email="vend@gmail.com", senha_hash="x",
+            "certy": Usuario(nome="Vendedora Certy", email="vendedora@pessoal.exemplo.com.br", senha_hash="x",
                              empresa_nome="Grupo Certy"),
             "gestora": Usuario(nome="Gestora Certy", email="atendimento@grupocerty.com.br", senha_hash="x",
                                perfil="gestor"),

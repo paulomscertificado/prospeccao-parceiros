@@ -14,7 +14,7 @@ from app.modelos import Lead, Tarefa
 DEVOLUCAO_GMAIL = b"""From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>
 To: vendas.teste@mscertificados.com.br
 Subject: Delivery Status Notification (Failure)
-Message-ID: <devolucao-1@mx.google.com>
+Message-ID: <devolucao-1@correio.exemplo.com.br>
 MIME-Version: 1.0
 Content-Type: multipart/report; boundary="XYZ"; report-type=delivery-status
 
@@ -23,23 +23,23 @@ Content-Type: text/plain; charset="UTF-8"
 Content-Transfer-Encoding: 8bit
 
 Endere\xc3\xa7o n\xc3\xa3o encontrado
-Sua mensagem n\xc3\xa3o foi entregue a contato.antigo@terra.com.br porque o endere\xc3\xa7o n\xc3\xa3o foi encontrado.
+Sua mensagem n\xc3\xa3o foi entregue a contato.antigo@provedor.exemplo.com.br porque o endere\xc3\xa7o n\xc3\xa3o foi encontrado.
 
 --XYZ
 Content-Type: message/delivery-status
 
 Reporting-MTA: dns; googlemail.com
 
-Final-Recipient: rfc822; contato.antigo@terra.com.br
+Final-Recipient: rfc822; contato.antigo@provedor.exemplo.com.br
 Action: failed
 Status: 5.1.1
-Diagnostic-Code: smtp; 550 5.1.1 <contato.antigo@terra.com.br>: Recipient address rejected: User unknown
+Diagnostic-Code: smtp; 550 5.1.1 <contato.antigo@provedor.exemplo.com.br>: Recipient address rejected: User unknown
 
 --XYZ
 Content-Type: text/rfc822-headers
 
 From: Vendas <vendas.teste@mscertificados.com.br>
-To: contato.antigo@terra.com.br
+To: contato.antigo@provedor.exemplo.com.br
 Subject: Parceria MS Certificacao Digital + Sol Contabilidade
 Message-ID: <enviado-123@mscertificados.com.br>
 
@@ -64,7 +64,7 @@ The recipient's mailbox is full.
 --B
 Content-Type: message/delivery-status
 
-Final-Recipient: rfc822; cheio@outlook.com
+Final-Recipient: rfc822; cheio@caixa.exemplo.com.br
 Action: delayed
 Status: 4.2.2
 
@@ -76,7 +76,7 @@ def test_le_devolucao_do_gmail():
     msg = email.message_from_bytes(DEVOLUCAO_GMAIL)
     assert email_validacao.parece_devolucao(msg["From"], msg["Subject"], msg["Content-Type"])
     d = email_validacao.analisar_devolucao(msg)
-    assert d["destinatarios"] == ["contato.antigo@terra.com.br"]
+    assert d["destinatarios"] == ["contato.antigo@provedor.exemplo.com.br"]
     assert d["permanente"] is True
     assert "<enviado-123@mscertificados.com.br>" in d["ids_originais"]
 
@@ -91,7 +91,7 @@ def test_le_devolucao_so_texto_em_portugues():
 
 def test_caixa_cheia_nao_tira_o_email():
     d = email_validacao.analisar_devolucao(email.message_from_bytes(CAIXA_CHEIA))
-    assert d["destinatarios"] == ["cheio@outlook.com"] and d["permanente"] is False
+    assert d["destinatarios"] == ["cheio@caixa.exemplo.com.br"] and d["permanente"] is False
 
 
 def test_resposta_normal_nao_e_devolucao():
@@ -156,14 +156,14 @@ def test_dominio_inexistente_cancela_toques_e_volta_ao_corrigir(cliente, monkeyp
     with sessao() as db:
         lead = db.get(Lead, lead_id)
         assert lead.email_invalido and db.get(Tarefa, tarefa_id).status == "cancelada"
-        lead.email = "ana@vivo.com.br"  # corrigiu na ficha
+        lead.email = "ana@vivo.exemplo.com.br"  # corrigiu na ficha
         assert email_validacao.utilizavel(db, lead) is True and not lead.email_invalido
 
 
 def test_devolucao_na_caixa_marca_o_lead(cliente, monkeypatch):
-    lead_id, tarefa_id = _lead_com_toque("contato.antigo@terra.com.br")
+    lead_id, tarefa_id = _lead_com_toque("contato.antigo@provedor.exemplo.com.br")
     analise = email_validacao.analisar_devolucao(email.message_from_bytes(DEVOLUCAO_GMAIL))
-    analise["message_id"] = "<devolucao-1@mx.google.com>"
+    analise["message_id"] = "<devolucao-1@correio.exemplo.com.br>"
     monkeypatch.setattr(email_imap, "ler_devolucoes", lambda desde, conta=None: [analise])
     assert rotinas._ler_devolucoes(None, {}) == 1
     with sessao() as db:
@@ -174,7 +174,7 @@ def test_devolucao_na_caixa_marca_o_lead(cliente, monkeypatch):
 
 
 def test_devolucao_temporaria_nao_marca(cliente, monkeypatch):
-    lead_id, _ = _lead_com_toque("cheio@outlook.com")
+    lead_id, _ = _lead_com_toque("cheio@caixa.exemplo.com.br")
     analise = email_validacao.analisar_devolucao(email.message_from_bytes(CAIXA_CHEIA))
     monkeypatch.setattr(email_imap, "ler_devolucoes", lambda desde, conta=None: [analise])
     rotinas._ler_devolucoes(None, {})
@@ -193,7 +193,7 @@ def _campanha_com_email_devolvido(status_campanha="ativa"):
         camp = Campanha(nome=f"Teste devolução {status_campanha}", categorias="contabil", cidade="Recife", estado="PE",
                         quantidade=1, canais="email", status=status_campanha, usuario_id=admin.id,
                         aprovado_em=agora())
-        lead = Lead(empresa=f"Sol Contabilidade {status_campanha}", email=f"contato.antigo.{status_campanha}@terra.com.br",
+        lead = Lead(empresa=f"Sol Contabilidade {status_campanha}", email=f"contato.antigo.{status_campanha}@provedor.exemplo.com.br",
                     cidade="Recife")
         db.add_all([camp, lead])
         db.flush()
@@ -260,11 +260,11 @@ def test_corrigir_recusa_email_ruim(cliente, monkeypatch):
 
 
 DEVOLUCAO_COM_RESPOSTA_A = DEVOLUCAO_GMAIL.replace(
-    b"Message-ID: <devolucao-1@mx.google.com>",
-    b"Message-ID: <devolucao-2@mx.google.com>\nIn-Reply-To: <enviado-123@mscertificados.com.br>\n"
+    b"Message-ID: <devolucao-1@correio.exemplo.com.br>",
+    b"Message-ID: <devolucao-2@correio.exemplo.com.br>\nIn-Reply-To: <enviado-123@mscertificados.com.br>\n"
     b"References: <enviado-123@mscertificados.com.br>")
 RESPOSTA_DE_VERDADE = (
-    "From: Contato <contato.antigo@terra.com.br>\nSubject: Re: Parceria\nMessage-ID: <resposta-1@terra.com.br>\n"
+    "From: Contato <contato.antigo@provedor.exemplo.com.br>\nSubject: Re: Parceria\nMessage-ID: <resposta-1@provedor.exemplo.com.br>\n"
     "In-Reply-To: <enviado-123@mscertificados.com.br>\nContent-Type: text/plain; charset=utf-8\n\n"
     "Tenho interesse, me liga amanhã.\n").encode("utf-8")
 
@@ -302,9 +302,9 @@ def test_devolucao_nao_vira_resposta_do_lead(monkeypatch):
     respostas tratava isso como resposta do lead, respondia "Obrigado pelo retorno!" e vinha outra devolução."""
     monkeypatch.setattr(email_imap, "_acesso", lambda conta=None: ("imap.teste", 993, "u", "s"))
     monkeypatch.setattr(email_imap.imaplib, "IMAP4_SSL", _CaixaFalsa([DEVOLUCAO_COM_RESPOSTA_A, RESPOSTA_DE_VERDADE]))
-    achados = email_imap.ler_respostas({"contato.antigo@terra.com.br"}, {"<enviado-123@mscertificados.com.br>"}, set(),
+    achados = email_imap.ler_respostas({"contato.antigo@provedor.exemplo.com.br"}, {"<enviado-123@mscertificados.com.br>"}, set(),
                                        desde=None)
-    assert [a["message_id"] for a in achados] == ["<resposta-1@terra.com.br>"]  # só a resposta de verdade
+    assert [a["message_id"] for a in achados] == ["<resposta-1@provedor.exemplo.com.br>"]  # só a resposta de verdade
     assert email_validacao.texto_de_devolucao("** Endereço não encontrado **\n\nSua mensagem não foi entregue a x@y.com")
     assert not email_validacao.texto_de_devolucao("Tenho interesse, me liga amanhã.")
 
@@ -312,13 +312,13 @@ def test_devolucao_nao_vira_resposta_do_lead(monkeypatch):
 def test_devolucao_que_escapar_nao_e_processada_nem_respondida(cliente, monkeypatch):
     from app import sdr
 
-    lead_id, _ = _lead_com_toque("contato.antigo@terra.com.br")
+    lead_id, _ = _lead_com_toque("contato.antigo@provedor.exemplo.com.br")
     chamadas = []
     monkeypatch.setattr(sdr, "processar_resposta", lambda *a, **k: chamadas.append(a) or {})
     monkeypatch.setattr(email_imap, "ler_respostas", lambda *a, **k: [{
         "de": "mailer-daemon@googlemail.com", "assunto": "Delivery Status Notification (Failure)",
-        "texto": "** Endereço não encontrado **\n\nSua mensagem não foi entregue a contato.antigo@terra.com.br porque o endereço "
-                 "não foi encontrado.", "message_id": "<devolucao-3@mx.google.com>", "responde_a": ["<enviado-9@ms>"]}])
+        "texto": "** Endereço não encontrado **\n\nSua mensagem não foi entregue a contato.antigo@provedor.exemplo.com.br porque o endereço "
+                 "não foi encontrado.", "message_id": "<devolucao-3@correio.exemplo.com.br>", "responde_a": ["<enviado-9@ms>"]}])
     rotinas._ler_caixa(None, set(), {"<enviado-9@ms>": lead_id}, set(), None)
     assert chamadas == []  # não virou "resposta" do lead
     with sessao() as db:
@@ -340,14 +340,14 @@ Content-Type: multipart/report; boundary="D"; report-type=delivery-status
 --D
 Content-Type: text/plain; charset="UTF-8"
 
-Ocorreu um problema na entrega da mensagem para cheia@gmail.com.
+Ocorreu um problema na entrega da mensagem para cheia@caixa.exemplo.com.br.
 
 --D
 Content-Type: message/delivery-status
 
 Reporting-MTA: dns; googlemail.com
 
-Final-Recipient: rfc822; cheia@gmail.com
+Final-Recipient: rfc822; cheia@caixa.exemplo.com.br
 Action: delayed
 Status: 4.2.2
 Diagnostic-Code: smtp; 452-4.2.2 The recipient's inbox is out of storage space.
@@ -385,7 +385,7 @@ Message-ID: <enviado-fora@mscertificados.com.br>
 
 def test_aviso_de_atraso_nao_tira_o_email():
     d = email_validacao.analisar_devolucao(email.message_from_bytes(GMAIL_ADIADO))
-    assert d["destinatarios"] == ["cheia@gmail.com"] and d["permanente"] is False  # o Gmail ainda está tentando
+    assert d["destinatarios"] == ["cheia@caixa.exemplo.com.br"] and d["permanente"] is False  # o Gmail ainda está tentando
 
 
 def test_servidor_que_desistiu_tira_o_email():

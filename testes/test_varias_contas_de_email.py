@@ -204,7 +204,7 @@ def test_cada_pessoa_cadastra_o_proprio_email(cliente):
         pagina = c.get("/email").text
         assert "Cadastrar o meu e-mail" in pagina
         csrf = csrf_de(pagina)
-        r = c.post("/email/minha", data={"csrf": csrf, "endereco": "fabi@gmail.com", "senha": "abcdefghijklmnop"})
+        r = c.post("/email/minha", data={"csrf": csrf, "endereco": "fabi@outro.exemplo.com.br", "senha": "abcdefghijklmnop"})
         assert "precisa ser do domínio" in r.text
         r = c.post("/email/minha", data={"csrf": csrf, "endereco": "fabi@mscertificados.com.br", "senha": "senha123"})
         assert "16 letras" in r.text

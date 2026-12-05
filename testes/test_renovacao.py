@@ -73,7 +73,7 @@ def test_le_o_relatorio_da_certificadora():
         _linha(20, "1234567", "e-CNPJ A1 12 meses - videoconferencia", "PADARIA LEITURA LTDA", "11222333000181",
                "MARIA DA SILVA", "12345678901", "maria@padarialeitura.com.br", "81999990001"),
         # e-CPF: CPF como número (perde o zero da frente) e telefone fixo (sem WhatsApp: só e-mail)
-        _linha(40, 2345678, "e-CPF A1 12 meses", "", "", "JOAO PEREIRA", 1234567890, "joao.leitura@gmail.com",
+        _linha(40, 2345678, "e-CPF A1 12 meses", "", "", "JOAO PEREIRA", 1234567890, "joao.leitura@pessoal.exemplo.com.br",
                "8133334444", parceiro="ESCRITORIO X CONTABILIDADE"),
         [None, "999", "e-CNPJ A1", "SEM DATA LTDA", "", "", "", "", "", "", "", "", "", "", "", None],
     ])
@@ -88,7 +88,7 @@ def test_le_o_relatorio_da_certificadora():
     assert d["whatsapp"] == "(81) 99999-0001" and d["cnpj"] == "11.222.333/0001-81" and d["parceiro_nome"] == ""
     assert d["cliente_nome"] == "PADARIA LEITURA LTDA" and d["responsavel"] == "MARIA DA SILVA"
     d = renovacao.dados_do_registro(pf)
-    assert d["whatsapp"] == "" and d["telefone"] == "(81) 3333-4444" and d["email"] == "joao.leitura@gmail.com"
+    assert d["whatsapp"] == "" and d["telefone"] == "(81) 3333-4444" and d["email"] == "joao.leitura@pessoal.exemplo.com.br"
     assert d["cnpj"] == "012.345.678-90" and d["cliente_nome"] == "JOAO PEREIRA"
     assert d["parceiro_nome"] == "ESCRITORIO X CONTABILIDADE"
     assert renovacao.tipo_curto("PJ - INAPTO A3 36 meses - videoconferencia") == "e-CNPJ A3"
@@ -186,7 +186,7 @@ def test_campanha_agrupa_por_contato_e_marca_os_avisos(cliente, monkeypatch):
         _linha(20, "8000004", "e-CNPJ A1 12 meses", "LOJA SOZINHA LTDA", "22333444000105", "PEDRO LIMA",
                "98765432100", "pedro@lojasozinha.com.br", "81987650002"),
         # contato C: telefone fixo → só e-mail
-        _linha(22, "8000005", "e-CPF A3 36 meses", "", "", "JOANA FIXO", "11122233344", "joana.fixo@gmail.com",
+        _linha(22, "8000005", "e-CPF A3 36 meses", "", "", "JOANA FIXO", "11122233344", "joana.fixo@pessoal.exemplo.com.br",
                "8132320000"),
         # D: sem WhatsApp e sem e-mail; E: vence daqui a 60 dias (fora da janela); F: já venceu
         _linha(10, "8000006", "e-CPF A1 12 meses", "", "", "SEM CONTATO", "55566677788", "", ""),
@@ -237,7 +237,7 @@ def test_campanha_agrupa_por_contato_e_marca_os_avisos(cliente, monkeypatch):
         b = next(l for l in leads.values() if l.chave_whatsapp == "81987650002")
         texto_b = next(t.mensagem for t in tarefas if t.lead_id == b.id and t.angulo == "renov_aviso" and t.canal == "whatsapp")
         assert "O certificado digital e-CNPJ A1 em nome de LOJA SOZINHA LTDA vence no dia" in texto_b
-        c = next(l for l in leads.values() if l.email == "joana.fixo@gmail.com")
+        c = next(l for l in leads.values() if l.email == "joana.fixo@pessoal.exemplo.com.br")
         assert {t.canal for t in tarefas if t.lead_id == c.id} == {"email"}  # sem celular: só e-mail
         presos = {x.protocolo for x in db.execute(select(Certificado).where(Certificado.campanha_id == cid)).scalars()}
         assert presos == {"8000001", "8000002", "8000003", "8000004", "8000005"}

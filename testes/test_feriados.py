@@ -9,7 +9,7 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import delete, select
 
-from app import agenda_horarios, campanhas, feriados, util
+from app import agenda_horarios, campanhas, feriados
 from app.banco import sessao
 from app.isolamento import ligar
 from app.modelos import Campanha, Configuracao, ConfiguracaoAR, Lead, Tarefa, Usuario
@@ -32,9 +32,11 @@ def listas_limpas(cliente):  # cliente: o banco de teste já existe
     _sem_listas()
 
 
-def _dia_util(d: date) -> date:
-    """O primeiro dia de semana a partir de `d` que não é feriado nacional."""
-    while d.weekday() >= 5 or d in util.feriados_nacionais(d.year):
+def _dia_sem_feriado(db, pessoas, d: date) -> date:
+    """O primeiro dia útil a partir de `d` que não é feriado de nenhuma das pessoas (na base, a cidade e o estado).
+    Revisão de 05/12/2026: com só os nacionais, o teste quebrava quando "daqui a 3 dias" caía num feriado de Belo
+    Horizonte, como o 08/12 (rodando em 05/12)."""
+    while d.weekday() >= 5 or any(d in feriados.da_pessoa(db, p, (d.year,)) for p in pessoas):
         d += timedelta(days=1)
     return d
 
@@ -104,12 +106,13 @@ def test_feriados_da_pessoa_vem_da_base_com_os_acertos_da_marca_dela(cliente):
 
 
 def test_campanha_toques_e_reunioes_pulam_o_feriado_da_cidade_de_quem_envia(cliente):
-    alvo = _dia_util(date.today() + timedelta(days=3))
     with sessao() as db:
         ana = _pessoa(db, "Ana Feriado", "ana.feriado@mscertificados.com.br", cidade="Recife", uf="PE")
         bruno = _pessoa(db, "Bruno Feriado", "bruno.feriado@mscertificados.com.br", cidade="Belo Horizonte", uf="MG")
         ana.expediente = "seg-dom 09:00-12:00"
         ana_id, bruno_id = ana.id, bruno.id
+        alvo = _dia_sem_feriado(db, (ana, bruno), date.today() + timedelta(days=3))  # útil para os dois
+        seguinte = _dia_sem_feriado(db, (ana, bruno), alvo + timedelta(days=1))
     _gravar_da_ar(ana_id, {"PE/RECIFE": f"{alvo:%d/%m/%Y} Feriado de teste"})
     with sessao() as db:
         ana, bruno = db.get(Usuario, ana_id), db.get(Usuario, bruno_id)
@@ -124,7 +127,6 @@ def test_campanha_toques_e_reunioes_pulam_o_feriado_da_cidade_de_quem_envia(clie
         lead_bruno = Lead(empresa="Empresa do Bruno Ltda", whatsapp="31987730002", vendedor_id=bruno.id)
         db.add_all([lead, lead_bruno])
         db.flush()
-        seguinte = _dia_util(alvo + timedelta(days=1))
         tarefas = [Tarefa(tipo="prospeccao", lead_id=lead.id, campanha_id=camp.id, canal=canal, data=dia, hora=hora,
                           status="pendente", usuario_id=ana.id, mensagem="Olá")
                    for canal, dia, hora in (("whatsapp", alvo, "16:40"), ("email", alvo, "16:40"),

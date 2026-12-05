@@ -55,8 +55,8 @@ def _csrf(cliente):
 
 def test_so_aceita_remetente_do_dominio(cliente, env_temporario):
     csrf = _csrf(cliente)
-    cliente.post("/configuracoes/email", data={"csrf": csrf, "endereco": "fulano@gmail.com", "senha": "abcd efgh ijkl mnop"})
-    assert "fulano@gmail.com" not in env_temporario.read_text(encoding="utf-8")
+    cliente.post("/configuracoes/email", data={"csrf": csrf, "endereco": "fulano@outro.exemplo.com.br", "senha": "abcd efgh ijkl mnop"})
+    assert "fulano@outro.exemplo.com.br" not in env_temporario.read_text(encoding="utf-8")
     assert not email_smtp.configurado()
     # Mesmo editando o .env à mão, o envio recusa remetente de outro domínio
     config.SMTP_HOST, config.SMTP_REMETENTE, config.SMTP_SENHA = "smtp.gmail.com", "x@outrodominio.com", "x"
