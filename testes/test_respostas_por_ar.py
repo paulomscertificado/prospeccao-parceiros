@@ -1,11 +1,12 @@
 """Duas ARs podem chamar a mesma empresa (decisão de 14/11/2026). Então cada resposta é da AR que recebeu: a resposta no
 WhatsApp vai para o lead da AR do número que recebeu, a resposta por e-mail para o lead do e-mail respondido ou da AR
-da caixa que recebeu. O SAIR no WhatsApp vale para todas as ARs (o WhatsApp Leads é um só e bloqueia para todos)."""
+da caixa que recebeu. O SAIR no WhatsApp vale só para a AR do número que recebeu (decisão do dono em 05/12/2026; antes
+valia para todas as ARs)."""
 from types import SimpleNamespace
 
 from sqlalchemy import select
 
-from app import sdr
+from app import rotinas, sdr
 from app.banco import sessao
 from app.leads_servico import limpar_campos
 from app.modelos import ConexaoWhatsApp, Lead, Mensagem, Tenant
@@ -41,12 +42,16 @@ def test_resposta_no_whatsapp_vai_para_o_lead_da_ar_que_recebeu(cliente):
         assert donos == {leads["grupo-certy"]}
 
 
-def test_sair_no_whatsapp_vale_para_todas_as_ars(cliente):
+def test_sair_no_whatsapp_vale_so_para_a_ar_do_numero(cliente, monkeypatch):
+    """O WhatsApp Leads bloqueia o contato para todos os números e manda o SAIR com o número que recebeu."""
+    monkeypatch.setattr(rotinas, "responder_automaticamente", lambda *a, **k: None)  # nada sai neste teste
     ids, leads = _duas_ars()
     with sessao() as db:
-        sdr.aplicar_novidades_whatsapp(db, {"bloqueados": ["55" + TELEFONE]})
+        sdr.aplicar_novidades_whatsapp(db, {"bloqueados": ["55" + TELEFONE], "recebidas": [
+            {"telefone": "55" + TELEFONE, "conexao": "teste_grupo-certy", "texto": "SAIR"}]})
     with sessao() as db:
-        assert all(db.get(Lead, i).opt_out for i in leads.values())
+        assert db.get(Lead, leads["grupo-certy"]).opt_out
+        assert not db.get(Lead, leads["ms"]).opt_out  # continua nas listas da MS
 
 
 def test_resposta_por_email_vai_para_o_lead_certo(cliente):

@@ -1081,6 +1081,47 @@ def ar_da_conexao(db, conexao: str | None) -> int | None:
                       .execution_options(sem_filtro_de_ar=True)).scalar()
 
 
+def leads_do_sair_no_qr(db, telefone: str, leads: list[Lead], recebidas: list) -> list[Lead] | None:
+    """Os leads deste telefone a que vale o SAIR que um número QR recebeu: os da AR (marca) desse número (decisão de
+    05/12/2026). O WhatsApp Leads bloqueia o contato para todos os números dele e a lista de bloqueados não diz qual
+    recebeu o pedido. Vale a última mensagem dele que pede para parar, nas respostas deste lote (a conexão) ou na cópia
+    das conversas (mensagens_whatsapp guarda a AR do número por onde a mensagem passou); sem ela (ex.: bloqueado à mão
+    no WhatsApp Leads), a AR do lead que recebeu o último WhatsApp pelos números QR (a conversa a que ele respondeu,
+    como em renovacao.aviso_respondido); sem nada disso, todos (como antes: na dúvida, o pedido para parar vale).
+    None: não dá para saber agora (com a cópia das conversas ainda chegando, espera a próxima troca)."""
+    from .banco import ler_config_int
+    from .modelos import MensagemWhatsApp
+
+    def da_ar(ar: int) -> list[Lead]:
+        return [l for l in leads if l.tenant_id == ar]
+
+    candidatos = variantes_do_telefone(telefone)
+    if not candidatos:
+        return None
+    for r in reversed(recebidas):
+        if variantes_do_telefone(r.get("telefone", "")) & candidatos and mensagens.pede_opt_out(r.get("texto") or ""):
+            ar = ar_da_conexao(db, r.get("conexao") or "principal")
+            if ar is not None:
+                return da_ar(ar)
+            break
+    for texto, ar in db.execute(select(MensagemWhatsApp.texto, MensagemWhatsApp.tenant_id).where(
+            MensagemWhatsApp.telefone.in_(candidatos), MensagemWhatsApp.direcao == "entrada",
+            func.coalesce(MensagemWhatsApp.origem, "") != "historico")
+            .order_by(MensagemWhatsApp.criado_em.desc(), MensagemWhatsApp.id_wl.desc()).limit(50)).all():
+        if mensagens.pede_opt_out(texto or ""):
+            if ar is not None:
+                return da_ar(ar)
+            break
+    if ler_config_int(db, "wl_conv_pendente", 0):
+        return None  # com a cópia das conversas ainda chegando, o SAIR pode estar nela: espera a próxima troca
+    ultimo = db.execute(select(Mensagem.lead_id).where(
+        Mensagem.lead_id.in_([l.id for l in leads]), Mensagem.direcao == "saida", Mensagem.canal == "whatsapp",
+        Mensagem.status.in_(mensagens.ENVIADAS), ~func.coalesce(Mensagem.conexao, "").like("oficial:%"))
+        .order_by(Mensagem.criado_em.desc(), Mensagem.id.desc()).limit(1)).scalar()
+    ar = next((l.tenant_id for l in leads if l.id == ultimo), None)
+    return da_ar(ar) if ar is not None else list(leads)
+
+
 def aplicar_novidades_whatsapp(db, dados: dict) -> dict:
     """Respostas dos parceiros (→ IA SDR), status dos envios e opt-outs vindos do WhatsApp Leads."""
     from .leads_servico import registrar_opt_out
@@ -1112,7 +1153,14 @@ def aplicar_novidades_whatsapp(db, dados: dict) -> dict:
     from . import renovacao
 
     for telefone in dados.get("bloqueados", []):
-        do_numero = leads_pelo_telefone(db, telefone)
+        todos = leads_pelo_telefone(db, telefone)
+        if all(l.opt_out for l in todos):
+            continue  # nada a fazer (todos já saíram, ou o número não é de um lead)
+        # SAIR vale só para a marca do número QR que recebeu o pedido (decisão do dono em 05/12/2026; antes valia para
+        # todas as ARs): os leads deste telefone na AR desse número; os das outras marcas continuam
+        do_numero = leads_do_sair_no_qr(db, telefone, todos, dados.get("recebidas") or [])
+        if do_numero is None:
+            continue
         # SAIR em resposta a um aviso de renovação (pedido da Maria em 26/11/2026, "SAIR só do certificado"): param só
         # os avisos daquela renovação e o WhatsApp Leads tira o bloqueio, para os avisos dos certificados novos saírem.
         # Quem já tinha saído de tudo (SAIR de antes) continua bloqueado. O bloqueio vem de um número QR: vale o último
@@ -1123,8 +1171,7 @@ def aplicar_novidades_whatsapp(db, dados: dict) -> dict:
             renovacao.sair_dos_avisos(db, respondido[0], "respondeu SAIR no WhatsApp", respondido[1])
             renovacao.pedir_desbloqueio(db, telefone)
             continue
-        # SAIR no WhatsApp vale para todas as ARs: o WhatsApp Leads é um só e já bloqueia o número para todos os
-        # números conectados (a lista de bloqueio dele não diz qual número recebeu o SAIR)
+        # o opt-out é só na marca do número; lá no WhatsApp Leads o bloqueio continua valendo para todos os números
         for lead in do_numero:
             if not lead.opt_out:
                 registrar_opt_out(db, lead, None, "respondeu SAIR no WhatsApp")

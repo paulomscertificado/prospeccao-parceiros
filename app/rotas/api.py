@@ -60,8 +60,9 @@ async def webhook_receber(request: Request):
     cada evento só vale se a assinatura confere com a chave secreta do app da conta do número dele (a chave de uma marca
     não libera os números das outras; revisão de 04/12/2026), e a resposta vai para o lead da AR desse número (como no
     WhatsApp Leads: "a resposta é da AR que recebeu"). Número sem conta (forma antiga): só com WHATSAPP_APP_SECRET.
-    SAIR vale para todas as ARs, menos o SAIR em resposta a um aviso de renovação que saiu por este número (e o botão
-    Parar avisos): param só os avisos daquela renovação, sem opt-out (renovacao.sair_dos_avisos, desde 26/11/2026)."""
+    SAIR vale só para a AR do número (decisão do dono em 05/12/2026; antes valia para todas as ARs). O SAIR em resposta
+    a um aviso de renovação que saiu por este número (e o botão Parar avisos) param só os avisos daquela renovação, sem
+    opt-out (renovacao.sair_dos_avisos, desde 26/11/2026)."""
     if not limite_api.registrar(ip_de(request)):
         return JSONResponse({"erro": "muitos pedidos"}, status_code=429)
     corpo = await request.body()
@@ -148,7 +149,10 @@ async def webhook_receber(request: Request):
                 from .. import renovacao
                 from ..leads_servico import registrar_opt_out
 
-                do_numero = sdr.leads_pelo_telefone(db, telefone)
+                # SAIR vale só para a marca do número que recebeu (decisão do dono em 05/12/2026): os leads deste
+                # telefone na AR da conta. Antes valia para todas as ARs, e uma marca tirava das listas os contatos das
+                # outras com um SAIR forjado para o número dela
+                do_numero = [l for l in sdr.leads_pelo_telefone(db, telefone) if l.tenant_id == conta.tenant_id]
                 # SAIR em resposta a um aviso de renovação: só daquela renovação (pedido da Maria em 26/11/2026). Vale o
                 # último aviso que saiu por ESTE número oficial (como enviar_toque grava a conexão): o WhatsApp de um
                 # número QR ou de outra marca está em outra conversa no celular (revisão de 04/12/2026)
@@ -157,7 +161,7 @@ async def webhook_receber(request: Request):
                 if respondido is not None:
                     renovacao.sair_dos_avisos(db, respondido[0], "respondeu SAIR no WhatsApp oficial", respondido[1])
                     continue
-                for lead in do_numero:  # SAIR vale para todas as ARs
+                for lead in do_numero:  # só os da AR do número
                     if not lead.opt_out:
                         registrar_opt_out(db, lead, None, "respondeu SAIR no WhatsApp oficial")
                 continue

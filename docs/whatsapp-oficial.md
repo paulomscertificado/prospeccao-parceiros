@@ -106,7 +106,9 @@ começou a montar o portfólio pela conta de Carol (passo a passo abaixo); nada 
   `sent/delivered/read/failed` → `Mensagem.status` (`enviada/entregue/lida/falhou`, com o erro), só na mensagem da
   marca do número, e `atualizar_entrega` só na da conta. O mesmo evento mandado de novo pela Meta (mesmo `wamid`, já
   em `mensagens_oficiais`) não é tratado outra vez, e a resposta entra com o `wamid` em `Mensagem.id_externo`.
-  Mensagem recebida: "SAIR" (`mensagens.pede_opt_out`) dá opt-out em todas as ARs, menos quando responde a um aviso
+  Mensagem recebida: "SAIR" (`mensagens.pede_opt_out`) dá opt-out só nos leads do telefone na AR da conta do número
+  (decisão do dono em 05/12/2026; antes valia para todas as ARs, e uma marca tirava das listas os contatos das outras
+  com um SAIR para o número dela), menos quando responde a um aviso
   de renovação: se o último WhatsApp que saiu por ESTE número para o telefone foi um aviso de renovação
   (`renovacao.aviso_respondido(..., conexao="oficial:<phone_number_id>")`, a conexão que `enviar_toque` grava), param
   só os avisos daquela renovação, sem opt-out (`renovacao.sair_dos_avisos`, desde 26/11/2026; quem já tinha opt-out
@@ -169,7 +171,8 @@ Pedido da Maria em 16/11/2026: "que continue fazendo essa campanha mas que seja 
   só de texto. Quem tem vários certificados recebe sempre o só de texto, com a lista.
 - **Botões** (payload `renov:<ação>:<tarefa>`, `whatsapp_cloud.ler_webhook` → `botao`; `whatsapp_oficial.tratar_botao`,
   chamado pelo webhook antes do SAIR): confere se a tarefa é da AR do número e do mesmo telefone (senão segue como
-  resposta comum). **Quero renovar**: oportunidade quente "QUER RENOVAR" (`config.CLASSES_QUENTES`), lead Interessado,
+  resposta comum, e o texto "Parar avisos" vale como SAIR só na AR do número). **Quero renovar**: oportunidade quente
+  "QUER RENOVAR" (`config.CLASSES_QUENTES`), lead Interessado,
   aviso para a equipe toda. **Já renovei**: com um certificado ativo e ele é do aviso tocado
   (`renovacao.certificados_do_aviso`), ele vira Renovado e os avisos param, sem trabalho para a equipe; com vários, ou
   com o do aviso já encerrado e outro ativo, oportunidade morna "JÁ RENOVOU" para conferir qual (revisão de 04/12/2026:

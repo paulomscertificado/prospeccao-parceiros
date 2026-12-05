@@ -145,7 +145,7 @@ def test_chave_de_uma_marca_nao_libera_os_numeros_da_outra(cliente, monkeypatch)
         # só eventos do número da MS, com a chave da parceira: recusado
         sair = _evento(NUMERO_ID, _texto("5581994710001", "SAIR", "wamid.REVB1-SAIR-MS"))
         assert _assinado(cliente, sair, SEGREDO_CERTY).status_code == 403
-        # o mesmo SAIR com a chave da MS vale (para todas as marcas, como antes)
+        # o mesmo SAIR com a chave da MS vale (para a MS, a marca do número)
         assert _assinado(cliente, sair, SEGREDO).status_code == 200
         with sessao() as db:
             assert db.get(Lead, lead_id).opt_out

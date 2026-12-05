@@ -286,7 +286,13 @@ CNPJá continua da plataforma (sem preferência; rever com os planos); o caio ba
 Por causa disso (15/11/2026): cada resposta é da AR que recebeu. WhatsApp: o lead da AR do número que recebeu
 (`sdr.ar_da_conexao`, `lead_pelo_telefone(..., ar)`; com vários leads no número, o que recebeu o último WhatsApp,
 revisão de 04/12/2026); e-mail: o lead do e-mail nosso respondido, senão o da AR da caixa que recebeu
-(`rotinas.lead_da_resposta`). O SAIR no WhatsApp vale para TODAS as ARs (`leads_pelo_telefone`): o WhatsApp Leads é
-um só e a lista de bloqueio dele não diz qual número recebeu o pedido (exceção desde 26/11/2026: o SAIR em resposta a
-um aviso de renovação para só aquela renovação, `docs/renovacao.md`). Descadastro por e-mail continua por lead (AR).
-Teste: `testes/test_respostas_por_ar.py`.
+(`rotinas.lead_da_resposta`). O SAIR no WhatsApp vale só para a AR do número que recebeu (decisão do dono em
+05/12/2026; antes valia para TODAS as ARs, e uma marca tirava das listas os contatos das outras com um SAIR para o
+número dela): número oficial, a AR da conta (`rotas/api.py`); número QR, `sdr.leads_do_sair_no_qr` (a lista de
+bloqueio do WhatsApp Leads não diz qual número recebeu o pedido: vale o último SAIR do telefone nas respostas da troca
+ou na cópia das conversas, com a AR do número por onde passou; sem ele, a AR do último WhatsApp que saiu pelos números
+QR; sem nada disso, todas, como antes; com a cópia ainda chegando, `wl_conv_pendente`, espera a próxima troca). Os
+leads das outras ARs continuam, mas o WhatsApp Leads é um só e bloqueia o contato em todos os números QR: os WhatsApps
+QR das outras marcas para ele não saem até alguém desbloquear lá (e-mail e número oficial seguem). Exceção desde
+26/11/2026: o SAIR em resposta a um aviso de renovação para só aquela renovação, `docs/renovacao.md`. Descadastro por
+e-mail continua por lead (AR). Testes: `testes/test_respostas_por_ar.py` e `testes/test_revisao_sdr_bx.py`.

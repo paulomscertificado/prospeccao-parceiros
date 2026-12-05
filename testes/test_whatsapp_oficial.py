@@ -1,7 +1,7 @@
 """API oficial do WhatsApp por AR (app/whatsapp_oficial.py; pedido da Maria em 16/11/2026): as chaves ficam guardadas
 protegidas e nunca voltam para a tela; o teste de conexão e a mensagem de teste falam com a Meta (aqui, imitada); o
 webhook confere a assinatura com a chave secreta da conta do número que recebeu e manda a resposta para o lead da AR
-desse número (SAIR vale para todas as ARs)."""
+desse número (o SAIR também vale só para ela, decisão do dono em 05/12/2026)."""
 
 import hashlib
 import hmac
@@ -188,7 +188,7 @@ def test_webhook_verifica_com_o_token_da_conta(cliente):
     assert r.status_code == 403
 
 
-def test_webhook_resposta_vai_para_o_lead_da_ar_do_numero_e_sair_para_todas(cliente):
+def test_webhook_resposta_e_sair_vao_para_o_lead_da_ar_do_numero(cliente):
     _conta_da_ms()
     ms, certy = _ars()
     with sessao() as db:
@@ -212,7 +212,8 @@ def test_webhook_resposta_vai_para_o_lead_da_ar_do_numero_e_sair_para_todas(clie
         assert db.get(Mensagem, ids[2]).status == "entregue"
     assert _assinado(cliente, _evento("5581995551234", "SAIR")).status_code == 200
     with sessao() as db:
-        assert db.get(Lead, ids[0]).opt_out and db.get(Lead, ids[1]).opt_out  # SAIR vale para todas as ARs
+        assert db.get(Lead, ids[0]).opt_out  # o SAIR vale só para a AR do número (decisão de 05/12/2026)
+        assert not db.get(Lead, ids[1]).opt_out
 
 
 # ---------------------------------------------------------------- ativar o número novo (18/11/2026)

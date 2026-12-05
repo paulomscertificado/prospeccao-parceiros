@@ -273,12 +273,14 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    `sair_dos_avisos(db, lead, origem, tarefa)`: os certificados daquele aviso (`certificados_do_aviso`) ficam "Avisos cancelados" (com
    `fora_motivo`), os avisos pendentes da onda são cancelados, uma anotação no histórico (só quando muda algo) e NADA
    de opt-out. Vale no SAIR escrito (`sdr.processar_resposta`, classe OPT-OUT), no bloqueio do WhatsApp Leads
-   (`sdr.aplicar_novidades_whatsapp`, lista `bloqueados`: lá o SAIR bloqueia tudo na hora; a Prospecção pede
+   (`sdr.aplicar_novidades_whatsapp`, lista `bloqueados`, só nos leads da marca do número QR que recebeu o SAIR,
+   `sdr.leads_do_sair_no_qr`, desde 05/12/2026: lá o SAIR bloqueia tudo na hora; a Prospecção pede
    `pedir_desbloqueio` → comando `desbloquear_contato`, um por número a cada 24 h, `whatsapp-leads/app/integracao.py`),
    no SAIR escrito para o número oficial (`rotas/api.py`) e no botão **Parar avisos** (`whatsapp_oficial.tratar_botao`).
    Quem já tinha opt-out (SAIR de antes, com a frase "Se não quiser receber estes avisos") continua fora: nesses
    números nada é desbloqueado. O SAIR que não responde a um aviso de renovação e o descadastro do e-mail continuam
-   parando tudo. A frase do 1º aviso: `FRASE_DO_SAIR` ("Se não quiser mais avisos sobre esta renovação, é só responder
+   parando tudo (o SAIR no WhatsApp, só na marca do número que recebeu, desde 05/12/2026; `docs/white-label.md`).
+   A frase do 1º aviso: `FRASE_DO_SAIR` ("Se não quiser mais avisos sobre esta renovação, é só responder
    SAIR. Avisaremos de novo só quando outro certificado estiver para vencer."); a antiga (`FRASE_DO_SAIR_ANTIGA`), que
    ficou nos textos salvos das marcas, é trocada na leitura (`mensagens`). Testes: `testes/test_renovacao_sair.py`,
    `test_sair_escrito_no_numero_oficial_para_so_aquela_renovacao` e `testes/test_revisao_sdr_b2.py`.
