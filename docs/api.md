@@ -93,3 +93,6 @@ Vendedor só vê os próprios leads e tarefas (404 nos dos outros).
 
 - Importação de leads e de certificados: ver `instalacao.md` (seção 8) e a tela de Vencimentos.
 - Exportação CSV: separador `;`, UTF-8 com BOM (abre direto no Excel). Excel: `.xlsx` com cabeçalho fixo. PDF: A4 paisagem.
+  Texto que começa com `=`, `+`, `-`, `@`, tabulação ou retorno de carro sai como texto, nunca como fórmula: no CSV
+  com um apóstrofo na frente, no Excel numa célula do tipo texto (`planilhas._parece_formula`, revisão de 04/12/2026:
+  o nome de um cliente indicado pelo portal virava uma fórmula ativa). Números e datas continuam números e datas.

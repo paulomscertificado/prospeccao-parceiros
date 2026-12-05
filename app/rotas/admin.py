@@ -154,6 +154,20 @@ def _so_da_plataforma(request: Request, destino: str):
     return voltar(destino)
 
 
+def _recebem_os_avisos(db: Session, request: Request, usuario: Usuario) -> list[str]:
+    """Quem recebe os avisos de problema por e-mail (aba Integrações e o e-mail de teste). O Admin Master vê a lista da
+    plataforma (alertas_emails ou ele mesmo); quem é de uma AR, só os administradores dela, que recebem os avisos da AR
+    (revisão de 04/12/2026: a marca via os e-mails internos da plataforma e mandava o teste para eles)."""
+    if autorizacao.e_master(usuario):
+        return alertas.destinatarios(db)
+    ar = marca.ar_da_tela(request, usuario)
+    if ar is None:
+        return []
+    admins = db.execute(select(Usuario).where(Usuario.perfil == "admin", Usuario.ativo.is_(True),
+                                              Usuario.tenant_id == ar).order_by(Usuario.id)).scalars()
+    return [u.email for u in admins if not u.master and u.email]
+
+
 def _papeis(db: Session) -> list[Papel]:
     ordem = {c: i for i, c in enumerate(autorizacao.PERFIS_BASE)}
     return sorted(db.execute(select(Papel)).scalars(), key=lambda p: (ordem.get(p.codigo, 9), p.nome))
@@ -230,7 +244,8 @@ def configuracoes(request: Request, aba: str = "geral", usuario: Usuario = Depen
         "receita_oculta": bases_importadas.receita_oculta(db),
         "tem_chave_cnpja": bool(_chave_cnpja()) if aba == "integracoes" else False,
         "assertiva": assertiva_painel,
-        "painel_avisos": {"ativos": alertas.ativos(db, ar_tela), "para": alertas.destinatarios(db), "ligado": alertas.ligado(),
+        "painel_avisos": {"ativos": alertas.ativos(db, ar_tela), "para": _recebem_os_avisos(db, request, usuario),
+                          "ligado": alertas.ligado(),
                    "email_ok": email_smtp.configurado(), "banco_mb": alertas.tamanho_do_banco_mb(db),
                    "banco_limite": int(float(ler_config(db, "limite_banco_mb") or 0) or 0),
                    "backup": ler_config_json(db, "backup_ultimo", {}) or {}, "relogio": relogio.resumo(db),
@@ -547,9 +562,14 @@ def salvar_usuario(request: Request, uid: int, nome: str = Form(...), email: str
                 and not autorizacao.e_master(usuario):
             avisar(request, "Você não pode mudar a própria equipe. Peça a quem administra o sistema.", "erro")
             return voltar(destino)
-    outro = db.execute(select(Usuario).where(Usuario.email == email, Usuario.id != (u.id or 0))).scalars().first()
+    # o e-mail é único no sistema todo: confere também nas outras marcas (antes, o de outra marca passava aqui e o
+    # salvar dava erro 500; revisão de 04/12/2026). O aviso não diz de qual marca é a outra pessoa
+    outro = db.execute(select(Usuario).where(Usuario.email == email, Usuario.id != (u.id or 0))
+                       .execution_options(sem_filtro_de_ar=True)).scalars().first()
     if outro:
-        avisar(request, "Já existe um usuário com esse e-mail.", "erro")
+        de_outra_marca = not autorizacao.e_master(usuario) and outro.tenant_id not in (None, usuario.tenant_id)
+        avisar(request, "Este e-mail já é usado no sistema. Fale com o suporte da plataforma." if de_outra_marca
+               else "Já existe um usuário com esse e-mail.", "erro")
         return voltar(destino)
     if perfil == "parceiro" and not util.para_int(parceiro_id):
         avisar(request, "Usuário do tipo Parceiro precisa estar ligado a um parceiro cadastrado.", "erro")
@@ -734,8 +754,9 @@ def salvar_chave_cnpja(request: Request, chave: str = Form(""), usuario: Usuario
 @rotas.post("/configuracoes/alertas/teste", dependencies=[Depends(verificar_csrf)])
 def testar_alertas(request: Request, usuario: Usuario = Depends(exige("configuracoes.alterar")),
                    db: Session = Depends(obter_db)):
-    """Manda um aviso de teste para quem recebe os avisos de problema (para conferir que o e-mail chega)."""
-    para = alertas.destinatarios(db)
+    """Manda um aviso de teste para quem recebe os avisos de problema (para conferir que o e-mail chega). Quem é de uma
+    AR manda só para os administradores dela."""
+    para = _recebem_os_avisos(db, request, usuario)
     if not email_smtp.configurado():
         avisar(request, "O e-mail de envio ainda não foi configurado (Configurações > E-mail): os avisos aparecem só "
                         "no sino do sistema.", "erro")

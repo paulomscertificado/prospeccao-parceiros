@@ -61,7 +61,7 @@ Leads > **Importar CSV/Excel**. A primeira linha deve ter os nomes das colunas:
 |---|---|---|
 | Empresa | sim | também aceita "Razão social", "Escritório" |
 | Nome | | nome do responsável |
-| CNPJ | | validado (inclusive o novo CNPJ alfanumérico) |
+| CNPJ | | validado (inclusive o novo CNPJ alfanumérico); o CNPJ que o Excel guardou como número, sem os zeros da frente (12 ou 13 dígitos), volta a ter 14 |
 | Telefone, WhatsApp | | validados (DDD + número) |
 | Email | | validado |
 | Site, Instagram, LinkedIn | | |

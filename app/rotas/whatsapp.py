@@ -421,8 +421,11 @@ async def comando_whatsapp(request: Request, acao: str = Form(...), numero: str 
     form = await request.form()
     dados: dict = {}
     if acao == "salvar_regras":
-        if not autorizacao.pode(usuario, "whatsapp.regras"):
-            avisar(request, "Só o administrador muda as regras de envio.", "erro")
+        # o WhatsApp Leads guarda uma regra só, que vale para os números de todas as marcas: só o Admin Master muda
+        # (revisão de 04/12/2026: o administrador de qualquer marca mudava o ritmo e o horário dos números de todas)
+        if not (autorizacao.e_master(usuario) and autorizacao.pode(usuario, "whatsapp.regras")):
+            avisar(request, "As regras de envio valem para os números de todas as empresas: só o Admin Master muda.",
+                   "erro")
             return voltar("/whatsapp")
         dados = {c: str(form.get(c, "")).strip() for c in ("intervalo_min_seg", "intervalo_max_seg", "limite_diario",
                                                             "horario_inicio", "horario_fim", "palavras_sair")}

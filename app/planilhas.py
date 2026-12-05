@@ -79,6 +79,12 @@ def mapear(linha: dict, sinonimos: dict) -> dict:
         campo = sinonimos.get(util.chave_texto(str(coluna or "")))
         if campo and valor not in (None, ""):
             dados[campo] = valor if isinstance(valor, (date, datetime)) else str(valor).strip()
+            # CNPJ que o Excel guardou como número perde os zeros da frente (fica com 12 ou 13 dígitos): volta a ter
+            # 14, como na importação da Renovação (revisão de 04/12/2026: a linha do lead caía em "CNPJ inválido").
+            # Com 11 dígitos ou menos fica como veio: na planilha de vencimentos a mesma coluna pode ser um CPF
+            if campo == "cnpj" and isinstance(dados[campo], str) and dados[campo].isdigit() \
+                    and len(dados[campo]) in (12, 13):
+                dados[campo] = dados[campo].zfill(14)
     return dados
 
 
@@ -112,12 +118,19 @@ def _texto(valor) -> str:
     return str(valor)
 
 
+def _parece_formula(valor) -> bool:
+    """Texto que o Excel (ou o Google Planilhas) leria como fórmula: começa com =, +, -, @, tabulação ou retorno de
+    carro. Nas exportações ele sai como texto (revisão de 04/12/2026: o nome de um cliente indicado pelo portal do
+    parceiro podia virar uma fórmula que manda os dados da planilha para fora). Números e datas não passam por aqui."""
+    return isinstance(valor, str) and valor.startswith(("=", "+", "-", "@", "\t", "\r"))
+
+
 def gerar_csv(colunas: list[str], linhas: list[list]) -> bytes:
     saida = io.StringIO()
     escritor = csv.writer(saida, delimiter=";")
     escritor.writerow(colunas)
-    for linha in linhas:
-        escritor.writerow([_texto(v) for v in linha])
+    for linha in linhas:  # o apóstrofo na frente faz o texto ser só texto (os números continuam números)
+        escritor.writerow(["'" + v if _parece_formula(v) else _texto(v) for v in linha])
     return ("﻿" + saida.getvalue()).encode("utf-8")  # BOM: o Excel abre com acentos certos
 
 
@@ -135,6 +148,9 @@ def gerar_xlsx(titulo: str, colunas: list[str], linhas: list[list]) -> bytes:
     for linha in linhas:
         aba.append([v if isinstance(v, (int, float, date, datetime)) and not isinstance(v, bool) else _texto(v)
                     for v in linha])
+        for valor, celula in zip(linha, aba[aba.max_row]):
+            if _parece_formula(valor):  # o openpyxl grava como fórmula o texto que começa com "=": fica texto
+                celula.data_type = "s"
     for i, coluna in enumerate(colunas, start=1):
         largura = max([len(coluna)] + [len(_texto(l[i - 1])) for l in linhas[:200]])
         aba.column_dimensions[aba.cell(row=1, column=i).column_letter].width = min(max(10, largura + 2), 50)

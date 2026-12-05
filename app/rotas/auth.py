@@ -110,6 +110,11 @@ def login_tela(request: Request, db: Session = Depends(obter_db)):
     return _tela_de_entrada(request, db)
 
 
+# O resumo (PBKDF2, com as mesmas voltas das senhas de verdade) de uma senha que ninguém sabe, calculado uma vez: no
+# login com um e-mail sem conta, a senha é conferida contra ele (ver login)
+RESUMO_DE_NINGUEM = resumir_senha(secrets.token_urlsafe(24))
+
+
 @rotas.post("/login", dependencies=[Depends(verificar_csrf)])
 def login(request: Request, email: str = Form(...), senha: str = Form(...), db: Session = Depends(obter_db)):
     chave = f"{ip_de(request)}|{email.strip().lower()}"
@@ -118,6 +123,10 @@ def login(request: Request, email: str = Form(...), senha: str = Form(...), db: 
         return _tela_de_entrada(request, db, {"erro": mensagem_da_trava(db, travada_ate, TRAVA_DA_SENHA),
                                               "email": email}, status_code=429)
     usuario = db.execute(select(Usuario).where(Usuario.email == email.strip().lower())).scalars().first()
+    if not usuario or not usuario.ativo:
+        # e-mail sem conta (ou pessoa desativada): confere a senha mesmo assim, para a resposta levar o mesmo tempo e
+        # não revelar quais e-mails têm conta (revisão de 04/12/2026: respondia bem mais rápido)
+        senha_confere(senha, RESUMO_DE_NINGUEM)
     if not usuario or not usuario.ativo or not senha_confere(senha, usuario.senha_hash):
         registrar_tentativa_errada(db, chave)
         registrar_log(db, None, "login_falhou", "usuario", None, f"e-mail: {email.strip().lower()}", request)

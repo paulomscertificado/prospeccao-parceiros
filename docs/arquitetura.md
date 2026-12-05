@@ -23,7 +23,11 @@ banco (tabela `tentativas_erradas`, só o SHA-256 da chave, sem e-mail nem IP; a
 2 processos do servidor: o limitador antigo ficava na memória de cada processo e eram até 10 erros. A tela avisa
 quantas tentativas restam e, travada, a partir de que horas tentar de novo e o contato do suporte da plataforma
 (`plataforma_suporte`, Configurações > Marca do Admin Master fora das ARs; `rotas/auth.mensagem_da_trava`). Testes:
-`testes/test_trava_de_entrada.py`.
+`testes/test_trava_de_entrada.py`. Com um e-mail sem conta (ou de pessoa desativada), a senha é conferida contra o
+resumo de uma senha que ninguém sabe (`rotas/auth.RESUMO_DE_NINGUEM`, as mesmas voltas do PBKDF2), para a resposta
+levar o mesmo tempo e não revelar quais e-mails têm conta (revisão de 04/12/2026: respondia em 1/5 do tempo; teste em
+`testes/test_revisao_sdr_c2.py`). A trava continua por IP + e-mail, sem trava por conta: assim um estranho não trava o
+acesso de quem tem conta.
 
 ## Fluxo principal
 

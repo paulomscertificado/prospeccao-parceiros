@@ -138,7 +138,9 @@ banco; o Grupo Certy gravou 09:45 e só ele viu; AR MS e Admin Master seguiram c
 
 **Administrador de AR** = perfil `admin` que não é o Admin Master. Pelo isolamento ele já vê e mexe só na própria AR;
 desde a Fase 3 também não muda o que vale para todas as ARs: papéis do sistema, modelos de mensagem e cadências sem AR,
-categorias e módulos (`autorizacao.pode_mudar` / `da_plataforma`, mensagem `MSG_DA_PLATAFORMA`). Ele cria os próprios
+categorias e módulos (`autorizacao.pode_mudar` / `da_plataforma`, mensagem `MSG_DA_PLATAFORMA`), nem as regras de
+envio do WhatsApp Leads, que são uma só para os números de todas as ARs (ele vê sem poder mudar; revisão de
+04/12/2026, `rotas/whatsapp.comando_whatsapp`). Ele cria os próprios
 (papel novo copiando de um do sistema, modelo e cadência novos), que nascem na AR dele. Nomes que são únicos no sistema
 todo (código do papel, nome da equipe) são conferidos também nas outras ARs (`sem_filtro_de_ar`).
 
@@ -188,7 +190,9 @@ há mais de 1 hora (revisão de 04/12/2026, `alertas.caixa_com_erro`): a caixa d
 da AR dela (`contas_email._ar_da_conta`), a principal vai para a plataforma. O "resolvido" segue o mesmo caminho.
 API de licenças do Assinador MS parada (26/11/2026, `alertas.conferir_licencas`) é da AR MS: Admin Master (ou a lista)
 e os administradores da AR MS, nunca as outras ARs. No quadro "Problemas abertos agora" (Configurações > Integrações)
-quem é de uma AR vê só os da plataforma e os da AR dele (`alertas.ativos(db, ar)`).
+quem é de uma AR vê só os da plataforma e os da AR dele (`alertas.ativos(db, ar)`). Em "Recebem" ele vê só os
+administradores da AR dele, e o "Mandar e-mail de teste do aviso" vai só para eles (`admin._recebem_os_avisos`; até a
+revisão de 04/12/2026 a marca via a lista da plataforma ou o e-mail do Admin Master e mandava o teste para eles).
 
 **Testes:** `testes/test_fila_justa.py` (ordem da vez; limite de uma AR contando só os envios dela; o portão: AR MS no
 limite e o e-mail do Grupo Certy sai na mesma rodada; quem recebe cada aviso).

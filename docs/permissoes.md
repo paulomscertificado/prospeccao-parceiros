@@ -159,7 +159,10 @@ do módulo Vendas com o alcance da tela Vencimentos (`vencimentos.ver`) e os da 
 ia inteira para qualquer um com `ia.usar`). O quadro "Certificados vencendo" do Dashboard segue a tela Vencimentos. E-mail e
 WhatsApp continuam com as regras de dono/compartilhamento de `contas_email.py` e `conexoes.py`; o "gerenciar de
 todos" e o "compartilhar de todos" viraram `email.gerenciar_todas`/`email.compartilhar_todas` e
-`whatsapp.gerenciar_todos`/`whatsapp.compartilhar_todos`. `campanhas.whatsapp_sozinho` (só admin) liga o WhatsApp
+`whatsapp.gerenciar_todos`/`whatsapp.compartilhar_todos`. As regras de envio do WhatsApp Leads (pausas, limite por dia,
+horário e palavras de SAIR; `whatsapp.regras`) são uma só para os números de todas as marcas: só o Admin Master muda;
+os outros administradores veem as regras sem poder mudar (`rotas/whatsapp.comando_whatsapp`; até a revisão de
+04/12/2026 o administrador de qualquer marca mudava). `campanhas.whatsapp_sozinho` (só admin) liga o WhatsApp
 que sai sozinho depois da aprovação numa campanha de parceiros. `email.outro_dominio` (admin e gestor) libera cadastrar o
 próprio e-mail em outro domínio/servidor (ver `docs/configuracao.md`); é conferida a cada envio.
 
@@ -180,7 +183,10 @@ para quem não vê as Configurações (`web.DENTRO_DAS_CONFIGURACOES`); para ess
 menu das Configurações (`self.config()` em `_configuracoes.html`). Papéis: grupos de permissões que abrem e fecham (`.grupo-permissao`). Exceções: a lista de
 pessoas separada por marca (`permissoes._pessoas_por_ar`). Configurações > Usuários: um quadro por marca
 (`admin._grupos_de_usuarios`); a pessoa nova criada pelo Admin Master fora das ARs vai para a marca do quadro (`ar`),
-e equipe, parceiro e papel precisam ser da mesma marca (`salvar_usuario`). Teste: `testes/test_usuarios_por_marca.py`.
+e equipe, parceiro e papel precisam ser da mesma marca (`salvar_usuario`). O e-mail é único no sistema todo: o de
+uma pessoa de outra marca é recusado com o aviso "Este e-mail já é usado no sistema. Fale com o suporte da
+plataforma.", sem dizer a marca (até a revisão de 04/12/2026 dava erro 500). Testes: `testes/test_usuarios_por_marca.py`
+e `testes/test_revisao_sdr_c2.py`.
 
 - `GET /permissoes?aba=papeis&papel=<codigo>` · `POST /permissoes/papel/{id}` (campos `p__<permissao>` = alcance ou
   `tudo`) · `POST /permissoes/papel/novo` (`nome`, `copiar_de`) · `POST /permissoes/papel/{id}/excluir`

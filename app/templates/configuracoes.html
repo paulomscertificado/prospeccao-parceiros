@@ -350,7 +350,7 @@
     erro, a cópia de segurança, a manutenção do servidor ou o agendador parado), o sistema manda um e-mail na hora, um
     lembrete a cada 12 horas e outro quando volta ao normal. O aviso também aparece no sino.</p>
   <p>Recebem: {% if painel_avisos.para %}<b>{{ painel_avisos.para|join(', ') }}</b>{% else %}<span class="selo selo-erro">ninguém</span>{% endif %}
-    <span class="pequeno suave">(troque em Geral &gt; "Avisos de problema · e-mails que recebem")</span></p>
+    <span class="pequeno suave">{% if sou_master %}(troque em Geral &gt; "Avisos de problema · e-mails que recebem"){% else %}(os administradores da sua empresa recebem os avisos dela; os do sistema todo vão para o Admin Master){% endif %}</span></p>
   {% if not painel_avisos.ligado %}<p class="aviso aviso-info">Os avisos só funcionam no sistema da nuvem.</p>{% endif %}
   {% if not painel_avisos.email_ok %}<p class="aviso aviso-erro">O e-mail de envio não está configurado: os avisos aparecem só no sino.</p>{% endif %}
   {% if painel_avisos.banco_mb is not none %}<p>Banco de dados: <b>{{ '%.0f'|format(painel_avisos.banco_mb) }} MB</b>{% if painel_avisos.banco_limite %} de {{ painel_avisos.banco_limite }} MB
