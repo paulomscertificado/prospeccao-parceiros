@@ -131,9 +131,13 @@ def test_aprovada_dias_depois_pelo_admin_master_fora_das_marcas_usa_os_dias_da_m
                                   "cliente.aprova@testedias-certy.com.br", "81987730021")], certy)
             cid = renovacao.criar_campanha(db, certy, quantidade=10).id
         _montar_pelo_trabalho(cid)
-        with sessao() as db:  # aprovada 3 dias depois de montada: as datas são contadas de novo do vencimento
-            for t in db.execute(select(Tarefa).where(Tarefa.campanha_id == cid)).scalars():
-                t.data -= timedelta(days=3)
+        with sessao() as db:  # aprovada dias depois de montada: as datas são contadas de novo do vencimento
+            tarefas = db.execute(select(Tarefa).where(Tarefa.campanha_id == cid)).scalars().all()
+            # as datas voltam até o 1º aviso ficar 3 dias antes de hoje. Voltar só 3 dias falhava na sexta depois do
+            # horário da marca: o 1º aviso cai na segunda, voltava para hoje e a aprovação não recontava (04/12/2026)
+            volta = timedelta(days=(min(t.data for t in tarefas) - date.today()).days + 3)
+            for t in tarefas:
+                t.data -= volta
         with sessao() as db:
             master = db.execute(select(Usuario).where(Usuario.master.is_(True))).scalars().first()
             ligar(db, master)  # o Admin Master fora das marcas (sem "Entrar na AR"): as configurações da plataforma
