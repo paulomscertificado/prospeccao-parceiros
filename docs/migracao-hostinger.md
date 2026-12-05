@@ -164,9 +164,17 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
   `dados/backups/baixar_saida.txt`. Depois de dias sem rodar: `.venv\Scripts\python.exe servidor\pc\baixar_copias.py
   --ultimas 14`. As cópias só abrem com a senha do `dados/senha_backup.txt` do servidor: ela precisa estar guardada
   também fora dele.
+  Revisão de 05/12/2026: cada cópia é baixada (e copiada para o Drive) com o nome terminado em `.parcial` e só ganha
+  o nome final inteira, com o tamanho que tem no servidor (antes, um download cortado ficava com o nome final e ia
+  para o Drive como se estivesse inteiro; a que estiver com o tamanho errado é baixada de novo). Rodada sem erro grava
+  a marca `/var/lib/ms-manutencao/copias_fora.ok` no servidor: com ela mais velha que 48 horas, a conferência diária
+  do servidor avisa por e-mail ([manutencao-servidor.md](manutencao-servidor.md)). Sem o `.venv`, a tarefa registra
+  o erro no `dados/agendador.log` (antes pulava sem registrar nada).
   O relógio de reserva ficou desligado (sem `CRON_SECRET` no `dados/agendador.txt`): o servidor já chama o relógio a
-  cada minuto e a conferência diária religa se ele parar; e a chamada do computador não fica só de reserva, porque o
-  `app/relogio.py` só a dispensa quando quem chamou foi o cron da Vercel (faria rodadas a mais).
+  cada minuto (a conferência diária religa o agendamento se ele parar e avisa se estiver desabilitado ou sem rodada
+  boa; sem rodada há mais de 30 minutos, o `/api/saude` responde 503 e o vigia do GitHub avisa); e a chamada do
+  computador não fica só de reserva, porque o `app/relogio.py` só a dispensa quando quem chamou foi o cron da Vercel
+  (faria rodadas a mais).
   Para montar em outro computador: a chave do item acima, o `.venv` (`instalar.bat`), o Google Drive para computador
   aberto com a conta da MS, `dados/agendador.txt` com a linha `SERVIDOR_IP=IP`, o `chamar_cron_servidor.ps1` copiado
   para `dados/chamar_cron.ps1` e a tarefa (PowerShell, na pasta `prospeccao-parceiros`; o `conhost --headless` roda

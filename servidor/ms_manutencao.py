@@ -13,7 +13,10 @@ Agenda (temporizadores do systemd, instalados pelo servidor/instalar_sistema.sh)
     5. conferência (abaixo): na hora, ou 3 minutos depois de o servidor ligar de novo.
 - ms-manutencao-conferir.timer, 3 minutos depois de o servidor ligar e todo dia às 07:15 (modo "conferir"): serviços,
   agendamentos, endereços do site, cadeado (certificado), disco e cópias de segurança. Serviço parado é reiniciado uma
-  vez (--consertar); serviço desligado de propósito (desabilitado) fica como está.
+  vez (--consertar); serviço desligado de propósito (desabilitado) fica como está. Desde 05/12/2026 também: o relógio
+  da Prospecção desabilitado ou sem nenhuma rodada boa nos últimos 10 minutos, e as cópias que não vão para fora do
+  servidor há mais de 48 h (a marca copias_fora.ok, que o computador grava ao baixá-las: servidor/pc/baixar_copias.py;
+  o modo "instalar" cria a marca que faltar, para a conta começar dali).
 
 O que aconteceu fica em /var/log/ms-manutencao.log; a situação da última manutenção e da última conferência fica em
 /var/lib/ms-manutencao/ultima.json, que os avisos da Prospecção leem (app/alertas.py: e-mail para o Admin Master quando
@@ -63,6 +66,17 @@ AGENDAMENTOS = ["prospeccao-relogio.timer", "prospeccao-copia.timer", "whatsapp-
                 "ms-manutencao.timer", "ms-manutencao-conferir.timer", "apt-daily.timer", "apt-daily-upgrade.timer"]
 # Roda a cada minuto: a falha de uma rodada (no minuto em que o site reinicia) some sozinha na seguinte.
 FALHAS_QUE_SOMEM = {"prospeccao-relogio.service", "ms-manutencao-conferir.service"}
+# O relógio da Prospecção (filas, respostas e os avisos por e-mail). Desabilitado é problema: a conferência não o religa
+# (pode ter sido de propósito numa intervenção). Falhando é problema quando nenhuma rodada terminou bem nos últimos 10
+# minutos (a do minuto em que o site reinicia não conta). Com ele parado, os avisos por e-mail também param: quem avisa
+# é o vigia do GitHub, pelo /api/saude (503 com o relógio sem rodar há mais de 30 minutos).
+RELOGIO_TIMER, RELOGIO_SERVICO = "prospeccao-relogio.timer", "prospeccao-relogio.service"
+RELOGIO_FALHANDO_MIN = 10
+# Marca que o computador que baixa as cópias para o Google Drive grava aqui pelo ssh (servidor/pc/baixar_copias.py)
+# quando o Drive fica com as mais novas de cada sistema. Mais velha que 48 h = as cópias fora do servidor pararam (de
+# 28/11 a 02/12/2026 elas pararam e ninguém soube).
+NOME_COPIAS_FORA = "copias_fora.ok"
+COPIAS_FORA_HORAS = 48
 # (pasta, arquivos, horas sem cópia nova que viram problema, nome)
 PASTAS_DAS_COPIAS = [("/opt/prospeccao/dados/backups", "nuvem_*.db.cripto", 30, "da Prospecção"),
                      ("/opt/whatsapp-leads/dados/backups", "whatsapp_*.db.cripto", 30, "do WhatsApp Leads"),
@@ -261,6 +275,18 @@ class Servidor:
     def habilitado(self, unidade: str) -> bool:
         return self.rodar(["systemctl", "is-enabled", "--quiet", unidade], 30)[0] == 0
 
+    def relogio_sem_rodada_boa(self) -> bool:
+        """True = nos últimos RELOGIO_FALHANDO_MIN minutos o relógio terminou rodadas com erro e nenhuma bem (pelo
+        registro do systemd: "Failed with result"/"Failed to start" a cada rodada com erro, "Deactivated
+        successfully"/"Finished" a cada rodada boa). Sem registro (nenhuma rodada, journal fora do ar) = False: o
+        agendamento parado ou desabilitado é conferido à parte."""
+        codigo, saida = self.rodar(["journalctl", "-u", RELOGIO_SERVICO, f"--since=-{RELOGIO_FALHANDO_MIN}min",
+                                    "-o", "cat", "--no-pager", "-q"], 60)
+        if codigo != 0:
+            return False
+        com_erro = "Failed with result" in saida or "Failed to start" in saida
+        return com_erro and "Deactivated successfully" not in saida and "Finished" not in saida
+
     def reiniciar_servico(self, unidade: str) -> bool:
         self.rodar(["systemctl", "restart", unidade], 180)
         for _ in range(10):
@@ -375,6 +401,13 @@ class Servidor:
         datas = [a.stat().st_mtime for a in Path(pasta).glob(padrao) if a.is_file()]
         return datetime.fromtimestamp(max(datas)).replace(microsecond=0) if datas else None
 
+    def copias_fora(self) -> datetime | None:
+        """Quando o computador confirmou por último que o Google Drive tem as cópias mais novas (None = nunca)."""
+        try:
+            return datetime.fromtimestamp((PASTA / NOME_COPIAS_FORA).stat().st_mtime).replace(microsecond=0)
+        except OSError:
+            return None
+
 
 # ---------------------------------------------------------------- Conferência
 
@@ -396,13 +429,27 @@ def conferir(srv, consertar: bool = False, motivo: str = "avulsa") -> dict:
             consertado.append(f"O serviço {nome} estava parado e voltou depois de reiniciado.")
         else:
             problemas.append(f"O serviço {nome} está parado" + (" e não voltou nem reiniciando." if consertar else "."))
+    relogio_anotado = False  # o relógio já entrou no resultado (desabilitado, parado ou falhando)
     for unidade in AGENDAMENTOS:
+        if unidade == RELOGIO_TIMER and srv.existe(unidade) and not srv.habilitado(unidade):
+            relogio_anotado = True
+            problemas.append("O relógio da Prospecção (prospeccao-relogio.timer) está desabilitado: as filas, a "
+                             "leitura das respostas e os avisos por e-mail param (se ele ainda roda, para no próximo "
+                             "reinício). Se foi de propósito, numa intervenção no servidor, terminar antes de ligar de "
+                             "novo: systemctl enable --now prospeccao-relogio.timer.")
+            continue
         if not srv.existe(unidade) or not srv.habilitado(unidade) or srv.ativo(unidade):
             continue
+        relogio_anotado = relogio_anotado or unidade == RELOGIO_TIMER
         if consertar and srv.ligar_agendamento(unidade):
             consertado.append(f"O agendamento {unidade} estava parado e foi ligado de novo.")
         else:
             problemas.append(f"O agendamento {unidade} está parado.")
+    if not relogio_anotado and srv.existe(RELOGIO_TIMER) and srv.relogio_sem_rodada_boa():
+        relogio_anotado = True
+        problemas.append(f"O relógio da Prospecção (prospeccao-relogio) não terminou bem nenhuma rodada nos últimos "
+                         f"{RELOGIO_FALHANDO_MIN} minutos: as filas, a leitura das respostas e os avisos por e-mail "
+                         "não andam (o erro fica em journalctl -u prospeccao-relogio).")
     for unidade in srv.falhas():
         if unidade not in FALHAS_QUE_SOMEM:
             problemas.append(f"{unidade} terminou com erro na última vez que rodou.")
@@ -410,7 +457,11 @@ def conferir(srv, consertar: bool = False, motivo: str = "avulsa") -> dict:
     for caminho, servico in ENDERECOS:
         if srv.existe(servico):
             erro = srv.endereco(f"https://{dominio}{caminho}")
-            if erro:
+            if caminho == "/api/saude" and erro == "erro 503":  # o site responde: é o relógio das filas parado
+                if not relogio_anotado:  # (já anotado acima, ou religado agora: a próxima rodada tira o 503)
+                    problemas.append(f"https://{dominio}/api/saude responde 503: o relógio das filas não roda há mais "
+                                     "de 30 minutos (journalctl -u prospeccao-relogio).")
+            elif erro:
                 problemas.append(f"O endereço https://{dominio}{caminho} não abre ({erro}).")
     dias = srv.cadeado_dias(dominio)
     resultado["cadeado_dias"] = dias
@@ -431,6 +482,16 @@ def conferir(srv, consertar: bool = False, motivo: str = "avulsa") -> dict:
             problemas.append(f"Não há nenhuma cópia de segurança {nome}.")
         elif agora_ - mais_nova > timedelta(hours=horas):
             problemas.append(f"A cópia de segurança {nome} não é feita desde {mais_nova:%d/%m às %H:%M}.")
+    # Revisão de 05/12/2026: de 28/11 a 02/12 as cópias pararam de ir para o Google Drive e ninguém soube.
+    fora = srv.copias_fora()
+    if fora is None:
+        problemas.append(f"Falta a marca das cópias levadas para fora do servidor ({PASTA / NOME_COPIAS_FORA}): o "
+                         "computador que baixa as cópias para o Google Drive (servidor/pc/baixar_copias.py) grava uma "
+                         "nova a cada vez que dá certo.")
+    elif agora_ - fora > timedelta(hours=COPIAS_FORA_HORAS):
+        problemas.append("As cópias de segurança não vão para fora do servidor (Google Drive) desde "
+                         f"{fora:%d/%m às %H:%M}: o computador que baixa as cópias está desligado ou com erro (veja o "
+                         "dados/agendador.log e o dados/backups/baixar_saida.txt dele).")
     resultado["reinicio_pendente"] = srv.reinicio_pedido() is not None
     resultado["ligado_desde"] = srv.ligado_desde().isoformat()
     resultado["kernel"] = srv.kernel()
@@ -697,6 +758,9 @@ def main(argumentos: list[str] | None = None, srv=None) -> int:
             dados = ler_situacao()
             dados.setdefault("instalada_em", srv.agora().isoformat())
             gravar_situacao(dados)
+            marca = PASTA / NOME_COPIAS_FORA
+            if not marca.exists():  # a conta das 48 h sem cópia fora do servidor começa aqui (a conferência avisa)
+                marca.touch()
             print(f"Manutenção programada pronta (situação em {SITUACAO}).")
         elif modo == "semanal":
             semanal(srv)

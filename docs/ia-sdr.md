@@ -848,11 +848,15 @@ para editar ou refazer campanha."
   `alertas.caixa_com_erro`, o e-mail que sai chama `caixa_voltou`; config `alertas_caixas_email`, por caixa: a principal
   vai para a plataforma, a de uma pessoa para os administradores da AR dela; conta removida ou pausada e caixa que a
   fila não tenta há 3 dias ficam de fora), número pausado por SAIR, backup parado > 84 h e agendador
-  parado > 30 min (`marcar_rodada`, avisa quando volta). Estado em `alertas_estado` (config JSON): 1 e-mail por
-  problema, lembrete a cada 12 h, "✅ Resolvido" quando some. Vai para `alertas_emails` ou os administradores, e
-  também para o sino. Tela: Configurações > Integrações > "Avisos de problema por e-mail" (com e-mail de teste,
-  `POST /configuracoes/alertas/teste`). Testes: `testes/test_alertas.py` e `testes/test_revisao_sdr_a1.py` (caixa
-  recusando).
+  parado > 30 min (`marcar_rodada`, avisa quando volta; parado, os avisos não rodam e quem avisa é o vigia do GitHub:
+  o `/api/saude` responde 503 com a última rodada há mais de 30 min, `relogio.parado_desde`). Revisão de 05/12/2026:
+  os textos falam do servidor (relógio `prospeccao-relogio`, cópia `prospeccao-copia` das 06:10, erro completo em
+  `journalctl -u prospeccao`) e o padrão do `limite_banco_mb` é 10000 (era 500, o plano grátis do Supabase). Estado em
+  `alertas_estado` (config JSON): 1 e-mail por problema, lembrete a cada 12 h, "✅ Resolvido" quando some. Vai para
+  `alertas_emails` ou os administradores, e também para o sino. Tela: Configurações > Integrações > "Avisos de problema
+  por e-mail" (com e-mail de teste, `POST /configuracoes/alertas/teste`; mostra também a última rodada do relógio e a
+  última vez que a cópia foi para o Google Drive). Testes: `testes/test_alertas.py`, `testes/test_revisao_sdr_a1.py`
+  (caixa recusando) e `testes/test_revisao_sdr_a2.py` (textos do servidor e relógio parado).
 - **API de licenças do Assinador MS (26/11/2026).** O Assinador MS virou produto com conta e licença, conferidas pela
   API `assinador-ms/api_licencas` (serviço `assinador-licencas`, 127.0.0.1:8040, no MESMO servidor). A cada 5 minutos
   `alertas.verificar` chama `conferir_licencas`: `GET config.LICENCAS_READY_URL` (padrão na nuvem

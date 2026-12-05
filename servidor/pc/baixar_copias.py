@@ -14,7 +14,14 @@ Precisa de SERVIDOR_IP em dados/agendador.txt e da chave ~/.ssh/ms_servidor.
 Neste computador as cópias ficam em dados/backups (as do WhatsApp Leads e as das licenças em subpastas), nunca na
 pasta de outro projeto ao lado desta: o enviar_codigo.sh mandaria uma pasta whatsapp-leads vazia para o servidor, e a
 pasta assinador-ms espera o código. No Google Drive: "Meu Drive\\Backup Sistema MS", cada sistema na sua pasta. O que
-já está no Drive não é baixado de novo.
+já está no Drive (com o tamanho do servidor) não é baixado de novo.
+
+Revisão de 05/12/2026:
+- cada cópia é baixada (e copiada para o Drive) com o nome terminado em .parcial e só ganha o nome final inteira, com
+  o tamanho que tem no servidor. Antes, um download cortado (internet lenta, computador desligado no meio) ficava com
+  o nome final e ia para o Drive como se estivesse inteiro; o que tiver o tamanho errado é baixado de novo;
+- rodada sem erro grava a marca /var/lib/ms-manutencao/copias_fora.ok no servidor: a conferência diária do servidor
+  (servidor/ms_manutencao.py) avisa por e-mail quando ela passa de 48 h (as cópias pararam de sair do servidor).
 """
 from __future__ import annotations
 
@@ -35,6 +42,8 @@ SISTEMAS = (  # (pasta no servidor, prefixo dos arquivos, subpasta de dados/back
 PASTA_NO_DRIVE = "Backup Sistema MS"
 FICAM = 14
 ULTIMAS = 3  # as mais novas de cada sistema, a cada vez: cobre o computador desligado por 2 dias
+PEDACO = ".parcial"  # baixando ou copiando para o Drive: só vira o nome final inteira
+MARCA_NO_SERVIDOR = "/var/lib/ms-manutencao/copias_fora.ok"  # o Drive tem as mais novas (conferida no servidor)
 
 
 def programa(nome: str) -> str:
@@ -78,6 +87,49 @@ def limpar(pasta: Path, prefixo: str) -> None:
         antiga.unlink(missing_ok=True)
 
 
+def tamanho(arquivo: Path) -> int | None:
+    try:
+        return arquivo.stat().st_size
+    except OSError:
+        return None
+
+
+def apagar_pedacos(pasta: Path) -> None:
+    """Os pedaços de uma rodada que parou no meio (computador desligado, internet caída)."""
+    for pedaco in pasta.glob(f"*{PEDACO}"):
+        pedaco.unlink(missing_ok=True)
+
+
+def baixar(ip: str, caminho: str, destino: Path, esperado: int) -> str:
+    """Baixa para <nome>.parcial e só troca para o nome final se chegou inteira (o tamanho do servidor).
+    '' = baixou; senão o erro."""
+    parcial = destino.with_name(destino.name + PEDACO)
+    try:
+        b = subprocess.run([programa("scp"), *opcoes(), f"root@{ip}:{caminho}", str(parcial)],
+                           capture_output=True, text=True, timeout=600)
+        erro = (b.stderr.strip()[:200] or f"o scp saiu com o código {b.returncode}") if b.returncode else ""
+    except subprocess.TimeoutExpired:
+        erro = "o download não terminou em 10 minutos (internet lenta?)"
+    if not erro and tamanho(parcial) != esperado:
+        erro = f"chegou com {tamanho(parcial) or 0} de {esperado} bytes"
+    if erro:
+        parcial.unlink(missing_ok=True)
+        return erro
+    parcial.replace(destino)
+    return ""
+
+
+def copiar_para_o_drive(origem: Path, destino: Path) -> None:
+    """Copia com o nome .parcial e troca no fim: o Drive nunca recebe uma cópia pela metade com o nome final."""
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    parcial = destino.with_name(destino.name + PEDACO)
+    try:
+        shutil.copy2(origem, parcial)
+        parcial.replace(destino)
+    finally:
+        parcial.unlink(missing_ok=True)
+
+
 def main(argumentos: list[str] | None = None) -> int:
     linha = argparse.ArgumentParser(description="Baixa as cópias do servidor e manda para o Google Drive.")
     linha.add_argument("--ultimas", type=int, default=ULTIMAS,
@@ -95,29 +147,43 @@ def main(argumentos: list[str] | None = None) -> int:
     for remota, prefixo, subpasta, pasta_drive in SISTEMAS:
         local = RAIZ / "dados" / "backups" / subpasta
         drive = no_drive / pasta_drive if no_drive is not None else None
-        r = subprocess.run([programa("ssh"), *opcoes(), f"root@{ip}",
-                            f"ls -1t {remota}/{prefixo}*.cripto 2>/dev/null | head -{quantas}"],
-                           capture_output=True, text=True, timeout=60)
+        try:  # as mais novas, com o tamanho de cada uma ("bytes caminho"), do mesmo ssh
+            r = subprocess.run([programa("ssh"), *opcoes(), f"root@{ip}",
+                                f"ls -1t {remota}/{prefixo}*.cripto 2>/dev/null | xargs -r stat -c '%s %n' "
+                                f"| head -{quantas}"],
+                               capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            erros.append(f"{prefixo}: o servidor não respondeu em 60 segundos")
+            continue
         if r.returncode not in (0, 2) and r.stderr:
             erros.append(f"{prefixo}: {r.stderr.strip()[:200]}")
             continue
         local.mkdir(parents=True, exist_ok=True)
-        for caminho in [l.strip() for l in r.stdout.splitlines() if l.strip()]:
-            nome = caminho.rsplit("/", 1)[-1]
+        apagar_pedacos(local)
+        try:
+            if drive is not None and drive.is_dir():
+                apagar_pedacos(drive)
+        except OSError as erro:
+            erros.append(f"Google Drive: {str(erro)[:200]}")
+        for item in [l.strip() for l in r.stdout.splitlines() if l.strip()]:
+            bytes_, _, caminho = item.partition(" ")
+            if not bytes_.isdigit() or not caminho:
+                erros.append(f"{prefixo}: resposta inesperada do servidor ({item[:80]})")
+                continue
+            esperado, nome = int(bytes_), caminho.rsplit("/", 1)[-1]
             destino = local / nome
-            ja_no_drive = drive is not None and (drive / nome).is_file()
+            if tamanho(destino) not in (None, esperado):
+                destino.unlink(missing_ok=True)  # pela metade (de antes da revisão de 05/12/2026): baixa de novo
+            ja_no_drive = drive is not None and tamanho(drive / nome) == esperado
             if not destino.is_file() and not ja_no_drive:
-                b = subprocess.run([programa("scp"), *opcoes(), f"root@{ip}:{caminho}", str(destino)],
-                                   capture_output=True, text=True, timeout=600)
-                if b.returncode != 0:
-                    erros.append(f"{nome}: {b.stderr.strip()[:200]}")
-                    destino.unlink(missing_ok=True)
+                erro = baixar(ip, caminho, destino, esperado)
+                if erro:
+                    erros.append(f"{nome}: {erro}")
                     continue
                 baixadas.append(nome)
             if drive is not None and not ja_no_drive:
                 try:
-                    drive.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(destino, drive / nome)
+                    copiar_para_o_drive(destino, drive / nome)
                 except OSError as erro:
                     erros.append(f"Google Drive: {str(erro)[:200]}")
         if drive is not None:
@@ -126,6 +192,16 @@ def main(argumentos: list[str] | None = None) -> int:
             except OSError as erro:
                 erros.append(f"Google Drive: {str(erro)[:200]}")
         limpar(local, prefixo)
+    if not erros:  # o Drive tem as mais novas de todos: o servidor fica sabendo (a conferência diária avisa sem ela)
+        pasta_da_marca = MARCA_NO_SERVIDOR.rsplit("/", 1)[0]
+        try:
+            m = subprocess.run([programa("ssh"), *opcoes(), f"root@{ip}",
+                                f"mkdir -p {pasta_da_marca} && touch {MARCA_NO_SERVIDOR}"],
+                               capture_output=True, text=True, timeout=60)
+            if m.returncode:
+                erros.append(f"Marca no servidor (código {m.returncode}): {m.stderr.strip()[:200]}")
+        except subprocess.TimeoutExpired:
+            erros.append("Marca no servidor: o servidor não respondeu em 60 segundos")
     print(f"Baixadas: {', '.join(baixadas) or 'nenhuma nova'}.")
     for erro in erros:
         print("ERRO", erro)

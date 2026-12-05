@@ -4,13 +4,15 @@ sem ninguém saber).
 A cada 5 minutos (rotinas.rodada) o sistema confere:
 - o computador com o WhatsApp Leads (a ponte) parado há mais de 15 minutos;
 - número de WhatsApp em uso desconectado há mais de 15 minutos;
-- o banco perto de encher (80% do tamanho contratado);
+- o banco perto de encher (80% do limite_banco_mb de Configurações > Geral; ele divide o disco do servidor);
 - uma rotina (fila de e-mail, fila do WhatsApp, leitura de respostas...) falhando 3 vezes seguidas;
 - e-mails da fila falhando (5 ou mais na última hora) ou a caixa de envio recusando os e-mails da fila automática há
   mais de 1 hora (caixa_com_erro: a fila só espera e não grava "Não saiu");
 - número com os contatos frios pausados por pedidos de SAIR (mensagens.limite_de_frios);
-- o agendador que ficou mais de 30 minutos sem rodar (aviso quando ele volta);
-- a cópia de segurança (backup) feita no computador da plataforma parada há mais de 3 dias e meio;
+- o agendador que ficou mais de 30 minutos sem rodar (aviso quando ele volta; com ele parado, quem avisa é o vigia do
+  GitHub pelo /api/saude, que responde 503: relogio.parado_desde);
+- a cópia de segurança (backup) do servidor (prospeccao-copia, todo dia às 06:10) parada há mais de 3 dias e meio (a
+  conferência diária do servidor já avisa com 30 horas e também quando as cópias param de ir para o Google Drive);
 - a API de licenças do Assinador MS (assinador-ms/api_licencas, no mesmo servidor) sem responder em 2 conferências
   seguidas (desde 26/11/2026; o aviso vai só para a MS: Admin Master e administradores da AR MS);
 - a manutenção programada do servidor (servidor/ms_manutencao.py, desde 28/11/2026): parada, presa, um passo da
@@ -44,7 +46,12 @@ CAIXA_ESQUECIDA = timedelta(days=3)    # a fila não tenta mais por ela (nada es
 LICENCAS = "alertas_licencas"    # {"seguidas", "erro", "desde"}: conferências seguidas da API de licenças sem resposta
 LICENCAS_SEGUIDAS = 2            # 2 conferências seguidas (~10 min): reiniciar ou publicar a API não vira aviso
 TEMPO_LICENCAS = 10              # segundos esperando o /ready responder
-ULTIMA_RODADA = "alertas_ultima_rodada"
+ULTIMA_RODADA = relogio.ULTIMA_RODADA  # "alertas_ultima_rodada"
+# Marca que o computador que baixa as cópias para o Google Drive grava no servidor quando o Drive fica com as mais novas
+# (servidor/pc/baixar_copias.py), ao lado do arquivo da manutenção; a conferência diária (servidor/ms_manutencao.py)
+# trata como problema a marca com mais de 48 h. Aqui só aparece em Configurações > Integrações.
+COPIAS_FORA = "copias_fora.ok"
+COPIAS_FORA_ATRASADAS = timedelta(hours=48)
 REPETIR = timedelta(hours=12)    # lembrete enquanto o problema durar
 ESPERA_PONTE = timedelta(minutes=15)
 ESPERA_NUMERO = timedelta(minutes=15)
@@ -196,6 +203,18 @@ def situacao_da_manutencao() -> tuple[dict | None, str]:
     return (dados, "") if isinstance(dados, dict) else (None, f"O arquivo {caminho} está num formato inesperado.")
 
 
+def copias_fora_do_servidor() -> dict | None:
+    """Quando o computador que baixa as cópias confirmou por último que o Google Drive tem as mais novas (a marca
+    COPIAS_FORA, ao lado do arquivo da manutenção). {"em", "atrasada"}; None = sem marca (fora do servidor ou o
+    computador ainda não confirmou nenhuma vez). Revisão de 05/12/2026: antes a tela não mostrava se elas paravam."""
+    try:
+        em = datetime.fromtimestamp(Path(config.MANUTENCAO_SITUACAO).with_name(COPIAS_FORA).stat().st_mtime)
+    except (OSError, ValueError):
+        return None
+    em = em.replace(microsecond=0)
+    return {"em": em, "atrasada": agora() - em > COPIAS_FORA_ATRASADAS}
+
+
 def _lista(itens: list, maximo: int = 8) -> str:
     linhas = [f"- {item}" for item in itens[:maximo]]
     if len(itens) > maximo:
@@ -323,23 +342,30 @@ def problemas_agora(db) -> dict[str, dict]:
                                   "empresa continua recebendo).\n\nVale revisar o texto da campanha e a lista de empresas."),
                         "link": "/envios", "ar": ar_do_numero.get(id_conexao)}
 
-    parado = relogio.nuvem_atrasada(db)  # só depois que a nuvem passou a chamar a cada minuto (plano Pro)
+    # Do tempo da Vercel: só vale depois que o cron da Vercel (plano Pro) chamou a cada minuto
+    # (relogio.registrar_nuvem). Desde 18/11/2026 quem chama é o relógio do servidor (prospeccao-relogio), que conta
+    # como "outro": com ele parado este aviso não roda, e quem avisa é o vigia do GitHub pelo /api/saude (503,
+    # relogio.parado_desde).
+    parado = relogio.nuvem_atrasada(db)
     if parado is not None:
         achados["relogio"] = {
-            "titulo": "Relógio da nuvem parado: o computador da plataforma está cobrindo",
-            "texto": (f"Desde {parado:%d/%m às %H:%M} o agendador da Vercel não chama o sistema. Enquanto isso, quem faz "
-                      "as filas andarem é o computador da plataforma (reserva); se ele também desligar, nada sai.\n\nO que "
-                      "fazer: avisar quem cuida do sistema para conferir os Cron Jobs no painel da Vercel."),
+            "titulo": "Relógio das filas: o agendador de fora parou de chamar",
+            "texto": (f"Desde {parado:%d/%m às %H:%M} o agendador de fora do servidor, que chamava o sistema a cada "
+                      "minuto, não chama mais. As filas continuam andando com o relógio do próprio servidor "
+                      "(agendamento prospeccao-relogio).\n\nO que fazer: avisar quem cuida do sistema para conferir o "
+                      f"relógio no servidor (systemctl status prospeccao-relogio.timer; {DOC_MANUTENCAO})."),
             "link": "/configuracoes?aba=integracoes", "desde": parado.isoformat()}
 
     tamanho = tamanho_do_banco_mb(db)
-    contratado = ler_config_int(db, "limite_banco_mb", 500)
+    contratado = ler_config_int(db, "limite_banco_mb", int(config.CONFIG_PADRAO["limite_banco_mb"]))
     if tamanho is not None and contratado and tamanho >= 0.8 * contratado:
         achados["banco"] = {
             "titulo": f"Banco de dados quase cheio: {tamanho:.0f} de {contratado} MB",
-            "texto": (f"O banco da nuvem está com {tamanho:.0f} MB ({tamanho / contratado:.0%} do plano). Se encher, o "
-                      "sistema para de gravar (leads, mensagens, respostas).\n\nO que fazer: avisar quem cuida do "
-                      "sistema para liberar espaço ou passar o Supabase para o plano pago."),
+            "texto": (f"O banco do sistema está com {tamanho:.0f} MB ({tamanho / contratado:.0%} do limite de "
+                      "Configurações > Geral > Avisos e LGPD). Ele divide o disco do servidor com os outros sistemas e "
+                      "as cópias de segurança: se o disco encher, o sistema para de gravar (leads, mensagens, "
+                      "respostas).\n\nO que fazer: avisar quem cuida do sistema para conferir o espaço livre no "
+                      f"servidor ({DOC_MANUTENCAO}) e, se sobrar espaço, aumentar o limite em Configurações > Geral."),
             "link": "/configuracoes?aba=integracoes"}
 
     for rotina, dados in (ler_config_json(db, FALHAS, {}) or {}).items():
@@ -348,7 +374,8 @@ def problemas_agora(db) -> dict[str, dict]:
             achados[f"rotina:{rotina}"] = {
                 "titulo": f"Erro repetido na {nome}",
                 "texto": (f"A {nome} falhou {dados['seguidas']} vezes seguidas. Último erro: {dados.get('erro', '')}"
-                          "\n\nO que fazer: avisar quem cuida do sistema (o erro completo fica no registro da Vercel)."),
+                          "\n\nO que fazer: avisar quem cuida do sistema (o erro completo fica no registro do serviço "
+                          "prospeccao no servidor: journalctl -u prospeccao)."),
                 "link": "/envios", "desde": dados.get("desde", "")}
 
     backup = ler_config_json(db, "backup_ultimo", {}) or {}
@@ -356,9 +383,10 @@ def problemas_agora(db) -> dict[str, dict]:
     if feito is not None and agora_ - feito > BACKUP_ATRASADO:
         achados["backup"] = {
             "titulo": "A cópia de segurança (backup) não é feita há dias",
-            "texto": (f"O último backup do banco foi em {feito:%d/%m às %H:%M}. Ele é feito todo dia, depois do "
-                      "meio-dia, pelo computador da plataforma (o Supabase grátis não tem backup).\n\nO que fazer: deixar o "
-                      "computador ligado depois do meio-dia ou dar dois cliques em fazer_backup.bat."),
+            "texto": (f"O último backup do banco foi em {feito:%d/%m às %H:%M}. Ele é feito no servidor todo dia às "
+                      "06:10 (agendamento prospeccao-copia) e depois o computador que guarda as cópias o baixa para o "
+                      "Google Drive.\n\nO que fazer: avisar quem cuida do sistema para conferir a cópia no servidor "
+                      f"(systemctl status prospeccao-copia e journalctl -u prospeccao-copia; {DOC_MANUTENCAO})."),
             "link": "/configuracoes?aba=integracoes", "desde": feito.isoformat()}
 
     licencas = ler_config_json(db, LICENCAS, {}) or {}
@@ -581,8 +609,11 @@ def marcar_rodada() -> None:
                 _avisar(db, "⚠️ O agendador ficou parado e voltou agora",
                         f"Entre {ultima:%d/%m %H:%M} e {agora_:%d/%m %H:%M} ({_duracao(ultima, agora_)}) ninguém "
                         "chamou o sistema: nenhum e-mail saiu, nenhuma resposta foi lida e nenhuma campanha andou. "
-                        "Já voltou a funcionar.\n\nHoje quem chama o sistema a cada minuto é o computador da plataforma (e o "
-                        "agendador da nuvem, se estiver ligado). Se o computador foi desligado, isso explica.",
+                        "Já voltou a funcionar.\n\nQuem chama o sistema a cada minuto é o relógio do próprio servidor "
+                        "(agendamento prospeccao-relogio). Uma parada assim costuma ser o servidor desligado ou o "
+                        "relógio desligado ou com erro: se ninguém sabe o motivo, avisar quem cuida do sistema para "
+                        "conferir o registro do relógio no servidor (journalctl -u prospeccao-relogio; "
+                        f"{DOC_MANUTENCAO}).",
                         "/envios")
             db.commit()
     except Exception:  # noqa: BLE001

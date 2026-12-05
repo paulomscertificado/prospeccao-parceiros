@@ -122,16 +122,21 @@ def test_copias_baixadas_ficam_so_as_mais_novas(tmp_path):
     assert (tmp_path / "whatsapp_2026-11-01.db.cripto").exists()  # cada sistema limpa só as suas
 
 
-def _servidor_de_mentira(monkeypatch, baixar, no_servidor: dict[str, list[str]]) -> list[list[str]]:
-    """Troca o ssh (lista as cópias de no_servidor) e o scp (grava "copia" no destino). Devolve os comandos."""
-    comandos = []
+def _servidor_de_mentira(monkeypatch, baixar, no_servidor: dict[str, list[str]],
+                         conteudo: dict[str, str] | None = None) -> list[list[str]]:
+    """Troca o ssh (lista as cópias de no_servidor com o tamanho, "bytes caminho"; a marca das cópias fora do servidor
+    só é anotada) e o scp (grava no destino o conteúdo da cópia: "copia", ou o de `conteudo`). Devolve os comandos."""
+    comandos, conteudo = [], conteudo or {}
 
     def rodar(comando, **_):
         comandos.append(comando)
         if Path(comando[0]).stem == "ssh":
+            if "ls -1t" not in comando[-1]:  # a marca no servidor (baixar_copias.MARCA_NO_SERVIDOR)
+                return subprocess.CompletedProcess(comando, 0, "", "")
             pasta = next(p for p in no_servidor if f"ls -1t {p}/" in comando[-1])
-            return subprocess.CompletedProcess(comando, 0, "".join(f"{pasta}/{n}\n" for n in no_servidor[pasta]), "")
-        Path(comando[-1]).write_text("copia", encoding="utf-8")
+            return subprocess.CompletedProcess(comando, 0, "".join(
+                f"{len(conteudo.get(n, 'copia').encode())} {pasta}/{n}\n" for n in no_servidor[pasta]), "")
+        Path(comando[-1]).write_text(conteudo.get(comando[-2].rsplit("/", 1)[-1], "copia"), encoding="utf-8")
         return subprocess.CompletedProcess(comando, 0, "", "")
 
     monkeypatch.setattr(baixar.subprocess, "run", rodar)
@@ -151,7 +156,8 @@ def test_copias_ficam_nesta_pasta_e_no_drive_sem_baixar_o_que_o_drive_ja_tem(mon
     comandos = _servidor_de_mentira(monkeypatch, baixar, {
         "/opt/prospeccao/dados/backups": ["nuvem_2026-12-02.db.cripto", "nuvem_2026-12-01.db.cripto"],
         "/opt/whatsapp-leads/dados/backups": ["whatsapp_2026-12-02.db.cripto"],
-        "/var/backups/assinador-licencas": ["licencas_2026-12-02_061500.cripto"]})
+        "/var/backups/assinador-licencas": ["licencas_2026-12-02_061500.cripto"]},
+        conteudo={"nuvem_2026-12-01.db.cripto": "ja estava"})  # o Drive tem a de 01/12 inteira (o mesmo tamanho)
     monkeypatch.setattr(baixar, "RAIZ", raiz)
     monkeypatch.setattr(baixar, "pasta_do_drive", lambda: drive)
 
@@ -166,13 +172,15 @@ def test_copias_ficam_nesta_pasta_e_no_drive_sem_baixar_o_que_o_drive_ja_tem(mon
         assert (drive / pasta / nome).read_text(encoding="utf-8") == "copia"
     assert (drive / "Prospeccao" / "nuvem_2026-12-01.db.cripto").read_text(encoding="utf-8") == "ja estava"
     assert sorted(a.name for a in tmp_path.iterdir()) == ["Meu Drive", "prospeccao-parceiros"]  # nada ao lado
-    listas = [c[-1] for c in comandos if Path(c[0]).stem == "ssh"]
+    listas = [c[-1] for c in comandos if Path(c[0]).stem == "ssh" and "ls -1t" in c[-1]]
     assert len(listas) == 3 and all(lista.endswith("| head -14") for lista in listas)
     assert len([c for c in comandos if Path(c[0]).stem == "scp"]) == 3
+    assert comandos[-1][-1].endswith(f"touch {baixar.MARCA_NO_SERVIDOR}")  # o servidor fica sabendo
 
     comandos.clear()  # de novo: nada a baixar nem a copiar; sem --ultimas, as 3 mais novas
     assert baixar.main([]) == 0
-    assert [c[-1][-7:] for c in comandos] == ["head -3"] * 3
+    assert [c[-1][-7:] for c in comandos if "ls -1t" in c[-1]] == ["head -3"] * 3
+    assert not [c for c in comandos if Path(c[0]).stem == "scp"]
 
 
 def test_sem_google_drive_as_copias_ficam_aqui_e_a_tarefa_tenta_de_novo(monkeypatch, tmp_path, capsys):

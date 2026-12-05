@@ -12,7 +12,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import func, or_, select, update
 
-from .. import config, conexoes, mensagens, relogio, sdr, trabalhos, util, whatsapp_oficial
+from .. import alertas, config, conexoes, mensagens, relogio, sdr, trabalhos, util, whatsapp_oficial
 from ..rotinas import responder_automaticamente, rodada
 from ..banco import agora, gravar_config, ler_config_int, ler_config_json, sessao, usar_config_da_ar
 from ..integracoes import whatsapp_cloud
@@ -25,6 +25,16 @@ log = logging.getLogger(__name__)
 
 @rotas.get("/saude")
 def saude():
+    """Conferido pelo vigia do GitHub (.github/workflows/vigia.yml) e pela conferência diária do servidor
+    (servidor/ms_manutencao.py). 503 = o relógio das filas não roda há mais de 30 minutos (relogio.parado_desde;
+    revisão de 05/12/2026): com ele parado, os avisos por e-mail do próprio sistema também não rodam, então quem avisa
+    é o vigia do GitHub."""
+    if alertas.ligado():  # a hora da última rodada só é gravada no servidor (alertas.marcar_rodada)
+        with sessao() as db:
+            parado = relogio.parado_desde(db)
+        if parado is not None:
+            return JSONResponse({"ok": False, "erro": f"O relógio das filas não roda desde {parado:%d/%m/%Y %H:%M}."},
+                                status_code=503)
     return {"ok": True}
 
 

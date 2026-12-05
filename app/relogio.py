@@ -1,17 +1,24 @@
 """Relógio das filas: quem chama o /api/cron a cada minuto (Fase 0 do plano white label, 13/11/2026).
 
-Até agora quem chama é o Agendador do Windows do computador da MS (dados/chamar_cron.ps1): o cron da Vercel só chama
-1 vez por dia, porque o plano gratuito (Hobby) não deixa mais que isso. Com o plano Pro, o cron da Vercel chama a cada
-minuto (vercel.json) e o computador vira só RESERVA: ele chama com ?reserva=1 e a rodada só acontece se a nuvem não
-chamou nos últimos 3 minutos. Assim a troca não deixa buraco nenhum, e o portão da Fase 0 fica medido: 7 dias
-seguidos sem a reserva precisar rodar.
+Desde 18/11/2026 quem chama é o relógio do próprio servidor (agendamento prospeccao-relogio: um curl a cada minuto, que
+aqui conta como "outro"). A hora da última rodada (ULTIMA_RODADA, gravada por alertas.marcar_rodada) aparece em
+Configurações > Integrações e, parada há mais de 30 minutos, faz o /api/saude responder 503 (revisão de 05/12/2026):
+com o relógio parado os avisos por e-mail do próprio sistema também não rodam, então quem avisa é o vigia do GitHub
+(.github/workflows/vigia.yml, que confere o /api/saude quando o GitHub o roda).
+
+Do tempo da Vercel (antes do servidor): quem chamava era o Agendador do Windows do computador da MS
+(dados/chamar_cron.ps1), porque o cron da Vercel no plano gratuito só chama 1 vez por dia. Com o plano Pro, o cron da
+Vercel chamaria a cada minuto e o computador viraria só RESERVA: ele chama com ?reserva=1 e a rodada só acontece se a
+nuvem não chamou nos últimos 3 minutos (o portão da Fase 0: 7 dias seguidos sem a reserva precisar rodar).
 """
 from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from .banco import agora, gravar_config, ler_config_json, sessao
+from .banco import agora, gravar_config, ler_config, ler_config_json, sessao
 
+ULTIMA_RODADA = "alertas_ultima_rodada"  # hora da última rodada (alertas.marcar_rodada, a cada minuto)
+PARADO = timedelta(minutes=30)           # sem rodada há mais que isso: relógio parado (/api/saude responde 503)
 CHAVE = "relogio_filas"
 ESPERA_DA_RESERVA = timedelta(minutes=3)  # a nuvem chamou há menos que isso: a reserva não roda
 # "A nuvem já chama a cada minuto" = 3 intervalos seguidos entre 30 s e 2 min. Uma chamada repetida (o mesmo aviso
@@ -83,11 +90,22 @@ def nuvem_atrasada(db) -> datetime | None:
     return ultima if ultima is not None and agora() - ultima > NUVEM_ATRASADA else None
 
 
+def ultima_rodada(db) -> datetime | None:
+    return _data(ler_config(db, ULTIMA_RODADA))
+
+
+def parado_desde(db) -> datetime | None:
+    """A última rodada, se o relógio está sem rodar há mais de 30 minutos (None = rodando ou sem registro)."""
+    ultima = ultima_rodada(db)
+    return ultima if ultima is not None and agora() - ultima > PARADO else None
+
+
 def resumo(db) -> dict:
     """Para a tela Configurações > Integrações (quadro dos avisos)."""
     e = estado(db)
     r = {"nuvem_em": _data(e.get("nuvem_em")), "nuvem_desde": _data(e.get("nuvem_desde")),
-         "reserva_vezes": int(e.get("reserva_vezes") or 0), "reserva_em": _data(e.get("reserva_em"))}
+         "reserva_vezes": int(e.get("reserva_vezes") or 0), "reserva_em": _data(e.get("reserva_em")),
+         "ultima_rodada": ultima_rodada(db), "parado": parado_desde(db) is not None}
     if r["nuvem_desde"] is not None:
         inicio = max(d for d in (r["nuvem_desde"], r["reserva_em"]) if d is not None)
         r["dias_sem_reserva"] = max(0, (agora() - inicio).days)

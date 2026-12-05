@@ -56,6 +56,18 @@ para o domingo seguinte. Nunca roda fora de hora (por exemplo logo depois de lig
 - **Cadeado** (certificado) do site: com menos de 14 dias para vencer, algo travou a renovação automática do Caddy.
 - **Disco**: 85% ou mais.
 - **Cópias de segurança**: Prospecção e WhatsApp Leads com até 30 horas, licenças com até 13 horas.
+- **Relógio da Prospecção** (`prospeccao-relogio`, desde 05/12/2026): o agendamento desabilitado é problema e não é
+  religado (pode ter sido de propósito, numa intervenção: `systemctl enable --now prospeccao-relogio.timer` liga de
+  novo); habilitado e parado, é ligado de novo como os outros; nenhuma rodada boa nos últimos 10 minutos (pelo
+  `journalctl -u prospeccao-relogio`) é problema. Sem rodada há mais de 30 minutos, o `/api/saude` responde 503 (a
+  conferência anota "responde 503" em vez de "não abre"). Com o relógio parado, os avisos por e-mail do próprio sistema
+  também param (eles rodam dentro da rodada): quem avisa é o vigia do GitHub (`.github/workflows/vigia.yml`), que
+  falha com o 503.
+- **Cópias fora do servidor** (desde 05/12/2026; de 28/11 a 02/12 elas pararam e ninguém soube): o computador que
+  baixa as cópias para o Google Drive (`servidor/pc/baixar_copias.py`) grava `/var/lib/ms-manutencao/copias_fora.ok`
+  a cada rodada sem erro (o Drive ficou com as mais novas de cada sistema). Marca com mais de 48 horas, ou sem marca, é
+  problema. O modo `instalar` (em toda publicação) cria a marca que faltar, para a conta começar dali, e não renova a
+  que existe. Em Configurações > Integrações, a linha da cópia mostra a última vez que ela foi para o Google Drive.
 
 O motivo fica registrado: `diaria`, `depois_do_reinicio` (da semanal), `ligou` (o servidor ligou fora da manutenção:
 queda, painel da Hostinger...), `semanal` ou `avulsa` (rodada à mão).

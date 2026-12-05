@@ -28,5 +28,9 @@ jobs:
             echo "Sem resposta na tentativa $tentativa; tento de novo em 60 segundos."
             sleep 60
           done
-          echo "::error::O sistema da MS não respondeu em $ENDERECO (3 tentativas, 2 minutos). Confira o servidor da Hostinger."
+          # Desde 05/12/2026 o /api/saude responde 503 quando o relógio das filas (prospeccao-relogio) não roda há mais
+          # de 30 minutos: com ele parado, os avisos de dentro do sistema também param, e quem avisa é este vigia.
+          curl -sS --max-time 20 "$ENDERECO" || true  # mostra o motivo (503 = relógio das filas parado, e desde quando)
+          echo
+          echo "::error::O sistema da MS não respondeu em $ENDERECO ou o relógio das filas está parado (3 tentativas, 2 minutos). Confira o servidor da Hostinger (journalctl -u prospeccao-relogio)."
           exit 1

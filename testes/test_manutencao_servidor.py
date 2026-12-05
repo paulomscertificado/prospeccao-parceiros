@@ -53,6 +53,8 @@ class ServidorDeMentira:
         self.cadeado = 80
         self.disco_ = (8, 88.0)
         self.idade_das_copias = timedelta(hours=2)
+        self.idade_copias_fora: timedelta | None = timedelta(hours=20)  # None = falta a marca copias_fora.ok
+        self.relogio_falhando = False  # o registro do relógio tem rodada boa nos últimos 10 minutos
         self.kernel_ = "7.0.0-44-generic"
         self.dpkg_metade = False
 
@@ -79,6 +81,9 @@ class ServidorDeMentira:
 
     def habilitado(self, unidade):
         return self.unidades.get(unidade, {}).get("habilitado", False)
+
+    def relogio_sem_rodada_boa(self):
+        return self.relogio_falhando
 
     def reiniciar_servico(self, unidade):
         self.reiniciados.append(unidade)
@@ -139,6 +144,9 @@ class ServidorDeMentira:
 
     def copia_mais_nova(self, pasta, padrao):
         return self.relogio - self.idade_das_copias
+
+    def copias_fora(self):
+        return None if self.idade_copias_fora is None else self.relogio - self.idade_copias_fora
 
 
 def _simulacao_de_atualizacao(*pacotes):

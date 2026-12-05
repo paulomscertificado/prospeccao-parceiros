@@ -326,7 +326,10 @@ CONFIG_PADRAO = {
     "intervalo_whatsapp_max": "12",
     "limite_frios_whatsapp": "20",         # contatos frios (quem nunca conversou) por número por dia
     "pausa_frios_sair": "3",               # pedidos de SAIR no dia que pausam os frios do número até amanhã
-    "limite_banco_mb": "500",              # tamanho do banco contratado (aviso por e-mail em 80%)
+    # Limite do banco (aviso por e-mail em 80%). Até 05/12/2026 era 500, o plano grátis do Supabase; no servidor (desde
+    # 18/11/2026) o banco divide o disco com os outros sistemas e as cópias, e a conferência diária avisa com o disco
+    # 85% cheio. 10 GB fica muito acima do banco de hoje (140 MB na migração) e avisa de um crescimento fora do normal.
+    "limite_banco_mb": "10000",
     "whatsapp_convite": "",                # número da MS que recebe quem clica no convite por e-mail (wa.me)
     "alertas_emails": "",                  # quem recebe os avisos de problema (vazio = os administradores)
     "limite_diario_campanha": "60",

@@ -67,7 +67,7 @@ Vendedor só vê os próprios leads e tarefas (404 nos dos outros).
 |---|---|---|
 | `POST /api/leads/{id}/status` | `{"status": "Interessado", "motivo": ""}` | `{"ok": true, "status", "score", "potencial"}` |
 | `POST /api/mensagens/registrar` | `{"lead_id", "canal", "corpo", "assunto", "tarefa_id"}` | `{"ok": true, "aviso": ""}` ou 409 se opt-out |
-| `GET /api/saude` | — | `{"ok": true}` |
+| `GET /api/saude` | — | `{"ok": true}`; 503 `{"ok": false, "erro"}` com o relógio das filas parado há mais de 30 min |
 
 ## Webhook do WhatsApp Cloud API
 

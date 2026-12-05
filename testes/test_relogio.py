@@ -55,7 +55,9 @@ def test_sem_o_plano_pro_o_computador_continua_fazendo_a_rodada(cliente, rodadas
     assert cliente.get("/api/cron", headers=NUVEM).status_code == 200
     with sessao() as db:
         assert relogio.estado(db)["nuvem_seguidas"] == 0 and _resumo()["nuvem_desde"] is None
-    assert "Agendador do Windows, a cada minuto" in cliente.get("/configuracoes?aba=integracoes").text
+    # desde 18/11/2026 quem chama é o relógio do servidor (até 05/12/2026 a tela dizia "Agendador do Windows")
+    html = cliente.get("/configuracoes?aba=integracoes").text
+    assert "agendamento prospeccao-relogio, a cada minuto" in html and "Agendador do Windows" not in html
 
 
 def test_com_a_nuvem_a_cada_minuto_a_reserva_e_dispensada(cliente, rodadas):

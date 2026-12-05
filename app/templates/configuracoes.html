@@ -346,26 +346,31 @@
   <p class="ajuda">Webhook do WhatsApp (para receber respostas e "SAIR" automaticamente): <code>{{ config.URL_PUBLICA }}/api/webhooks/whatsapp</code></p>
 </div>
 {% if painel_avisos %}<div class="cartao" style="max-width:860px" id="avisos"><h2>Avisos de problema por e-mail</h2>
-  <p>Quando algo para (o computador do WhatsApp, um número desconectado, e-mails falhando, o banco quase cheio, uma
-    rotina com erro ou o agendador parado), o sistema manda um e-mail na hora, um lembrete a cada 12 horas e outro
-    quando volta ao normal. O aviso também aparece no sino.</p>
+  <p>Quando algo para (o WhatsApp Leads, um número desconectado, e-mails falhando, o banco quase cheio, uma rotina com
+    erro, a cópia de segurança, a manutenção do servidor ou o agendador parado), o sistema manda um e-mail na hora, um
+    lembrete a cada 12 horas e outro quando volta ao normal. O aviso também aparece no sino.</p>
   <p>Recebem: {% if painel_avisos.para %}<b>{{ painel_avisos.para|join(', ') }}</b>{% else %}<span class="selo selo-erro">ninguém</span>{% endif %}
     <span class="pequeno suave">(troque em Geral &gt; "Avisos de problema · e-mails que recebem")</span></p>
   {% if not painel_avisos.ligado %}<p class="aviso aviso-info">Os avisos só funcionam no sistema da nuvem.</p>{% endif %}
   {% if not painel_avisos.email_ok %}<p class="aviso aviso-erro">O e-mail de envio não está configurado: os avisos aparecem só no sino.</p>{% endif %}
   {% if painel_avisos.banco_mb is not none %}<p>Banco de dados: <b>{{ '%.0f'|format(painel_avisos.banco_mb) }} MB</b>{% if painel_avisos.banco_limite %} de {{ painel_avisos.banco_limite }} MB
     <span class="selo {{ 'selo-erro' if painel_avisos.banco_mb >= 0.8 * painel_avisos.banco_limite else 'selo-ok' }}">{{ '%.0f'|format(100 * painel_avisos.banco_mb / painel_avisos.banco_limite) }}%</span>{% endif %}</p>{% endif %}
-  {% if sou_master %}{% set b = painel_avisos.backup %}
+  {% if sou_master %}{% set b = painel_avisos.backup %}{% set fora = painel_avisos.copias_fora %}
   <p>Cópia de segurança (backup): {% if b.em %}<b>{{ b.em[8:10] }}/{{ b.em[5:7] }} às {{ b.em[11:16] }}</b>, {{ b.tamanho_mb }} MB,
-    criptografada e conferida ·
-    {% if b.fora_do_pc %}<span class="selo selo-ok">cópia fora do computador</span>{% else %}<span class="selo selo-alerta">só no computador da plataforma</span>
-    <span class="pequeno suave">(instale o Google Drive para computador com o e-mail da plataforma e a próxima cópia vai para lá)</span>{% endif %}
-    {% else %}<span class="selo selo-alerta">ainda sem registro</span> <span class="pequeno suave">(o computador da plataforma faz todo dia depois do meio-dia)</span>{% endif %}</p>
+    criptografada e conferida{% else %}<span class="selo selo-alerta">ainda sem registro</span>{% endif %}
+    <span class="pequeno suave">(o servidor faz todo dia às 06:10)</span> ·
+    fora do servidor (Google Drive): {% if fora %}<b>{{ fora.em.strftime('%d/%m às %H:%M') }}</b>
+    {% if fora.atrasada %}<span class="selo selo-erro">parada há mais de 2 dias</span>{% else %}<span class="selo selo-ok">em dia</span>{% endif %}
+    {% else %}<span class="selo selo-alerta">sem registro</span>{% endif %}
+    <span class="pequeno suave">(o computador que guarda as cópias baixa todo dia depois das 8h)</span></p>
   {% set rl = painel_avisos.relogio %}
   <p>Relógio das filas: {% if rl.nuvem_desde %}<b>nuvem (Vercel), a cada minuto</b> desde {{ rl.nuvem_desde.strftime('%d/%m') }}{% if rl.nuvem_em %} · última chamada {{ rl.nuvem_em.strftime('%d/%m %H:%M') }}{% endif %} ·
     reserva do computador da plataforma: {% if rl.reserva_vezes %}precisou {{ rl.reserva_vezes }} {{ 'vez' if rl.reserva_vezes == 1 else 'vezes' }}, a última em {{ rl.reserva_em.strftime('%d/%m %H:%M') }}{% else %}nunca precisou{% endif %}
     {% if rl.portao_ok %}<span class="selo selo-ok">portão da Fase 0 cumprido: 7 dias sem o computador</span>{% else %}<span class="selo selo-alerta">{{ rl.dias_sem_reserva }} de 7 dias seguidos sem o computador</span>{% endif %}
-    {% else %}<b>computador da plataforma</b> (Agendador do Windows, a cada minuto) <span class="pequeno suave">(no plano gratuito a Vercel só chama 1 vez por dia; com o plano Pro a nuvem assume e o computador vira reserva)</span>{% endif %}</p>{% endif %}
+    {% else %}<b>servidor</b> (agendamento prospeccao-relogio, a cada minuto) ·
+    {% if rl.ultima_rodada %}última rodada {{ rl.ultima_rodada.strftime('%d/%m %H:%M') }}
+    {% if rl.parado %}<span class="selo selo-erro">parado há mais de 30 min</span>{% else %}<span class="selo selo-ok">rodando</span>{% endif %}
+    {% else %}<span class="selo selo-alerta">ainda sem registro de rodada</span>{% endif %}{% endif %}</p>{% endif %}
   {% if painel_avisos.ativos %}<h3>Problemas abertos agora</h3>
   <ul>{% for a in painel_avisos.ativos %}<li><b>{{ a.titulo }}</b> <span class="pequeno suave">desde {{ a.desde[8:10] }}/{{ a.desde[5:7] }} {{ a.desde[11:16] }}{{ ' · e-mail enviado' if a.avisado_em else ' · esperando confirmar' }}</span></li>{% endfor %}</ul>
   {% else %}<p><span class="selo selo-ok">Nenhum problema aberto</span></p>{% endif %}

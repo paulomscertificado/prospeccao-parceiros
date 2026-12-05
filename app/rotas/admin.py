@@ -99,7 +99,8 @@ SECOES_GERAIS = [
      "campos": [
          ("alertas_emails", "Quem recebe os avisos de problema", "texto", "",
           "E-mails separados por vírgula. Em branco = os administradores."),
-         ("limite_banco_mb", "Tamanho do banco contratado", "numero", "MB", "O aviso sai quando chega em 80%."),
+         ("limite_banco_mb", "Tamanho máximo do banco", "numero", "MB",
+          "O aviso sai quando chega em 80%. O banco divide o disco do servidor com os outros sistemas."),
          ("dias_retencao_perdidos", "Anonimizar leads encerrados ou com SAIR depois de", "numero", "dias", ""),
          ("guarda_conversas_meses", "Guardar a cópia das conversas do WhatsApp por", "numero", "meses",
           "0 = sem prazo. As originais continuam nos celulares e no WhatsApp Leads."),
@@ -232,7 +233,8 @@ def configuracoes(request: Request, aba: str = "geral", usuario: Usuario = Depen
         "painel_avisos": {"ativos": alertas.ativos(db, ar_tela), "para": alertas.destinatarios(db), "ligado": alertas.ligado(),
                    "email_ok": email_smtp.configurado(), "banco_mb": alertas.tamanho_do_banco_mb(db),
                    "banco_limite": int(float(ler_config(db, "limite_banco_mb") or 0) or 0),
-                   "backup": ler_config_json(db, "backup_ultimo", {}) or {}, "relogio": relogio.resumo(db)}
+                   "backup": ler_config_json(db, "backup_ultimo", {}) or {}, "relogio": relogio.resumo(db),
+                   "copias_fora": alertas.copias_fora_do_servidor()}
         if aba == "integracoes" else None,
         "demo": db.execute(select(Lead.id).where(Lead.origem == "Demonstração").limit(1)).first() is not None,
         "email": _email_atual() if aba == "email" else None,
