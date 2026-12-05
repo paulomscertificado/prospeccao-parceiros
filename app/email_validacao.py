@@ -41,7 +41,10 @@ def _consulta_dns(nome: str, tipo: str) -> dict:
 
 
 def dominio_recebe_email(dominio: str) -> tuple[bool | None, str]:
-    """(True/False/None, motivo). None = não deu para saber agora (sem internet): não barra o envio."""
+    """(True/False/None, motivo). None = não deu para saber agora (sem internet, ou o DNS do domínio falhou): não barra
+    o envio e não fica guardado. Só as respostas certas do DNS ficam no cache: Status 0 (respondeu) e 3 (o domínio não
+    existe). Status 2 (falha do servidor de DNS do domínio), 5 (recusado)... é instabilidade passageira: antes ela
+    marcava o e-mail de clientes de verdade como inexistente e cancelava os avisos de renovação."""
     dominio = (dominio or "").strip().lower().rstrip(".")
     if os.environ.get("CONFERIR_DOMINIO_EMAIL", "1") == "0":
         return None, ""  # desligado (testes automáticos usam domínios de mentira)
@@ -51,6 +54,9 @@ def dominio_recebe_email(dominio: str) -> tuple[bool | None, str]:
         mx = _consulta_dns(dominio, "MX")
         if mx.get("Status") == 3:
             resultado = (False, f"o domínio {dominio} não existe")
+        elif mx.get("Status") != 0:
+            log.info("O DNS do domínio %s não respondeu agora (MX, Status %s)", dominio, mx.get("Status"))
+            return None, ""
         else:
             registros = [a.get("data", "") for a in mx.get("Answer", []) if a.get("type") == 15]
             if registros and all(r.strip().endswith(" .") or r.strip() == "0 ." for r in registros):
@@ -60,6 +66,9 @@ def dominio_recebe_email(dominio: str) -> tuple[bool | None, str]:
             else:
                 # sem MX, a norma manda tentar o próprio domínio (registro A)
                 a = _consulta_dns(dominio, "A")
+                if a.get("Status") != 0:
+                    log.info("O DNS do domínio %s não respondeu agora (A, Status %s)", dominio, a.get("Status"))
+                    return None, ""
                 tem_a = any(x.get("type") == 1 for x in a.get("Answer", []))
                 resultado = (True, "") if tem_a else (False, f"o domínio {dominio} não recebe e-mails")
     except (httpx.HTTPError, ValueError) as erro:

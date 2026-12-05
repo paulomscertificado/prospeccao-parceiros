@@ -118,6 +118,17 @@ def _acesso(conta) -> tuple[str, int, str, str]:
     return c.imap_host, c.imap_porta, c.login, c.senha
 
 
+def _servidor_recusado(conta, servidor: str) -> bool:
+    """Conta de uma pessoa cujo servidor de leitura não leva só a endereços da internet (app/rede.py): o sistema não
+    conecta, senão a tela E-mail serviria para descobrir os serviços de dentro do servidor. A principal é a de
+    Configurações > E-mail, que só o Admin Master muda."""
+    if conta is None or conta.principal:
+        return False
+    from .. import contas_email
+
+    return not contas_email.servidor_da_internet(servidor)
+
+
 def ler_respostas(emails_de_leads: set[str], enviados: set[str] | None = None, ja_processados: set[str] | None = None,
                   desde: datetime | None = None, maximo: int = 30, conta=None) -> list[dict]:
     """[{"de", "assunto", "texto", "message_id", "responde_a"}] dos e-mails recentes de leads (ou que respondem a um
@@ -130,6 +141,9 @@ def ler_respostas(emails_de_leads: set[str], enviados: set[str] | None = None, j
     arquivo_env.carregar_do_banco(forcar=True)  # na nuvem: a senha salva há pouco já vale aqui
     servidor, porta, login, senha = _acesso(conta)
     if not (servidor and login and senha):
+        return []
+    if _servidor_recusado(conta, servidor):
+        log.warning("Leitura IMAP não feita (%s): o servidor %s não foi encontrado na internet", login, servidor)
         return []
     enviados, ja_processados = enviados or set(), ja_processados or set()
     inicio = datetime.now(FUSO_BRASILIA).replace(tzinfo=None) - timedelta(days=DIAS_DE_LEITURA)
@@ -185,6 +199,10 @@ def ler_devolucoes(desde: datetime, maximo: int = 200, conta=None) -> list[dict]
     servidor, porta, login, senha = _acesso(conta)
     if not (servidor and login and senha):
         return []
+    if _servidor_recusado(conta, servidor):
+        log.warning("Leitura das devoluções não feita (%s): o servidor %s não foi encontrado na internet", login,
+                    servidor)
+        return []
     achados = []
     try:
         with imaplib.IMAP4_SSL(servidor, porta, timeout=30) as caixa:
@@ -224,6 +242,9 @@ def testar(conta=None) -> str:
     servidor, porta, login, senha = _acesso(conta)
     if not (servidor and login and senha):
         raise ErroImap("A leitura das respostas não está configurada.")
+    if _servidor_recusado(conta, servidor):
+        raise ErroImap(f"O servidor de leitura {servidor} não foi encontrado na internet. Confira o servidor (IMAP) "
+                       "que o seu provedor informa (endereços da rede interna não são aceitos).")
     try:
         with imaplib.IMAP4_SSL(servidor, porta, timeout=30) as caixa:
             caixa.login(login, senha)
@@ -234,7 +255,11 @@ def testar(conta=None) -> str:
         raise ErroImap("O servidor recusou o login de leitura. No Google, use a mesma SENHA DE APP do envio e "
                        "confira se o IMAP está ativado no Gmail (Configurações > Encaminhamento e POP/IMAP).") from None
     except OSError as erro:
-        raise ErroImap(f"Não consegui conectar ao servidor de leitura ({erro}).") from None
+        # o detalhe (recusado, tempo esgotado, erro de TLS) fica só no registro do servidor: na tela ele mostraria o
+        # que está aberto em cada porta
+        log.warning("Teste da leitura IMAP falhou (%s, %s:%s): %s", login, servidor, porta, erro)
+        raise ErroImap(f"Não consegui conectar ao servidor de leitura {servidor} (porta {porta}). Confira com o seu "
+                       "provedor o servidor (IMAP) e se ele aceita IMAP com SSL na porta 993.") from None
 
 
 class ErroImap(Exception):

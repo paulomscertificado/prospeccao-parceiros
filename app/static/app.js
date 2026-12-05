@@ -71,6 +71,33 @@
     if (msg && !confirm(msg)) ev.preventDefault();
   });
 
+  // Formulário demorado que gasta créditos (data-enviando, ex.: "Buscar e montar campanha" das Empresas novas): depois
+  // de enviar, os botões ficam desligados com o texto de data-enviando e um 2º clique não dispara outra busca paga.
+  // Desliga no setTimeout para o valor do botão clicado ainda ir junto no envio.
+  document.addEventListener('submit', (ev) => {
+    const form = ev.target;
+    if (ev.defaultPrevented || !form.dataset || !form.dataset.enviando) return;
+    if (form.dataset.enviado) { ev.preventDefault(); return; }
+    form.dataset.enviado = '1';
+    setTimeout(() => form.querySelectorAll('button').forEach((b) => {
+      b.dataset.rotulo = b.textContent;
+      b.disabled = true;
+      b.textContent = form.dataset.enviando;
+    }), 0);
+  });
+  // Voltou para a página pelo Voltar do navegador (que guarda a página como estava): os botões voltam a funcionar.
+  window.addEventListener('pageshow', (ev) => {
+    if (!ev.persisted) return;
+    document.querySelectorAll('form[data-enviado]').forEach((form) => {
+      delete form.dataset.enviado;
+      form.querySelectorAll('button[data-rotulo]').forEach((b) => {
+        b.disabled = false;
+        b.textContent = b.dataset.rotulo;
+        delete b.dataset.rotulo;
+      });
+    });
+  });
+
   // Avisos de uma ação (presos no alto da tela): o × fecha; os de sucesso somem sozinhos depois de 15 s.
   document.addEventListener('click', (ev) => {
     const fechar = ev.target.closest('.fechar-aviso');

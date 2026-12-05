@@ -131,6 +131,24 @@ Detalhes em [ia-sdr.md](ia-sdr.md).
 - SQL injection: só consultas parametrizadas do SQLAlchemy (nenhum SQL montado com texto).
 - Criptografia: chave Pix com Fernet (`CHAVE_CRIPTOGRAFIA`).
 - Cabeçalhos: `X-Frame-Options`, `nosniff`, `Referrer-Policy`, HSTS em produção. Documentação automática da API desligada.
+- Endereços que o servidor abre a pedido de quem usa o sistema (revisão de 05/12/2026; `app/rede.py`): o site de um
+  lead (`pesquisa.ler_site`, `prospeccao.dados_do_site` e `descobrir_site`) e o servidor de e-mail digitado em
+  "Outro provedor" (`contas_email.servidor_da_internet`). O nome é procurado no DNS e TODOS os endereços que voltam
+  precisam ser da internet (`ipaddress.is_global`): nada de localhost, 127.x, 10.x, 192.168.x, 169.254.x, `::1`,
+  `.local`, nem um nome que aponte para o próprio servidor; nome que não existe também não conecta. Nos sites, a
+  conferência é um gancho do httpx (`event_hooks=rede.SO_INTERNET`) que roda antes de cada pedido: o site, cada
+  redirecionamento e o link de contato (só `http`/`https`). No e-mail, ao salvar (`rotas/email_contas._servidor_valido`)
+  e de novo a cada conexão (`email_smtp.enviar`, `email_imap.ler_respostas`/`ler_devolucoes`/`testar`), porque o DNS do
+  nome pode mudar depois; os servidores do Google, que o sistema preenche, não consultam o DNS, e a conta principal
+  (Configurações > E-mail, só o Admin Master muda) não passa pela conferência. A leitura aceita só a porta 993 (IMAP com
+  SSL), e o erro de conexão do teste da leitura mostra um texto simples (o detalhe fica no registro do servidor). A arte
+  da Renovação tem a conferência dela (`renovacao.endereco_publico`: só `https` e nunca pelo número). Fica de fora a
+  troca de DNS no meio de um pedido (o nome muda entre a conferência e a conexão). Testes:
+  `testes/test_revisao_sdr_d2.py`.
+- Rotas `async def` que falam com a rede (CNPJá, Assertiva, Meta, envio de teste, planilha da Renovação) chamam a parte
+  demorada com `await run_in_threadpool(...)` (`starlette.concurrency`): chamada direta numa rota `async` parava o
+  processo inteiro (as outras telas, o webhook da Meta e o relógio) até a resposta voltar. Rota nova que fala com a
+  rede: `def` comum (o FastAPI já roda numa thread) ou `run_in_threadpool`.
 - Permissões em camadas em toda rota (`app/autorizacao.py`, ver `docs/permissoes.md`): papel + exceções por usuário +
   módulos; o registro é conferido pelo dono (trocar o ID no endereço dá 404) e as listas/exportações são filtradas.
 - Logs de auditoria de login, exportações, importações, alterações e LGPD.

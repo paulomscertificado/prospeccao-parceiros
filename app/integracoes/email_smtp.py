@@ -94,6 +94,9 @@ def enviar(para: str, assunto: str, corpo: str, responder_para: str = "", com_ro
         if not contas_email.dominio_ok(conta, c.endereco):  # o domínio da AR do dono (white label, Fase 5)
             raise ErroEmail(f"O remetente precisa ser um e-mail do domínio da empresa (está {c.endereco}). "
                             "Outro domínio só para quem tem a permissão \"Enviar pelo próprio domínio\".")
+        if not contas_email.servidor_da_internet(c.host):  # nunca este servidor nem a rede interna (app/rede.py)
+            raise ErroEmail(f"O servidor de envio {c.host} não foi encontrado na internet. Confira o servidor em "
+                            "Contas de e-mail (endereços da rede interna não são aceitos).")
     para = (para or "").strip()
     if not ENDERECO_VALIDO.match(para):
         raise ErroDestinatario(f"O e-mail \"{para}\" não é um endereço válido.")

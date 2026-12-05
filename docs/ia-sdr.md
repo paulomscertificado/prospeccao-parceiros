@@ -498,7 +498,9 @@ e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesm
 `email_conferido` (endereço a que a marca se refere; editar o e-mail limpa a marca).
 
 - **Antes do envio** (`utilizavel`, chamado em `campanhas._buscar_candidatos` e `_enviar_email_da_tarefa`):
-  formato + MX via dns.google (NXDOMAIN, MX nulo "0 ." ou sem MX/A = inválido; erro de rede = não barra);
+  formato + MX via dns.google (NXDOMAIN, MX nulo "0 ." ou sem MX/A = inválido; erro de rede = não barra; falha do DNS
+  do domínio, como SERVFAIL ou REFUSED, também não barra e não fica no cache: só as respostas certas, Status 0 e 3,
+  ficam guardadas; revisão de 05/12/2026, antes a falha passageira marcava clientes de verdade como e-mail inexistente);
   reconfere a cada 30 dias; cache por domínio no processo. `tem_canal` ignora e-mail inválido.
 - **Recusa do SMTP** (`ErroDestinatario`) também marca o lead.
 - **Devoluções** (`email_imap.ler_devolucoes` + `rotinas._ler_devolucoes`, a cada 5 min junto com as respostas):

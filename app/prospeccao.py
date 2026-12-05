@@ -18,7 +18,7 @@ from urllib.parse import urljoin
 import httpx
 from sqlalchemy import select
 
-from . import base_receita, config, score, trabalhos, util
+from . import base_receita, config, rede, score, trabalhos, util
 from .banco import agora, sessao
 from .leads_servico import cnpj_inativo, criar_lead, historico, limpar_campos, preencher
 from .modelos import Busca, Lead, Usuario
@@ -188,8 +188,9 @@ def dados_do_site(site: str) -> dict:
     achados: dict = {}
     textos = []
     try:
+        # cada pedido (o site, cada redirecionamento e o link de contato) só vai a endereço da internet (app/rede.py)
         with httpx.Client(timeout=10, follow_redirects=True, headers={
-                "User-Agent": "Mozilla/5.0 (compatible; MS-Prospeccao/1.0)"}) as c:
+                "User-Agent": "Mozilla/5.0 (compatible; MS-Prospeccao/1.0)"}, event_hooks=rede.SO_INTERNET) as c:
             r = c.get(url)
             if r.status_code >= 400 or "html" not in r.headers.get("content-type", "html"):
                 return {}
@@ -198,7 +199,7 @@ def dados_do_site(site: str) -> dict:
             if contato:
                 try:
                     r2 = c.get(urljoin(str(r.url), contato.group(1)))
-                    if r2.status_code < 400:
+                    if r2.status_code < 400 and "html" in r2.headers.get("content-type", "html"):
                         textos.append(r2.text[:400_000])
                 except (httpx.HTTPError, ValueError):  # link de contato inválido (ex.: um e-mail): pula
                     pass
@@ -250,7 +251,7 @@ def descobrir_site(empresa: str, email: str, cnpj: str = "") -> str:
     combina_nome = any(t in rotulo for t in _tokens(empresa))
     for url in (f"https://www.{dom}", f"https://{dom}", f"http://www.{dom}"):
         try:
-            with httpx.Client(timeout=8, follow_redirects=True,
+            with httpx.Client(timeout=8, follow_redirects=True, event_hooks=rede.SO_INTERNET,
                               headers={"User-Agent": "Mozilla/5.0 (compatible; MS-Prospeccao/1.0)"}) as c:
                 r = c.get(url)
         except (httpx.HTTPError, ValueError):

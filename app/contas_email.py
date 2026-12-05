@@ -24,6 +24,15 @@ from .modelos import ContaEmail, Usuario
 GOOGLE = {"smtp_host": "smtp.gmail.com", "smtp_porta": 587, "imap_host": "imap.gmail.com", "imap_porta": 993}
 
 
+def servidor_da_internet(host: str) -> bool:
+    """O servidor de e-mail digitado na tela ("Outro provedor") leva só a endereços da internet (app/rede.py): nada
+    deste servidor nem da rede interna. Conferido ao salvar e a cada conexão (o DNS do nome pode mudar depois). Os do
+    Google, que o sistema preenche sozinho, nem precisam do DNS."""
+    from . import rede
+
+    return host in (GOOGLE["smtp_host"], GOOGLE["imap_host"]) or rede.host_publico(host)
+
+
 class SemConta(Exception):
     """Motivo pronto para a tela: a pessoa não tem conta de e-mail para enviar."""
 

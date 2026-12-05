@@ -5,6 +5,7 @@ consulta, o uso na ficha do lead e as credenciais da marca em Configurações > 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from .. import assertiva, autorizacao, marca, util
 from ..banco import obter_db
@@ -57,8 +58,10 @@ async def consultar(request: Request, usuario: Usuario = Depends(exige("assertiv
         return voltar("/assertiva")
     filtros = {c: str(form.get(c) or "") for c in ("nome", "buscar_por", "uf", "cidade")}
     try:
-        consulta, reaproveitada = assertiva.consultar(db, conta, usuario, tipo, str(form.get("valor") or ""),
-                                                      filtros=filtros, de_novo=bool(form.get("de_novo")))
+        # a consulta à Assertiva fica fora do laço de eventos: as outras telas não esperam por ela
+        consulta, reaproveitada = await run_in_threadpool(
+            assertiva.consultar, db, conta, usuario, tipo, str(form.get("valor") or ""), filtros=filtros,
+            de_novo=bool(form.get("de_novo")))
     except assertiva.ErroAssertiva as erro:
         avisar(request, str(erro), "erro")
         return voltar(f"/assertiva?tipo={tipo if tipo in assertiva.TIPOS else 'cnpj'}")

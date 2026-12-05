@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from .. import autorizacao, empresas_novas, util, vagas, vagas_email
 from ..banco import gravar_config, ler_config_int, obter_db
@@ -210,7 +211,9 @@ async def buscar_agora(request: Request, usuario: Usuario = Depends(exige("campa
         quantidade = empresas_novas.QUANTIDADES_BUSCA[0]
     dono = empresas_novas.dono(db) or usuario
     try:
-        r = empresas_novas.buscar_e_criar(db, dono, desde, ate, quantidade=quantidade)
+        # fora do laço de eventos: a CNPJá pode levar minutos, e o processo segue atendendo as outras telas, o webhook
+        # da Meta e o relógio enquanto isso (numa rota async, a chamada direta parava tudo o que caísse nele)
+        r = await run_in_threadpool(empresas_novas.buscar_e_criar, db, dono, desde, ate, quantidade=quantidade)
     except empresas_novas.ErroCnpja as erro:
         texto = str(erro)
         avisar(request, f"A busca não deu certo: {texto[:1].upper()}{texto[1:]}.", "erro")

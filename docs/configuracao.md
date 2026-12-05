@@ -103,7 +103,11 @@ endereço, login e senha de app criptografada (Google Workspace: smtp.gmail.com:
   outras = STARTTLS. Leitura só por IMAP com SSL (993).
 - Endereço fora de `EMAIL_DOMINIO` ou outro servidor exigem a permissão (o servidor confere, não só a tela). Domínio
   gratuito (`util.PROVEDORES_GRATUITOS`) é recusado; servidor tem de ser um nome público (nada de localhost, IP
-  interno, `.local`).
+  interno, `.local`). Desde 05/12/2026 o nome também é procurado no DNS e precisa levar só a endereços da internet
+  (`app/rede.py`): um nome que aponta para o próprio servidor ou para a rede interna é recusado ao salvar e de novo a
+  cada envio, leitura e teste (o DNS pode mudar depois de salvo). A porta de leitura é sempre 993 (IMAP com SSL):
+  outra porta é recusada ao salvar com a leitura das respostas ligada. Se o teste da leitura não conecta, a tela diz
+  só o servidor e a porta; o motivo técnico fica no registro do servidor.
 - `ContaEmail.dominio_livre` marca a conta; `contas_email.dominio_liberado` confere **a cada envio** se o dono
   ainda tem a permissão (NEGAR em Configurações > Exceções por pessoa bloqueia na hora).
 - A tela confere o DNS do domínio da conta (`dns_email.verificar`): reconhece Google e Microsoft 365 pelo MX (SPF com

@@ -34,7 +34,7 @@
 <div class="cartao">
   <h2>Buscar agora</h2>
   <div class="grupo-btn" style="align-items:end">
-    <form class="inline" method="post" action="/empresas-novas/buscar" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+    <form class="inline" method="post" action="/empresas-novas/buscar" data-enviando="Buscando na CNPJá..." style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <label class="pequeno">Abertas de<br><input type="date" name="desde" value="{{ ontem.isoformat() }}"></label>
       <label class="pequeno">até<br><input type="date" name="ate" value="{{ hoje.isoformat() }}"></label>
@@ -42,7 +42,7 @@
         <div class="quantas-empresas">{% for q in quantidades %}<label class="chip"><input type="radio" name="quantidade" value="{{ q }}" {{ 'checked' if loop.first }}> {{ q }}</label>{% endfor %}</div></div>
       <button class="btn btn-primario" {{ 'disabled' if not tem_chave }}>Buscar e montar campanha</button></form>
     {% if tem_chave %}
-    <form class="inline" method="post" action="/empresas-novas/testar" data-confirmar="Fazer uma consulta de teste com até {{ limite_teste }} empresas abertas num dia (cada teste olha um dia diferente; gasta cerca de 1 crédito)? Não cria campanha: só mostra a lista.">
+    <form class="inline" method="post" action="/empresas-novas/testar" data-enviando="Testando..." data-confirmar="Fazer uma consulta de teste com até {{ limite_teste }} empresas abertas num dia (cada teste olha um dia diferente; gasta cerca de 1 crédito)? Não cria campanha: só mostra a lista.">
       <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Testar ({{ limite_teste }} empresas · 1 crédito)</button></form>
     <form class="inline" method="post" action="/empresas-novas/saldo"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Ver saldo</button></form>{% endif %}
   </div>

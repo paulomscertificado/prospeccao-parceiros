@@ -4,7 +4,6 @@ compartilham as contas (inclusive a principal da MS) com a equipe ou com pessoas
 para os disparos de quem não tem e-mail próprio (menos a principal; 18/11/2026). Ver app/contas_email.py.
 """
 
-import ipaddress
 import json
 import re
 
@@ -71,16 +70,16 @@ def _conta(db: Session, conta_id: int) -> ContaEmail:
 
 
 PORTAS_SMTP = (465, 587, 25, 2525)
+PORTA_IMAP = 993  # a leitura é sempre IMAP com SSL (email_imap usa IMAP4_SSL)
 
 
 def _servidor_valido(host: str) -> bool:
-    """Nome de servidor de e-mail de verdade: nada de localhost nem IP interno (o sistema roda na nuvem)."""
+    """Nome de servidor de e-mail de verdade: nada de localhost nem IP interno (o sistema roda na nuvem). O nome é
+    procurado no DNS e precisa levar só a endereços da internet (um nome que aponta para este servidor passa no texto,
+    mas não aqui; app/rede.py)."""
     if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", host or ""):
         return False
-    try:
-        return ipaddress.ip_address(host).is_global
-    except ValueError:
-        return not host.endswith((".local", ".internal", ".localhost"))
+    return contas_email.servidor_da_internet(host)
 
 
 def _porta(texto: str, padrao: int) -> int:
@@ -115,7 +114,7 @@ def salvar_minha(request: Request, endereco: str = Form(...), nome_remetente: st
         return voltar(DESTINO)
     if outro_servidor:
         smtp_host, imap_host = smtp_host.strip().lower(), imap_host.strip().lower()
-        porta_envio, porta_leitura = _porta(smtp_porta, 587), _porta(imap_porta, 993)
+        porta_envio, porta_leitura = _porta(smtp_porta, 587), _porta(imap_porta, PORTA_IMAP)
         if not _servidor_valido(smtp_host):
             avisar(request, "Digite o servidor de envio (SMTP) que o seu provedor informa, por exemplo "
                             "smtp.suaempresa.com.br ou smtp.office365.com.", "erro")
@@ -129,8 +128,11 @@ def salvar_minha(request: Request, endereco: str = Form(...), nome_remetente: st
                             "imap.suaempresa.com.br ou outlook.office365.com. Ou desmarque a leitura das respostas.",
                    "erro")
             return voltar(DESTINO)
-        if not 1 <= porta_leitura <= 65535:
-            porta_leitura = 993
+        if ler_respostas == "on" and porta_leitura != PORTA_IMAP:
+            avisar(request, "A leitura das respostas usa IMAP com SSL, na porta 993 (a que os provedores informam para "
+                            "o IMAP seguro). Digite 993 ou desmarque a leitura das respostas.", "erro")
+            return voltar(DESTINO)
+        porta_leitura = PORTA_IMAP
     outra = db.execute(select(ContaEmail).where(ContaEmail.endereco == endereco, ContaEmail.dono_id != usuario.id,
                                                 ContaEmail.principal.is_(False))).scalars().first()
     if outra or endereco == contas_email.credenciais(None).endereco:

@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from .. import autorizacao, marca, renovacao, util
 from .. import visual as _visual
@@ -169,7 +170,8 @@ async def importar(request: Request, arquivo: UploadFile = File(...), usuario: U
                "erro")
         return voltar("/renovacao")
     try:
-        registros, problemas = renovacao.ler_planilha(arquivo.filename or "", conteudo)
+        # ler e gravar milhares de linhas fica fora do laço de eventos (o processo segue atendendo as outras telas)
+        registros, problemas = await run_in_threadpool(renovacao.ler_planilha, arquivo.filename or "", conteudo)
     except renovacao.ErroPlanilha as erro:
         avisar(request, str(erro), "erro")
         return voltar("/renovacao")
@@ -177,7 +179,7 @@ async def importar(request: Request, arquivo: UploadFile = File(...), usuario: U
         avisar(request, "Não achei nenhum certificado na planilha (as linhas estão sem data de vencimento?).", "erro")
         return voltar("/renovacao")
     _na_ar_da_renovacao(db, request, usuario)  # a "Última importação" fica na marca da tela (24/11/2026)
-    r = renovacao.importar(db, registros, usuario, (arquivo.filename or "")[:80])
+    r = await run_in_threadpool(renovacao.importar, db, registros, usuario, (arquivo.filename or "")[:80])
     registrar_log(db, usuario, "importou_renovacao", "certificado", None,
                   f"{r['novos']} novos, {r['atualizados']} atualizados, {r['linhas']} linhas ({arquivo.filename})", request)
     db.commit()
@@ -326,6 +328,12 @@ def _api_oficial(db, request: Request, usuario: Usuario) -> dict:
 async def configurar(request: Request, usuario: Usuario = Depends(exige("renovacao.gerenciar")),
                      db: Session = Depends(obter_db)):
     form = await request.form()
+    # o resto fica fora do laço de eventos: conferir a página da arte no site e ligar o calendário na Meta podem
+    # demorar, e o processo segue atendendo as outras telas enquanto isso
+    return await run_in_threadpool(_configurar, request, usuario, db, form)
+
+
+def _configurar(request: Request, usuario: Usuario, db: Session, form):
     ar = _na_ar_da_renovacao(db, request, usuario)
     # a campanha automática do dia só roda na marca principal (renovacao.automatica_na_ar): nas outras a tela não mostra
     # o liga/desliga, e salvar deixa desligada (o Grupo Certy ligou às 08:45 em 26/11/2026 achando que ia rodar)
@@ -513,9 +521,10 @@ async def testar(request: Request, usuario: Usuario = Depends(exige("renovacao.g
     cert_id = util.para_int(form.get("certificado")) or 0
     try:
         conexao = str(form.get("conexao_teste") or "") if autorizacao.pode(usuario, "campanhas.escolher_numero") else ""
-        r = renovacao.enviar_teste(db, usuario, cert_id, canal, destino, str(form.get("avisos", "renov_aviso")),
-                                   com_arte=bool(form.get("com_arte")), conexao=conexao,
-                                   ar=_ar_da_renovacao(db, request, usuario))
+        # o envio (e-mail ou WhatsApp) fica fora do laço de eventos: as outras telas não esperam por ele
+        r = await run_in_threadpool(renovacao.enviar_teste, db, usuario, cert_id, canal, destino,
+                                    str(form.get("avisos", "renov_aviso")), com_arte=bool(form.get("com_arte")),
+                                    conexao=conexao, ar=_ar_da_renovacao(db, request, usuario))
     except ValueError as erro:
         avisar(request, str(erro), "erro")
         return voltar("/renovacao#testar")

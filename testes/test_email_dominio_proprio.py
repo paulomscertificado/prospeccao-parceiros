@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
-from app import arquivo_env, config, contas_email
+from app import arquivo_env, config, contas_email, rede
 from app.banco import sessao
 from app.integracoes import dns_email, email_imap, email_smtp
 from app.main import app
@@ -52,6 +52,9 @@ def arrumar(monkeypatch):
     monkeypatch.setattr(dns_email, "_mx", lambda d: ["mail.protection.outlook.com"])
     monkeypatch.setattr(dns_email, "_txt", lambda nome: ["v=spf1 include:spf.protection.outlook.com -all"]
                         if nome == "contabil-gestor.com.br" else [])
+    # o servidor digitado é procurado no DNS (app/rede.py); aqui, de mentira: só estes levam à internet
+    monkeypatch.setattr(rede, "host_publico", lambda host: host in {
+        "smtp.office365.com", "outlook.office365.com", "smtp.hostinger.com"})
     SMTP_FALSO.clear()
 
 

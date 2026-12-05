@@ -10,6 +10,7 @@ prospeccao-parceiros/
 │   ├── seguranca.py       hash de senha, criptografia, CSRF, limites, login, auditoria
 │   ├── autorizacao.py     permissões em camadas: catálogo recurso.acao, papéis, alcance, exceções, módulos, pode()/exige()
 │   ├── util.py            CNPJ (inclusive alfanumérico), telefone, domínio, datas, moeda
+│   ├── rede.py            endereços que o servidor abre (site do lead, servidor de e-mail): só os da internet
 │   ├── score.py           lead scoring (critérios, pesos, faixas)
 │   ├── leads_servico.py   criar/deduplicar lead, mudar status (histórico + datas do funil), opt-out,
 │   │                      converter em parceiro, anonimização/retensão
@@ -47,7 +48,7 @@ prospeccao-parceiros/
 │   │   ├── portal.py      portal do parceiro
 │   │   └── api.py         saúde e webhook do WhatsApp
 │   ├── templates/         telas HTML (base.html + _menu_cima.html = menu na barra de cima; _marca_menu.html = logo/nome no menu)
-│   └── static/            estilo.css (design system) e app.js (copiar mensagem, avisos)
+│   └── static/            estilo.css (design system) e app.js (copiar mensagem, avisos, botão que desliga no envio)
 ├── testes/                testes automáticos (pytest)
 ├── iniciar.py / *.bat     abrir, instalar, testar, redefinir senha, demonstração, importar Receita
 ├── Dockerfile, docker-compose.yml, requirements*.txt, .env.example

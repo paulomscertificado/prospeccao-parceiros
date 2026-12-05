@@ -17,7 +17,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from . import config, ia, score, util
+from . import config, ia, rede, score, util
 from .banco import agora
 from .leads_servico import cnpj_inativo, historico, limpar_campos, preencher
 from .prospeccao import dados_do_cnpj, dados_do_site, descobrir_site
@@ -54,7 +54,8 @@ def ler_site(site: str, max_paginas: int = 6) -> dict:
     cabecalho = {"User-Agent": "Mozilla/5.0 (compatible; MS-Prospeccao/1.0)"}
     paginas, textos, htmls = [], [], []
     try:
-        with httpx.Client(timeout=10, follow_redirects=True, headers=cabecalho) as c:
+        # cada pedido (e cada redirecionamento) só vai a endereço da internet: nunca a este servidor nem à rede interna
+        with httpx.Client(timeout=10, follow_redirects=True, headers=cabecalho, event_hooks=rede.SO_INTERNET) as c:
             r = c.get(url)
             if r.status_code >= 400 or "html" not in r.headers.get("content-type", "html"):
                 return {}

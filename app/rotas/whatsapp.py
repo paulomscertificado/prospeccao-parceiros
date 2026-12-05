@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from .. import autorizacao, config, conexoes, marca, whatsapp_oficial
 from ..banco import agora, obter_db
@@ -145,7 +146,8 @@ async def salvar_oficial(request: Request, usuario: Usuario = Depends(exige("wha
                   modulo="WhatsApp")
     db.commit()
     try:
-        r = whatsapp_oficial.testar(db, conta)
+        # as chamadas à Meta (aqui e nas rotas abaixo) ficam fora do laço de eventos: as outras telas não esperam
+        r = await run_in_threadpool(whatsapp_oficial.testar, db, conta)
         db.commit()
         avisar(request, ("Salvo. Achado na Meta" if r.get("ativado") is False else "Salvo e conectado")
                + f": {r['numero']} ({r['nome']}), limite {r['limite']} por dia."
@@ -165,7 +167,7 @@ async def testar_oficial(request: Request, usuario: Usuario = Depends(exige("wha
         avisar(request, motivo, "erro")
         return voltar("/whatsapp#oficial")
     try:
-        r = whatsapp_oficial.testar(db, conta)
+        r = await run_in_threadpool(whatsapp_oficial.testar, db, conta)
         db.commit()
         avisar(request, ("Achado na Meta" if r.get("ativado") is False else "Conectado")
                + f": {r['numero']} ({r['nome']}), qualidade {r['qualidade']}, limite {r['limite']} por dia.")
@@ -187,7 +189,8 @@ async def ativar_numero_oficial(request: Request, usuario: Usuario = Depends(exi
         return voltar("/whatsapp#ativar")
     form = await request.form()
     try:
-        r = whatsapp_oficial.ativar_numero(db, conta, str(form.get("pin", "")), str(form.get("pin2", "")))
+        r = await run_in_threadpool(whatsapp_oficial.ativar_numero, db, conta, str(form.get("pin", "")),
+                                    str(form.get("pin2", "")))
     except whatsapp_cloud.ErroWhatsApp as erro:
         if erro.codigo:  # chegou à Meta (ela conta as tentativas: 10 a cada 3 dias)
             registrar_log(db, usuario, "ativar_numero_whatsapp_oficial_recusado", "whatsapp_oficial", conta.id,
@@ -218,7 +221,7 @@ async def trocar_foto_oficial(request: Request, arquivo: UploadFile = File(...),
     conteudo = await arquivo.read(whatsapp_oficial.FOTO_MAXIMO_ARQUIVO + 1)
     nome = (arquivo.filename or "imagem")[:80]
     try:
-        whatsapp_oficial.trocar_foto(conta, conteudo)
+        await run_in_threadpool(whatsapp_oficial.trocar_foto, conta, conteudo)
     except whatsapp_cloud.ErroWhatsApp as erro:
         if erro.codigo:  # chegou à Meta: o motivo fica no registro (para conferir depois)
             registrar_log(db, usuario, "foto_whatsapp_oficial_recusada", "whatsapp_oficial", conta.id,
@@ -266,11 +269,12 @@ async def mensagem_de_teste_oficial(request: Request, usuario: Usuario = Depends
     # aviso de exemplo"); antes ia vazio e a Meta recusava (erro 132000, 22/11/2026)
     do_aviso = whatsapp_oficial.modelo_do_aviso_pelo_nome(modelo_do_teste)
     try:
-        if do_aviso:
-            whatsapp_oficial.enviar_teste_renovacao(db, conta, telefone, do_aviso)  # já vai para a tela API Oficial
+        if do_aviso:  # já vai para a tela API Oficial
+            await run_in_threadpool(whatsapp_oficial.enviar_teste_renovacao, db, conta, telefone, do_aviso)
             wamid = ""
         else:
-            wamid = whatsapp_oficial.enviar_teste(conta, telefone, modelo_do_teste, str(form.get("idioma", "")))
+            wamid = await run_in_threadpool(whatsapp_oficial.enviar_teste, conta, telefone, modelo_do_teste,
+                                            str(form.get("idioma", "")))
     except whatsapp_cloud.ErroWhatsApp as erro:  # o motivo fica no registro (para conferir depois)
         registrar_log(db, usuario, "teste_whatsapp_oficial_recusado", "whatsapp_oficial", conta.id,
                       f"mensagem de teste para {telefone}: {erro}", request, modulo="WhatsApp")
@@ -304,7 +308,7 @@ async def pedir_modelos_oficial(request: Request, usuario: Usuario = Depends(exi
     if motivo:
         avisar(request, motivo, "erro")
         return voltar("/whatsapp#modelos")
-    problemas = whatsapp_oficial.pedir_modelos_renovacao(db, conta)
+    problemas = await run_in_threadpool(whatsapp_oficial.pedir_modelos_renovacao, db, conta)
     registrar_log(db, usuario, "pediu_modelos_whatsapp_oficial", "whatsapp_oficial", conta.id,
                   ("; ".join(problemas) or "modelos do aviso de renovação enviados para a aprovação da Meta")[:400],
                   request, modulo="WhatsApp")
@@ -325,7 +329,7 @@ async def atualizar_modelos_oficial(request: Request, usuario: Usuario = Depends
         avisar(request, motivo, "erro")
         return voltar("/whatsapp#modelos")
     try:
-        mudaram = whatsapp_oficial.atualizar_modelos(db, conta)
+        mudaram = await run_in_threadpool(whatsapp_oficial.atualizar_modelos, db, conta)
     except whatsapp_cloud.ErroWhatsApp as erro:
         avisar(request, f"Não consegui falar com a Meta: {erro}", "erro")
         return voltar("/whatsapp#modelos")
@@ -345,7 +349,7 @@ async def teste_modelo_oficial(request: Request, usuario: Usuario = Depends(exig
     form = await request.form()
     telefone = str(form.get("telefone", "")).strip()
     try:
-        nome = whatsapp_oficial.enviar_teste_renovacao(db, conta, telefone)
+        nome = await run_in_threadpool(whatsapp_oficial.enviar_teste_renovacao, db, conta, telefone)
     except whatsapp_cloud.ErroWhatsApp as erro:
         registrar_log(db, usuario, "teste_aviso_whatsapp_oficial_recusado", "whatsapp_oficial", conta.id,
                       f"aviso de exemplo para {telefone}: {erro}", request, modulo="WhatsApp")
@@ -372,7 +376,7 @@ async def teste_calendario_oficial(request: Request, usuario: Usuario = Depends(
     form = await request.form()
     telefone = str(form.get("telefone", "")).strip()
     try:
-        whatsapp_oficial.enviar_calendario_de_teste(db, conta, telefone, usuario)
+        await run_in_threadpool(whatsapp_oficial.enviar_calendario_de_teste, db, conta, telefone, usuario)
     except whatsapp_cloud.ErroWhatsApp as erro:
         registrar_log(db, usuario, "teste_calendario_whatsapp_oficial_recusado", "whatsapp_oficial", conta.id,
                       f"calendário para {telefone}: {erro}", request, modulo="WhatsApp")
