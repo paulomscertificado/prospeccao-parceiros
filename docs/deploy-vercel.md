@@ -131,7 +131,9 @@ execução e, se o sistema for fechado no meio, continua ao abrir de novo.
    A resposta que dá erro fica no registro de atividades (`resposta_whatsapp_com_erro`) e não trava as seguintes. A
    trava `ponte_respostas` impede que duas trocas tratem as mesmas respostas ao mesmo tempo (o computador manda de
    novo depois de 60 s sem resposta). Antes era tudo uma transação só: um erro numa resposta desfazia também os
-   confirmados e voltava a cada troca.
+   confirmados e voltava a cada troca. Os bloqueados (quem mandou SAIR) vêm antes das respostas, mas com elas à mão
+   (`recebidas_do_lote`): o SAIR da troca diz por qual número QR ele chegou (`sdr.leads_do_sair_no_qr`, conferência de
+   05/12/2026).
 
 **Tela WhatsApp** (`rotas/whatsapp.py`, menu "WhatsApp"): a mesma tela do WhatsApp Leads (situação, QR code,
 modo teste, pausar, desligar, regras de envio). Cada botão vira um pedido na tabela `comandos_whatsapp`; a troca

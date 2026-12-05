@@ -2153,20 +2153,25 @@ def aviso_respondido(db, leads: list[Lead], canal: str = "whatsapp", conexao: st
     return (lead, tarefa) if tarefa is not None and lead is not None else None
 
 
-def sair_dos_avisos(db, lead: Lead | None, origem: str, tarefa: Tarefa | None = None, canal: str = "whatsapp") -> bool:
+def sair_dos_avisos(db, lead: Lead | None, origem: str, tarefa: Tarefa | None = None, canal: str = "whatsapp",
+                    conexao: str = "") -> bool:
     """SAIR em resposta a um aviso de renovação (pedido da Maria em 26/11/2026, "SAIR só do certificado": "você para de
     mandar os avisos referente àquela determinada empresa, mas não deixe de avisar das novas que vem para frente"): os
     avisos da onda daquele aviso (os certificados que ele lista) param, e esses certificados ficam "Avisos cancelados";
     os certificados que vencerem depois continuam recebendo aviso. O lead NÃO fica com opt-out. `tarefa`: o aviso
     respondido (botão da API oficial); sem ela, o da última mensagem enviada ao lead pelo `canal` da resposta (a
     resposta por e-mail olha os e-mails). Devolve False quando não é a resposta a um aviso de renovação (ou o lead já
-    tinha saído de tudo): aí vale o SAIR de sempre, para tudo."""
+    tinha saído de tudo): aí vale o SAIR de sempre, para tudo. `conexao`: por onde chegou a resposta de WhatsApp
+    ("oficial:<phone_number_id>" ou um número QR): vale o aviso dessa conversa, como no SAIR escrito (aviso_respondido;
+    antes, o pedido que a IA SDR entende olhava o último WhatsApp de qualquer número, revisão de 05/12/2026)."""
     from .leads_servico import historico
 
     if lead is None or lead.opt_out or lead.anonimizado:
         return False
     if tarefa is None:
-        achado = aviso_respondido(db, [lead], canal)
+        oficial = conexao.startswith("oficial:")
+        achado = aviso_respondido(db, [lead], canal, conexao=conexao if oficial else "",
+                                  pelo_qr=bool(conexao) and not oficial)
         if achado is None:
             return False
         tarefa = achado[1]

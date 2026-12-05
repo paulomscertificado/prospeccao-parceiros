@@ -601,8 +601,9 @@ def contato_frio(db, lead: Lead) -> bool:
 
 
 def processar_resposta(db, lead: Lead, texto: str, canal: str, usuario: Usuario | None = None,
-                       registrar_entrada: bool = True, id_externo: str = "") -> dict:
-    """Registra e interpreta a resposta do lead. Interesse → para tudo e entrega ao humano.
+                       registrar_entrada: bool = True, id_externo: str = "", conexao: str = "") -> dict:
+    """Registra e interpreta a resposta do lead. Interesse → para tudo e entrega ao humano. `conexao`: por onde chegou
+    a resposta de WhatsApp ("oficial:<phone_number_id>" ou um número QR), para o SAIR olhar o aviso dessa conversa.
     Mensagens que chegam sozinhas (usuario=None) de parceiros ou de leads com alguém da equipe não passam pela
     IA: só registram e avisam. Mensagem só de mídia (áudio, imagem...) não é classificada às cegas."""
     if usuario is None:
@@ -635,8 +636,9 @@ def processar_resposta(db, lead: Lead, texto: str, canal: str, usuario: Usuario 
 
         # SAIR em resposta a um aviso de renovação: param só os avisos daquela renovação (pedido da Maria em
         # 26/11/2026, "SAIR só do certificado"); os certificados que vencerem depois continuam recebendo aviso. Vale o
-        # aviso do canal da resposta (o e-mail do aviso não é a mensagem a que ele respondeu no WhatsApp)
-        if not renovacao.sair_dos_avisos(db, lead, "respondeu SAIR", canal=canal):
+        # aviso do canal da resposta (o e-mail do aviso não é a mensagem a que ele respondeu no WhatsApp) e da mesma
+        # conversa (número oficial ou números QR, revisão de 05/12/2026)
+        if not renovacao.sair_dos_avisos(db, lead, "respondeu SAIR", canal=canal, conexao=conexao):
             registrar_opt_out(db, lead, usuario, "pediu na resposta")
             mudar_status(db, lead, "Perdido", usuario, "Opt-out")
     elif classe == "SEM INTERESSE":
@@ -1045,20 +1047,34 @@ def variantes_do_telefone(telefone: str) -> set[str]:
     return candidatos
 
 
-def leads_pelo_telefone(db, telefone: str, ar: int | None = None, limite: int | None = None) -> list[Lead]:
+def leads_pelo_telefone(db, telefone: str, ar: int | None = None, limite: int | None = None,
+                        conexao: str = "") -> list[Lead]:
     """Os leads com este telefone (WhatsApp ou fixo), do que recebeu o último WhatsApp ao que nunca recebeu (empate:
     o mais novo). `ar`: só os daquela AR (white label: duas ARs podem chamar a mesma empresa, decisão de 14/11/2026, e
     cada resposta é da AR que recebeu). O mesmo celular pode estar em vários leads da AR (as Empresas novas não juntam
     o celular do contador): a resposta é da empresa que recebeu a mensagem. Antes era a que o banco devolvesse
-    primeiro, e a resposta cancelava os toques e abria a oportunidade na empresa errada (revisão de 04/12/2026)."""
+    primeiro, e a resposta cancelava os toques e abria a oportunidade na empresa errada (revisão de 04/12/2026).
+    `conexao`: por onde a resposta chegou ("oficial:<phone_number_id>" ou um número QR). No celular, o número oficial
+    e os números QR são conversas separadas: vem antes o lead que recebeu o último WhatsApp por essa conversa (como
+    renovacao.aviso_respondido). Sem isso, a resposta às Empresas novas pelo número QR ia para o cliente da
+    Renovação que recebeu depois o aviso pelo número oficial, e cancelava o lembrete dele (revisão de 05/12/2026)."""
     candidatos = variantes_do_telefone(telefone)
     if not candidatos:
         return []
-    ultimo_whatsapp = (select(func.max(Mensagem.criado_em)).where(
-        Mensagem.lead_id == Lead.id, Mensagem.direcao == "saida", Mensagem.canal == "whatsapp",
-        Mensagem.status.in_(mensagens.ENVIADAS)).correlate(Lead).scalar_subquery())
+
+    def ultimo_whatsapp(*filtros):
+        return (select(func.max(Mensagem.criado_em)).where(
+            Mensagem.lead_id == Lead.id, Mensagem.direcao == "saida", Mensagem.canal == "whatsapp",
+            Mensagem.status.in_(mensagens.ENVIADAS), *filtros).correlate(Lead).scalar_subquery())
+
+    ordem = []
+    if conexao:
+        pela_conversa = ultimo_whatsapp(Mensagem.conexao == conexao if conexao.startswith("oficial:")
+                                        else ~func.coalesce(Mensagem.conexao, "").like("oficial:%"))
+        ordem += [pela_conversa.is_(None), pela_conversa.desc()]
+    qualquer = ultimo_whatsapp()
     consulta = (select(Lead).where(Lead.chave_whatsapp.in_(candidatos) | Lead.chave_telefone.in_(candidatos))
-                .order_by(ultimo_whatsapp.is_(None), ultimo_whatsapp.desc(), Lead.id.desc()))
+                .order_by(*ordem, qualquer.is_(None), qualquer.desc(), Lead.id.desc()))
     if ar:
         consulta = consulta.where(Lead.tenant_id == ar)
     if limite:
@@ -1066,8 +1082,8 @@ def leads_pelo_telefone(db, telefone: str, ar: int | None = None, limite: int | 
     return list(db.execute(consulta).scalars())
 
 
-def lead_pelo_telefone(db, telefone: str, ar: int | None = None) -> Lead | None:
-    achados = leads_pelo_telefone(db, telefone, ar, limite=1)
+def lead_pelo_telefone(db, telefone: str, ar: int | None = None, conexao: str = "") -> Lead | None:
+    achados = leads_pelo_telefone(db, telefone, ar, limite=1, conexao=conexao)
     return achados[0] if achados else None
 
 
@@ -1132,10 +1148,10 @@ def aplicar_novidades_whatsapp(db, dados: dict) -> dict:
 
     def lead_do_telefone(telefone: str, conexao: str | None = None) -> Lead | None:
         """O lead da AR do número que recebeu a mensagem (número sem AR conhecida: de qualquer AR); com vários, o que
-        recebeu o último WhatsApp (leads_pelo_telefone)."""
+        recebeu o último WhatsApp pelos números QR (leads_pelo_telefone: o do número oficial é outra conversa)."""
         if conexao not in ars_das_conexoes:
             ars_das_conexoes[conexao] = ar_da_conexao(db, conexao)
-        return lead_pelo_telefone(db, telefone, ars_das_conexoes[conexao])
+        return lead_pelo_telefone(db, telefone, ars_das_conexoes[conexao], conexao=conexao or "principal")
 
     situacao = {"enviada": "enviada", "erro": "falhou", "cancelada": "falhou"}
     # Status dos envios: UMA consulta, só com o que muda (antes era uma por envio, com a mensagem inteira, a cada
@@ -1158,7 +1174,9 @@ def aplicar_novidades_whatsapp(db, dados: dict) -> dict:
             continue  # nada a fazer (todos já saíram, ou o número não é de um lead)
         # SAIR vale só para a marca do número QR que recebeu o pedido (decisão do dono em 05/12/2026; antes valia para
         # todas as ARs): os leads deste telefone na AR desse número; os das outras marcas continuam
-        do_numero = leads_do_sair_no_qr(db, telefone, todos, dados.get("recebidas") or [])
+        # recebidas_do_lote: as respostas da troca, que a ponte trata depois, uma por vez (api._aplicar_novidades)
+        do_numero = leads_do_sair_no_qr(db, telefone, todos,
+                                        dados.get("recebidas") or dados.get("recebidas_do_lote") or [])
         if do_numero is None:
             continue
         # SAIR em resposta a um aviso de renovação (pedido da Maria em 26/11/2026, "SAIR só do certificado"): param só
@@ -1183,7 +1201,8 @@ def aplicar_novidades_whatsapp(db, dados: dict) -> dict:
         if lead is None or not recebida.get("texto"):
             continue
         usar_config_da_ar(db, lead.tenant_id)  # white label: a resposta segue as configurações da AR do lead
-        analise = processar_resposta(db, lead, recebida["texto"], "whatsapp")
+        analise = processar_resposta(db, lead, recebida["texto"], "whatsapp",
+                                     conexao=recebida.get("conexao") or "principal")  # número QR
         from .rotinas import responder_automaticamente
 
         responder_automaticamente(db, lead, "whatsapp", analise, conexao=recebida.get("conexao"))  # pelo mesmo número

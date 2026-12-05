@@ -266,8 +266,9 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    canal, conexao=, pelo_qr=)` = a última mensagem enviada ao número pelo canal e pelo caminho da resposta (sem as
    respostas da equipe) era um aviso de renovação: o SAIR escrito para o número oficial olha só o que saiu por ele
    (`conexao="oficial:<phone_number_id>"`), o bloqueio do WhatsApp Leads só o que saiu pelos números QR (`pelo_qr`) e
-   o SAIR classificado em `processar_resposta`, os envios do canal da resposta (`sair_dos_avisos(..., canal=)`: a
-   resposta por e-mail olha os e-mails). Revisão de 04/12/2026: antes valia a última mensagem de qualquer canal e
+   o SAIR classificado em `processar_resposta`, os envios do canal e da conversa da resposta (`sair_dos_avisos(...,
+   canal=, conexao=)`: a resposta por e-mail olha os e-mails; a de WhatsApp, o número oficial ou os números QR por
+   onde chegou, conferência de 05/12/2026). Revisão de 04/12/2026: antes valia a última mensagem de qualquer canal e
    número; o e-mail do aviso (umas 2 h depois do WhatsApp) virava a "última mensagem" e o SAIR dado a outra mensagem
    (ex.: as Empresas novas de outro cliente do mesmo contador) parava só aquela renovação, sem opt-out. Sendo aviso →
    `sair_dos_avisos(db, lead, origem, tarefa)`: os certificados daquele aviso (`certificados_do_aviso`) ficam "Avisos cancelados" (com
@@ -289,6 +290,11 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    WhatsApp Leads e do número oficial, tela Conversas) vêm do que recebeu o último WhatsApp ao que nunca recebeu
    (empate: o lead mais novo); antes era o que o banco devolvesse primeiro, e a resposta cancelava os toques e abria a
    oportunidade na empresa errada. Teste: `test_resposta_de_celular_com_varias_empresas_vai_para_a_que_recebeu`.
+   Conferência de 05/12/2026: no celular, o número oficial e os números QR são conversas separadas, então vem antes o
+   lead que recebeu o último WhatsApp pela conversa da resposta (`conexao=`: a resposta ao número oficial olha o que
+   saiu por ele; a do WhatsApp Leads, o que saiu pelos números QR), como `aviso_respondido`. Sem isso, a resposta às
+   Empresas novas de X pelo número QR ia para o cliente Y da Renovação, que recebeu depois o aviso pelo número
+   oficial, e cancelava o lembrete de Y (`testes/test_revisao_revisor_sdr_b.py`).
 16. **API oficial da Meta** (etapa 2, `docs/whatsapp-oficial.md`): com `renov_envio_oficial` ligado no quadro 4
    (`Campanha.envio_oficial`), o WhatsApp dos avisos sai pelo número oficial com o modelo aprovado
    (`whatsapp_oficial.processar_fila`), a arte desenhada pelo computador do WhatsApp Leads a pedido da nuvem e os botões

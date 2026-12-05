@@ -114,8 +114,9 @@ começou a montar o portfólio pela conta de Carol (passo a passo abaixo); nada 
   só os avisos daquela renovação, sem opt-out (`renovacao.sair_dos_avisos`, desde 26/11/2026; quem já tinha opt-out
   continua fora). Até a revisão de 04/12/2026 valia o último envio de qualquer canal, número e marca (ex.: o e-mail do
   aviso, que sai umas 2 h depois do WhatsApp, ou o aviso de outra marca no mesmo celular). O resto vai para o lead da
-  AR do número (`sdr.lead_pelo_telefone(..., conta.tenant_id)`; com vários leads no número, o que recebeu o último
-  WhatsApp) e entra em `sdr.processar_resposta` (classifica, para os toques, avisa a equipe). Nesta etapa nada é
+  AR do número (`sdr.lead_pelo_telefone(..., conta.tenant_id, conexao="oficial:<phone_number_id>")`; com vários leads
+  no número, o que recebeu o último WhatsApp por ESTE número, já que os números QR são outra conversa no celular) e
+  entra em `sdr.processar_resposta` (classifica, para os toques, avisa a equipe). Nesta etapa nada é
   respondido sozinho pelo número oficial: a equipe responde pelo app WhatsApp Business do celular.
 - **Testes**: `testes/test_whatsapp_oficial.py` (Meta imitada; nada sai de verdade).
 

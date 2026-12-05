@@ -76,7 +76,8 @@ Vendedor só vê os próprios leads e tarefas (404 nos dos outros).
 - `POST /api/webhooks/whatsapp` — exige `X-Hub-Signature-256` válido, conferido por número: a chave secreta de uma
   conta só libera os eventos do `phone_number_id` dela, e `WHATSAPP_APP_SECRET` só os de número sem conta (o resto do
   corpo é ignorado; nenhuma chave confere → 403). Mensagem recebida → vai para o lead da AR do número que
-  recebeu (com vários leads no número, o que recebeu o último WhatsApp; status "Respondeu", cancela a cadência; a mesma
+  recebeu (com vários leads no número, o que recebeu o último WhatsApp por esse número; status "Respondeu", cancela a
+  cadência; a mesma
   mensagem mandada de novo pela Meta entra uma vez só); "SAIR/PARAR/CANCELAR..." → opt-out só na AR do número
   (desde 05/12/2026), menos em
   resposta a um aviso de renovação que saiu por esse número (para só aquela renovação, sem opt-out, como o botão

@@ -284,8 +284,9 @@ reserva de 60 dias continua valendo entre as pessoas de uma mesma AR; o nome esc
 Conversas é um por telefone: a segunda AR não troca nem vê o da primeira, `conversas._de_outra_ar`); a chave da
 CNPJá continua da plataforma (sem preferência; rever com os planos); o caio barreto continua administrador da AR MS.
 Por causa disso (15/11/2026): cada resposta é da AR que recebeu. WhatsApp: o lead da AR do número que recebeu
-(`sdr.ar_da_conexao`, `lead_pelo_telefone(..., ar)`; com vários leads no número, o que recebeu o último WhatsApp,
-revisão de 04/12/2026); e-mail: o lead do e-mail nosso respondido, senão o da AR da caixa que recebeu
+(`sdr.ar_da_conexao`, `lead_pelo_telefone(..., ar, conexao=)`; com vários leads no número, o que recebeu o último
+WhatsApp pela mesma conversa, os números QR ou o número oficial, revisão de 04/12/2026 e de 05/12/2026); e-mail:
+o lead do e-mail nosso respondido, senão o da AR da caixa que recebeu
 (`rotinas.lead_da_resposta`). O SAIR no WhatsApp vale só para a AR do número que recebeu (decisão do dono em
 05/12/2026; antes valia para TODAS as ARs, e uma marca tirava das listas os contatos das outras com um SAIR para o
 número dela): número oficial, a AR da conta (`rotas/api.py`); número QR, `sdr.leads_do_sair_no_qr` (a lista de

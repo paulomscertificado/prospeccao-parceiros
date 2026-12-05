@@ -122,7 +122,9 @@ async def webhook_receber(request: Request):
             conta = contas.get(r.get("numero_id", ""))
             achado = None
             if conta is not None:  # tudo o que chega no número oficial vai para a tela API Oficial (de cliente ou não)
-                achado = sdr.lead_pelo_telefone(db, telefone, conta.tenant_id)
+                # vários leads no telefone: o do último WhatsApp por ESTE número (os QR são outra conversa)
+                achado = sdr.lead_pelo_telefone(db, telefone, conta.tenant_id,
+                                                conexao=("oficial:" + conta.phone_number_id)[:40])
                 nova = whatsapp_oficial.guardar_conversa(
                     db, conta, telefone, "entrada", r["texto"],
                     whatsapp_oficial.TIPO_QUE_CHEGA.get(r.get("tipo", "text") or "text", "midia"), r.get("id", ""),
@@ -171,7 +173,8 @@ async def webhook_receber(request: Request):
             usar_config_da_ar(db, lead.tenant_id)
             # Etapa 1: a resposta entra na IA SDR (classifica, para os próximos toques, avisa a equipe), mas nada é
             # respondido sozinho por este número: a equipe responde pelo app WhatsApp Business do celular
-            sdr.processar_resposta(db, lead, r["texto"], "whatsapp", id_externo=str(r.get("id") or "")[:120])
+            sdr.processar_resposta(db, lead, r["texto"], "whatsapp", id_externo=str(r.get("id") or "")[:120],
+                                   conexao=("oficial:" + conta.phone_number_id)[:40])  # SAIR: o aviso deste número
         usar_config_da_ar(db, None)
     return {"ok": True}
 
@@ -622,8 +625,10 @@ def _aplicar_novidades(novidades: dict) -> dict:
     quando a resposta daqui demora mais de 30 s), nem enquanto a primeira troca ainda está nelas (trava)."""
     resultado = {"respostas": 0, "status": 0, "opt_out": 0}
     try:
-        with sessao() as db:
-            resultado.update(sdr.aplicar_novidades_whatsapp(db, {**novidades, "recebidas": []}))
+        with sessao() as db:  # as respostas ficam para depois; aqui só dizem por qual número QR chegou o SAIR de quem
+            # foi bloqueado (sdr.leads_do_sair_no_qr), mesmo sem a cópia das conversas (revisão de 05/12/2026)
+            sem_as_respostas = {**novidades, "recebidas": [], "recebidas_do_lote": novidades.get("recebidas") or []}
+            resultado.update(sdr.aplicar_novidades_whatsapp(db, sem_as_respostas))
     except Exception:  # noqa: BLE001 - um erro aqui não pode deixar as respostas de fora
         log.exception("Erro no status dos envios ou nos bloqueados do WhatsApp Leads")
     recebidas = novidades.get("recebidas") or []
