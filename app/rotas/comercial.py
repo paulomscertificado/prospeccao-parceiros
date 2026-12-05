@@ -4,7 +4,7 @@ import re
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from sqlalchemy import or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, load_only
 
 from .. import autorizacao, config, metricas, planilhas, renovacao, util
@@ -12,7 +12,8 @@ from ..banco import agora, ler_config_int, obter_db
 from ..leads_servico import filtrar_por_usuario
 from ..modelos import Certificado, Cliente, Lead, Parceiro, Produto, Tarefa, Usuario, Venda
 from ..seguranca import criptografar, descriptografar, exige, registrar_log, ve_tudo, verificar_csrf
-from ..vendas_servico import calcular, descrever_regra, processar_vencimentos, registrar_venda
+from ..vendas_servico import (calcular, certificados_visiveis, descrever_regra, desfazer_renovacao,
+                              processar_vencimentos, registrar_venda)
 from ..web import avisar, tela, voltar
 from .renovacao import _na_busca as _certificado_na_busca  # a mesma pesquisa da tela Renovação
 
@@ -243,6 +244,16 @@ async def cliente_salvar(request: Request, cid: int, usuario: Usuario = Depends(
 
 # ---------------------------------------------------------------- Vendas
 
+def _somas(db: Session, consulta) -> dict:
+    """Quantidade e somas de TODAS as vendas da consulta (a tabela da tela mostra só as primeiras linhas). Até a revisão
+    de 04/12/2026 os quadros de Vendas e o total de Comissões somavam só as 500 ou 1000 linhas da tabela."""
+    qtd, valor, custo, comissao = db.execute(consulta.order_by(None).with_only_columns(
+        func.count(Venda.id), func.coalesce(func.sum(Venda.valor), 0), func.coalesce(func.sum(Venda.custo), 0),
+        func.coalesce(func.sum(Venda.comissao), 0))).one()
+    return {"qtd": qtd or 0, "receita": float(valor), "custo": float(custo), "comissao": float(comissao),
+            "lucro": float(valor) - float(custo) - float(comissao)}
+
+
 @rotas.get("/vendas")
 def vendas(request: Request, periodo: str = "90d", parceiro: int | None = None, cliente: int | None = None,
            renovar: int | None = None, usuario: Usuario = Depends(exige("vendas.ver")), db: Session = Depends(obter_db)):
@@ -253,12 +264,12 @@ def vendas(request: Request, periodo: str = "90d", parceiro: int | None = None, 
         consulta = consulta.where(Venda.parceiro_id == parceiro)
     lista = db.execute(consulta.limit(500)).scalars().all()
     cert_renovar = db.get(Certificado, renovar) if renovar else None
-    if cert_renovar is not None and not autorizacao.pode(usuario, "vendas.ver", cert_renovar, sem_dono=True):
+    if cert_renovar is not None and (cert_renovar.origem == renovacao.ORIGEM  # o da Renovação fica na tela Renovação
+                                     or not autorizacao.pode(usuario, "vendas.ver", cert_renovar, sem_dono=True)):
         cert_renovar = None
     return tela(request, "vendas.html", {
         "vendas": lista, "periodo": periodo, "p": p, "parceiro": parceiro,
-        "totais": {"qtd": len(lista), "receita": sum(v.valor for v in lista), "comissao": sum(v.comissao for v in lista),
-                   "lucro": sum(v.valor - v.custo - v.comissao for v in lista)},
+        "totais": _somas(db, consulta),
         "produtos": db.execute(select(Produto).where(Produto.ativo.is_(True)).order_by(Produto.nome)).scalars().all(),
         "parceiros": [x for x in _parceiros_visiveis(db, usuario, "vendas.ver") if x.status != "BLOQUEADO"],
         "clientes": db.execute(_clientes_visiveis(db, select(Cliente).order_by(Cliente.nome), usuario, "vendas.ver")
@@ -297,6 +308,8 @@ async def venda_nova(request: Request, usuario: Usuario = Depends(exige("vendas.
                 if autorizacao.pode(usuario, "vendas.atribuir") else usuario)
     anterior = db.get(Certificado, util.para_int(form.get("certificado_id")) or 0) if form.get("certificado_id") else None
     if anterior is not None:
+        if anterior.origem == renovacao.ORIGEM:  # os da Renovação são cuidados na tela Renovação (revisão de 04/12/2026)
+            raise HTTPException(404)
         autorizacao.garantir(usuario, "vendas.ver", anterior, sem_dono=True)
     venda = registrar_venda(
         db, cliente=cliente, produto=produto, parceiro=parceiro, valor=util.para_float(form.get("valor")) or None,
@@ -318,10 +331,18 @@ def venda_excluir(request: Request, vid: int, usuario: Usuario = Depends(exige("
         raise HTTPException(404)
     for c in db.execute(select(Certificado).where(Certificado.venda_id == v.id)).scalars():
         db.delete(c)
+    anterior = desfazer_renovacao(db, v)  # renovação: o certificado renovado volta a Ativo e os lembretes voltam
+    renovacao_sem_anterior = anterior is None and v.tipo == "renovacao"
     registrar_log(db, usuario, "excluiu_venda", "venda", v.id, f"{v.cliente.nome} {util.moeda(v.valor)}", request)
     db.delete(v)
     db.commit()
     avisar(request, "Venda excluída (o certificado dela saiu do controle de vencimentos).")
+    if anterior is not None:
+        avisar(request, f"O certificado que ela renovou ({anterior.cliente_nome}, vence "
+                        f"{anterior.data_vencimento:%d/%m/%Y}) voltou para {anterior.status}.")
+    elif renovacao_sem_anterior:  # as vendas de antes de 04/12/2026 não guardam qual certificado renovaram
+        avisar(request, "Se esta venda renovou um certificado que ficou como Renovado, volte a situação dele em "
+                        "Vencimentos.", "alerta")
     return voltar("/vendas")
 
 
@@ -340,16 +361,19 @@ def comissoes(request: Request, situacao: str = "a_pagar", parceiro: str = "",
     if parceiro:
         consulta = consulta.where(Venda.parceiro_id == parceiro)
     lista = db.execute(consulta.limit(1000)).scalars().all()
-    por_parceiro = {}
-    for v in lista:
-        item = por_parceiro.setdefault(v.parceiro_id, {"parceiro": v.parceiro, "qtd": 0, "total": 0.0})
-        item["qtd"] += 1
-        item["total"] += v.comissao
+    # o resumo por parceiro e o total somam todas as vendas da seleção, não só as 1000 da tabela (revisão de 04/12/2026)
+    grupos = db.execute(consulta.order_by(None).with_only_columns(
+        Venda.parceiro_id, func.count(Venda.id), func.coalesce(func.sum(Venda.comissao), 0))
+        .group_by(Venda.parceiro_id).order_by(func.max(Venda.data).desc())).all()
+    nomes = {pa.id: pa for pa in db.execute(select(Parceiro).where(
+        Parceiro.id.in_([pid for pid, _, _ in grupos if pid]))).scalars()}
+    por_parceiro = [{"parceiro": nomes.get(pid), "qtd": qtd, "total": float(total)} for pid, qtd, total in grupos]
     produtos = db.execute(select(Produto).order_by(Produto.nome)).scalars().all()
     calculos = {pr.id: calcular(pr.preco, pr.custo, pr.comissao_tipo, pr.comissao_valor) for pr in produtos}
     return tela(request, "comissoes.html", {
-        "vendas": lista, "situacao": situacao, "parceiro": parceiro, "por_parceiro": list(por_parceiro.values()),
-        "total": sum(v.comissao for v in lista), "produtos": produtos, "calculos": calculos,
+        "vendas": lista, "situacao": situacao, "parceiro": parceiro, "por_parceiro": por_parceiro,
+        "total": sum(item["total"] for item in por_parceiro), "qtd_total": sum(item["qtd"] for item in por_parceiro),
+        "produtos": produtos, "calculos": calculos,
         "parceiros": _parceiros_visiveis(db, usuario),
         "regras_especiais": db.execute(select(Parceiro).where(Parceiro.comissao_tipo != "")).scalars().all(),
         "descrever_regra": descrever_regra,
@@ -376,11 +400,16 @@ async def produto_salvar(request: Request, pid: int, usuario: Usuario = Depends(
     pr = Produto() if pid == 0 else db.get(Produto, pid)
     if pr is None:
         raise HTTPException(404)
+    valores = {campo: util.para_float(form.get(campo), invalido=None) for campo in ("preco", "custo", "comissao_valor")}
+    if None in valores.values():  # texto que não é número virava preço 0 sem aviso (revisão de 04/12/2026)
+        avisar(request, "Não salvei: o preço, o custo e a comissão precisam ser números (ex.: 150,00 ou 1.500,00).",
+               "erro")
+        return voltar("/comissoes#produtos")
     pr.nome = str(form.get("nome", "")).strip() or "Produto"
-    pr.preco = util.para_float(form.get("preco"))
-    pr.custo = util.para_float(form.get("custo"))
+    pr.preco = valores["preco"]
+    pr.custo = valores["custo"]
     pr.comissao_tipo = "fixo" if form.get("comissao_tipo") == "fixo" else "percentual"
-    pr.comissao_valor = util.para_float(form.get("comissao_valor"))
+    pr.comissao_valor = valores["comissao_valor"]
     pr.validade_meses = util.para_int(form.get("validade_meses")) or 12
     pr.ativo = form.get("ativo") == "on"
     if pid == 0:
@@ -411,15 +440,14 @@ def vencimentos(request: Request, janela: str = "30", parceiro: str = "", usuari
                                   Certificado.data_vencimento <= hoje + timedelta(days=dias))
     if parceiro:
         consulta = consulta.where(Certificado.parceiro_id == parceiro)
-    if not ve_tudo(usuario, "vencimentos.ver"):
-        ids = [p.id for p in _parceiros_visiveis(db, usuario, "vencimentos.ver")]
-        consulta = consulta.where(or_(Certificado.parceiro_id.in_(ids), Certificado.parceiro_id.is_(None)))
+    # os da carteira da pessoa (e os sem parceiro), sem os da planilha da Renovação (revisão de 04/12/2026)
+    consulta = certificados_visiveis(consulta, usuario)
     certs = db.execute(consulta.limit(1000)).scalars().all()
     faixas = {}
     for dias in (7, 15, 30, 60, 90):
-        faixas[dias] = sum(1 for c in db.execute(select(Certificado.data_vencimento).where(
+        faixas[dias] = sum(1 for c in db.execute(certificados_visiveis(select(Certificado.data_vencimento).where(
             Certificado.status.in_(["Ativo", "Em renovação"]), Certificado.data_vencimento >= hoje,
-            Certificado.data_vencimento <= hoje + timedelta(days=dias))).all())
+            Certificado.data_vencimento <= hoje + timedelta(days=dias)), usuario)).all())
     return tela(request, "vencimentos.html", {
         "certs": certs, "janela": janela, "parceiro": parceiro, "faixas": faixas,
         "parceiros": _parceiros_visiveis(db, usuario, "vencimentos.ver"), "hoje": hoje,
@@ -432,7 +460,8 @@ def vencimentos(request: Request, janela: str = "30", parceiro: str = "", usuari
 def vencimento_status(request: Request, cid: int, status: str = Form(...), usuario: Usuario = Depends(exige("vencimentos.editar")),
                       db: Session = Depends(obter_db)):
     c = autorizacao.garantir(usuario, "vencimentos.editar", db.get(Certificado, cid), sem_dono=True)
-    if status not in config.STATUS_CERTIFICADO:
+    # os da Renovação são cuidados na tela Renovação: marcá-los aqui como Renovado fechava os avisos (revisão de 04/12/2026)
+    if status not in config.STATUS_CERTIFICADO or c.origem == renovacao.ORIGEM:
         raise HTTPException(404)
     c.status = status
     if status in ("Não renovará", "Renovado"):
@@ -466,13 +495,19 @@ async def vencimentos_importar(request: Request, arquivo: UploadFile = File(...)
             erros.append(f"linha {numero}: falta o cliente ou a data de vencimento")
             continue
         documento = util.formatar_cnpj(d.get("cnpj", ""))
+        # com CPF/CNPJ na linha, o cliente e o certificado repetido são achados pelo documento; pelo nome, só sem ele
+        # (ou com um documento que não é CPF nem CNPJ, como "-"). Até a revisão de 04/12/2026 era sempre pelo nome, e
+        # dois homônimos (comum em e-CPF) viravam um só cliente, com o telefone do primeiro
+        pelo_documento = len(util.normalizar_cnpj(documento)) in (11, 14)
+        mesmo_cert = Certificado.cnpj == documento if pelo_documento else Certificado.cliente_nome == d["cliente"]
         ja_existe = db.execute(select(Certificado.id).where(
-            Certificado.cliente_nome == d["cliente"], Certificado.data_vencimento == vencimento)).first()
+            mesmo_cert, Certificado.data_vencimento == vencimento)).first()
         if ja_existe:
             duplicados += 1
             continue
         parceiro = por_cnpj.get(util.normalizar_cnpj(d.get("parceiro", ""))) or por_nome.get(util.chave_texto(d.get("parceiro", "")))
-        cliente = db.execute(select(Cliente).where(Cliente.nome == d["cliente"])).scalars().first()
+        cliente = db.execute(select(Cliente).where(
+            Cliente.cnpj == documento if pelo_documento else Cliente.nome == d["cliente"])).scalars().first()
         if not cliente:
             cliente = Cliente(nome=d["cliente"], cnpj=documento, telefone=util.formatar_telefone(d.get("telefone", "")),
                               email=d.get("email", ""), parceiro_id=parceiro.id if parceiro else None,

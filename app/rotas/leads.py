@@ -20,8 +20,15 @@ rotas = APIRouter()
 POR_PAGINA = 50
 
 
-def _lead(db: Session, lead_id: int, usuario: Usuario) -> Lead:
-    return autorizacao.garantir(usuario, "leads.ver", db.get(Lead, lead_id))
+def _lead(db: Session, lead_id: int, usuario: Usuario, permissao: str = "leads.editar") -> Lead:
+    """O lead, se a pessoa alcança (senão 404). Padrão: mexer no lead (leads.editar); só a ficha, que mostra, passa
+    "leads.ver". Pela hierarquia (17/11/2026) o funcionário vê os leads de quem está abaixo dele, mas só mexe nos dele:
+    até a revisão de 04/12/2026 estas rotas conferiam só o "ver", e ele mudava o status, convertia, registrava opt-out e
+    mandava mensagem nos leads dos vendedores."""
+    return autorizacao.garantir(usuario, permissao, db.get(Lead, lead_id))
+
+
+SO_VER = "Você pode ver este lead, mas não mexer nele: quem mexe é o responsável por ele (ou quem está acima)."
 
 
 def _vendedores(db: Session):
@@ -76,8 +83,10 @@ def lista(request: Request, q: str = "", status: str = "", potencial: str = "", 
     if origem:
         consulta = consulta.where(Lead.origem == origem)
     total = db.execute(select(func.count()).select_from(consulta.subquery())).scalar()
-    ordens = {"score": [Lead.score.desc(), Lead.id.desc()], "recentes": [Lead.criado_em.desc()],
-              "nome": [Lead.empresa], "proximo": [Lead.proximo_contato.is_(None), Lead.proximo_contato]}
+    # o id desempata em todas as ordens (revisão de 04/12/2026): sem ele, no PostgreSQL, os leads empatados (sem próximo
+    # contato, criados no mesmo segundo, mesmo nome) mudavam de lugar entre as páginas, e uns se repetiam e outros sumiam
+    ordens = {"score": [Lead.score.desc(), Lead.id.desc()], "recentes": [Lead.criado_em.desc(), Lead.id.desc()],
+              "nome": [Lead.empresa, Lead.id], "proximo": [Lead.proximo_contato.is_(None), Lead.proximo_contato, Lead.id]}
     leads = db.execute(consulta.order_by(*ordens.get(ordem, ordens["score"]))
                        .offset((max(pagina, 1) - 1) * POR_PAGINA).limit(POR_PAGINA)).scalars().all()
     origens = [o for (o,) in db.execute(select(Lead.origem).distinct().order_by(Lead.origem))]
@@ -96,11 +105,16 @@ async def acoes_em_lote(request: Request, usuario: Usuario = Depends(exige("lead
     form = await request.form()
     ids = [int(i) for i in form.getlist("ids") if str(i).isdigit()]
     acao = form.get("acao", "")
-    leads = [l for l in db.execute(select(Lead).where(Lead.id.in_(ids))).scalars() if pode_ver(usuario, l)]
+    marcados = [l for l in db.execute(select(Lead).where(Lead.id.in_(ids))).scalars() if pode_ver(usuario, l)]
+    leads = [l for l in marcados if pode_ver(usuario, l, "leads.editar")]  # só os que a pessoa pode mexer (veja _lead)
     voltar_para = form.get("voltar") or "/leads"
     if not leads:
-        avisar(request, "Marque pelo menos um lead na lista.", "alerta")
+        avisar(request, "Nada foi alterado: você pode ver os leads marcados, mas não mexer neles (são de outras "
+                        "pessoas)." if marcados else "Marque pelo menos um lead na lista.", "alerta")
         return voltar(voltar_para)
+    if len(leads) < len(marcados):
+        avisar(request, f"{len(marcados) - len(leads)} dos leads marcados ficaram de fora: você pode vê-los, mas não "
+                        "mexer neles (são de outras pessoas).", "alerta")
     if acao == "cadencia":
         cad = db.get(Cadencia, util.para_int(form.get("cadencia_id")) or 0)
         if not cad:
@@ -169,7 +183,9 @@ def pipeline(request: Request, vendedor: str = "", usuario: Usuario = Depends(ex
 async def api_mudar_status(lead_id: int, request: Request, usuario: Usuario = Depends(exige("leads.editar")),
                            db: Session = Depends(obter_db)):
     corpo = await request.json()
-    lead = _lead(db, lead_id, usuario)
+    lead = _lead(db, lead_id, usuario, "leads.ver")
+    if not autorizacao.pode(usuario, "leads.editar", lead):  # card de outra pessoa no Pipeline: o aviso diz por quê
+        return JSONResponse({"erro": SO_VER}, status_code=404)
     novo = corpo.get("status", "")
     if novo not in config.STATUS_LEAD:
         return JSONResponse({"erro": "Status inválido."}, status_code=400)
@@ -233,12 +249,15 @@ def _contexto_lead(db: Session, lead: Lead, usuario: Usuario) -> dict:
         "sdr_msgs": (json.loads(lead.qualificacao).get("sdr") if lead.qualificacao else None),
         "handoff": sdr.resumo_handoff(db, lead) if (lead.automacao_pausada or lead.humano_id) else None,
         "agora_": agora(), "ve_tudo_": autorizacao.ve_tudo(usuario, "leads.ver"),
+        # quem só vê o lead (ex.: o funcionário, no lead de um vendedor) não vê os botões de mexer (revisão de 04/12/2026)
+        "pode_editar": autorizacao.pode(usuario, "leads.editar", lead),
+        "pode_assumir": autorizacao.pode(usuario, "leads.editar", lead, sem_dono=True),  # a regra da rota /assumir
     }
 
 
 @rotas.get("/leads/{lead_id:int}")
 def ficha(request: Request, lead_id: int, usuario: Usuario = Depends(exige("leads.ver")), db: Session = Depends(obter_db)):
-    lead = _lead(db, lead_id, usuario)
+    lead = _lead(db, lead_id, usuario, "leads.ver")
     return tela(request, "lead.html", _contexto_lead(db, lead, usuario))
 
 
@@ -477,7 +496,7 @@ def marcar_perdido(request: Request, lead_id: int, motivo: str = Form(""), volta
 @rotas.post("/leads/{lead_id:int}/excluir", dependencies=[Depends(verificar_csrf)])
 def excluir(request: Request, lead_id: int, usuario: Usuario = Depends(exige("leads.excluir")), db: Session = Depends(obter_db)):
     """Atende pedido de exclusão (LGPD): anonimiza e guarda só o necessário para não contatar de novo."""
-    lead = _lead(db, lead_id, usuario)
+    lead = _lead(db, lead_id, usuario)  # leads.excluir não tem alcance: o lead é conferido no alcance de leads.editar
     leads_servico.registrar_opt_out(db, lead, usuario, "pedido de exclusão de dados")
     leads_servico.anonimizar(lead, manter_bloqueio=True)
     historico(db, lead.id, "lgpd", "Dados pessoais excluídos a pedido (LGPD).", usuario)
@@ -493,7 +512,9 @@ def excluir(request: Request, lead_id: int, usuario: Usuario = Depends(exige("le
 async def registrar_mensagem(request: Request, usuario: Usuario = Depends(exige("leads.editar")), db: Session = Depends(obter_db)):
     """Chamado ao clicar em "Copiar mensagem" ou "Abrir no WhatsApp": aplica as regras e guarda no histórico."""
     corpo = await request.json()
-    lead = _lead(db, int(corpo.get("lead_id") or 0), usuario) if corpo.get("lead_id") else None
+    lead = _lead(db, int(corpo.get("lead_id") or 0), usuario, "leads.ver") if corpo.get("lead_id") else None
+    if lead is not None and not autorizacao.pode(usuario, "leads.editar", lead):  # ex.: tarefa de outra pessoa na Agenda
+        return JSONResponse({"erro": SO_VER}, status_code=404)
     canal = corpo.get("canal", "whatsapp")
     bloqueio = mensagens.bloqueio_de_envio(db, lead, canal) if lead else ""
     if bloqueio and lead and lead.opt_out:

@@ -324,3 +324,10 @@ muda textos e configurações e a situação de cada certificado. Administrador 
 pessoa: Configurações > Exceções por pessoa > PERMITIR. Antes vinha dentro de `campanhas.configurar`, que ficou só
 com as Empresas novas. As campanhas de renovação seguem a hierarquia de `campanhas.ver`/`campanhas.gerenciar` (o
 APROVAR) e quem não abre a tela Renovação as vê na lista de Campanhas.
+
+Os certificados da planilha ficam fora das telas do módulo Vendas: Vencimentos (e a mudança de situação), exportação,
+quadro "Certificados vencendo" do Dashboard e renovação pela venda não os mostram nem mexem neles
+(`vendas_servico.sem_os_da_renovacao`). Na IA Comercial, "Quais clientes precisam renovar?" (também na pergunta livre)
+mostra os da planilha só para quem tem `renovacao.ver`. Até a revisão de 04/12/2026, com o módulo Vendas ligado,
+qualquer vendedor os via e exportava, e marcá-los como Renovado em Vencimentos fechava os avisos. Teste:
+`testes/test_revisao_sdr_c1.py`.

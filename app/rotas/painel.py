@@ -11,7 +11,7 @@ from ..banco import ler_config_int, obter_db
 from ..leads_servico import filtrar_por_usuario
 from ..modelos import Certificado, Cliente, Lead, Parceiro, Usuario, Venda
 from ..seguranca import SemPermissao, exige, registrar_log, usuario_logado, ve_tudo, verificar_csrf
-from ..vendas_servico import receita_renovacao_estimada
+from ..vendas_servico import certificados_visiveis, receita_renovacao_estimada, sem_os_da_renovacao
 from ..web import TIPOS_ARQUIVO, arquivo, tela
 
 rotas = APIRouter()
@@ -50,9 +50,12 @@ def dashboard(request: Request, periodo: str = "30d", vendedor: str = "",
         "vendedores": [[g["nome"], g["taxa_resposta"], g["taxa_conversao"]] for g in vendedores],
     }
     hoje = date.today()
-    vencendo = db.execute(select(Certificado).where(
+    # o mesmo filtro da tela Vencimentos ("Ver todos"): a carteira da pessoa, sem os da planilha da Renovação (até a
+    # revisão de 04/12/2026 o quadro mostrava os certificados de todos, inclusive os da Renovação)
+    vencendo = db.execute(certificados_visiveis(select(Certificado).where(
         Certificado.status.in_(["Ativo", "Em renovação"]),
-        Certificado.data_vencimento <= hoje + timedelta(days=30)).order_by(Certificado.data_vencimento).limit(8)).scalars().all()
+        Certificado.data_vencimento <= hoje + timedelta(days=30)), usuario).order_by(Certificado.data_vencimento)
+        .limit(8)).scalars().all()
     return tela(request, "dashboard.html", {
         "fila_hoje": fila_hoje.itens(db, usuario),  # "Quem precisa de mim hoje" (auditoria P1.7)
         "dias_lead_parado": ler_config_int(db, "dias_lead_parado", 7),
@@ -197,9 +200,10 @@ def _export_vendas(db, usuario, so_comissao=False):
 
 
 def _export_vencimentos(db, usuario):
-    # Antes saía tudo para qualquer perfil; agora, como na tela, só os da carteira (e os sem parceiro)
-    certs = [c for c in db.execute(select(Certificado).order_by(Certificado.data_vencimento)).scalars()
-             if autorizacao.pode(usuario, "vencimentos.exportar", c, sem_dono=True)]
+    # Antes saía tudo para qualquer perfil; agora, como na tela, só os da carteira (e os sem parceiro). Os da planilha
+    # da Renovação ficam fora, como na tela (revisão de 04/12/2026: saíam para qualquer um, com nome e documento)
+    certs = [c for c in db.execute(sem_os_da_renovacao(select(Certificado)).order_by(Certificado.data_vencimento))
+             .scalars() if autorizacao.pode(usuario, "vencimentos.exportar", c, sem_dono=True)]
     hoje = date.today()
     return "Vencimentos", ["Cliente", "CNPJ/CPF", "Tipo", "Emissão", "Vencimento", "Dias", "Parceiro", "Status"], [
         [c.cliente_nome, c.cnpj, c.tipo, c.data_emissao, c.data_vencimento, (c.data_vencimento - hoje).days,

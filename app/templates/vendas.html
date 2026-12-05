@@ -21,7 +21,9 @@
     <td>{{ v.parceiro.escritorio if v.parceiro else 'Direta' }}</td><td class="num">{{ v.valor|moeda }}</td><td class="num">{{ v.comissao|moeda }}</td><td class="num">{{ (v.valor - v.custo - v.comissao)|moeda }}</td>
     {% if pode('vendas.excluir') %}<td><form method="post" action="/vendas/{{ v.id }}/excluir" data-confirmar="Excluir esta venda?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-pequeno btn-perigo">Excluir</button></form></td>{% endif %}</tr>
   {% else %}<tr><td colspan="8" class="vazio">Nenhuma venda no período.</td></tr>{% endfor %}
-</table></div></div>
+</table></div>
+{% if totais.qtd > vendas|length %}<p class="pequeno suave" style="padding:10px 14px;margin:0">A tabela mostra as {{ vendas|length }} vendas mais recentes de {{ totais.qtd }}; os quadros acima somam todas.</p>{% endif %}
+</div>
 
 <form class="cartao" method="post" action="/vendas/nova" id="nova-venda">
   <input type="hidden" name="csrf" value="{{ csrf }}">

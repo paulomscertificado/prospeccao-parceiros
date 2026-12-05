@@ -2,10 +2,10 @@
 
 from datetime import date, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import false, or_, select
 from sqlalchemy.orm import Session
 
-from . import util
+from . import autorizacao, renovacao, util
 from .banco import agora, ler_config
 from .leads_servico import historico
 from .modelos import Certificado, Cliente, Lead, Parceiro, Produto, Tarefa, Usuario, Venda
@@ -51,7 +51,8 @@ def registrar_venda(db: Session, *, cliente: Cliente, produto: Produto | None, p
     venda = Venda(cliente_id=cliente.id, produto_id=produto.id if produto else None,
                   parceiro_id=parceiro.id if parceiro else None, vendedor_id=vendedor.id if vendedor else None,
                   data=data, tipo=tipo, valor=conta["receita"], custo=conta["custo"], comissao=conta["comissao"],
-                  observacoes=observacoes)
+                  observacoes=observacoes,
+                  certificado_anterior_id=certificado_anterior.id if certificado_anterior else None)
     db.add(venda)
     db.flush()
     cliente.status = "Emitido"
@@ -71,6 +72,21 @@ def registrar_venda(db: Session, *, cliente: Cliente, produto: Produto | None, p
     if parceiro:
         ativar_parceiro_na_primeira_venda(db, parceiro, vendedor)
     return venda
+
+
+def desfazer_renovacao(db: Session, venda: Venda) -> Certificado | None:
+    """Venda de renovação excluída (revisão de 04/12/2026): o certificado renovado por ela volta a Ativo (ou Vencido, se
+    a data já passou) e as tarefas que ela fechou voltam a pendentes. Antes ele ficava Renovado e o cliente deixava de
+    ser lembrado. Devolve o certificado que voltou (None se a venda não guardou qual foi, como as anteriores a esta
+    revisão, ou se a situação dele já foi mudada à mão depois da venda)."""
+    cert = db.get(Certificado, venda.certificado_anterior_id) if venda.certificado_anterior_id else None
+    if cert is None or cert.status != "Renovado":
+        return None
+    cert.status = "Vencido" if cert.data_vencimento < date.today() else "Ativo"
+    for t in db.execute(select(Tarefa).where(Tarefa.certificado_id == cert.id, Tarefa.status == "feita",
+                                             Tarefa.resultado == f"Renovado (venda nº {venda.id})")).scalars():
+        t.status, t.concluida_em, t.resultado = "pendente", None, ""
+    return cert
 
 
 def ativar_parceiro_na_primeira_venda(db: Session, parceiro: Parceiro, usuario: Usuario | None):
@@ -142,6 +158,27 @@ def processar_vencimentos(db: Session, hoje: date | None = None) -> int:
             ))
             criadas += 1
     return criadas
+
+
+def sem_os_da_renovacao(consulta):
+    """Tira da consulta os certificados da planilha da Renovação: são cuidados na tela Renovação, e as telas do módulo
+    Vendas (Vencimentos, exportação, quadro do Dashboard, renovação pela venda) não os mostram nem mexem neles. Antes
+    (revisão de 04/12/2026), com o módulo Vendas ligado, qualquer vendedor os via e exportava, e marcá-los como
+    Renovado fechava os avisos da Renovação."""
+    return consulta.where(or_(Certificado.origem.is_(None), Certificado.origem != renovacao.ORIGEM))
+
+
+def certificados_visiveis(consulta, usuario: Usuario, permissao: str = "vencimentos.ver"):
+    """Os certificados das telas do módulo Vendas que a pessoa alcança: sem os da Renovação, os dos parceiros da carteira
+    dela nesta permissão e os sem parceiro (como antes); sem a permissão, nenhum. O mesmo filtro da tela Vencimentos,
+    também no quadro do Dashboard e na IA Comercial."""
+    consulta = sem_os_da_renovacao(consulta)
+    if not autorizacao.pode(usuario, permissao):
+        return consulta.where(false())
+    if autorizacao.ve_tudo(usuario, permissao):
+        return consulta
+    parceiros = autorizacao.filtrar(select(Parceiro.id), usuario, permissao, Parceiro.vendedor_id)
+    return consulta.where(or_(Certificado.parceiro_id.in_(parceiros), Certificado.parceiro_id.is_(None)))
 
 
 def receita_renovacao_estimada(db: Session, dias: int = 90) -> tuple[int, float]:

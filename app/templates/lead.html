@@ -11,19 +11,22 @@
       {% if lead.categoria %} · {{ lead.categoria.nome }}{% endif %}
       {% if lead.opt_out %}<span class="selo selo-erro">Opt-out em {{ lead.opt_out_em|data }}</span>{% endif %}
       {% if lead.reservado_por_id and lead.reservado_ate and lead.reservado_ate > agora_ %}<span class="selo selo-alerta" title="Outros usuários não podem incluir esta empresa em campanha. Volta para a base sozinha se ficar 60 dias sem mudança de status.">🔒 Reservada para {{ lead.reservado_por.nome if lead.reservado_por else '?' }} até {{ lead.reservado_ate|data }}</span>
-        {% if lead.reservado_por_id == usuario.id or ve_tudo_ %}<form class="inline" method="post" action="/leads/{{ lead.id }}/liberar" data-confirmar="Liberar esta empresa para a base? Os envios de campanha pendentes para ela serão cancelados e outra pessoa poderá incluí-la numa campanha."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-pequeno">Liberar para a base</button></form>{% endif %}{% endif %}
+        {% if pode_editar and (lead.reservado_por_id == usuario.id or ve_tudo_) %}<form class="inline" method="post" action="/leads/{{ lead.id }}/liberar" data-confirmar="Liberar esta empresa para a base? Os envios de campanha pendentes para ela serão cancelados e outra pessoa poderá incluí-la numa campanha."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-pequeno">Liberar para a base</button></form>{% endif %}{% endif %}
       {% if lead.automacao_pausada %}<span class="selo selo-alerta">Automação parada{{ ' · com ' ~ lead.humano.nome if lead.humano }}</span>{% endif %}</div>
   </div>
   <div class="acoes">
+    {% if pode_editar %}
     <form class="inline" method="post" action="/leads/{{ lead.id }}/pesquisar"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Pesquisar empresa</button></form>
     <form class="inline" method="post" action="/leads/{{ lead.id }}/qualificar"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-primario">Qualificar lead</button></form>
     <form class="inline" method="post" action="/leads/{{ lead.id }}/abordagem-sdr"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-ia" {{ 'title="Sem a chave da IA, as mensagens usam os modelos da categoria"' if not ia_ligada }}>Gerar abordagem com IA</button></form>
     <form class="inline" method="post" action="/leads/{{ lead.id }}/proximo-passo"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-ia">Qual é o próximo melhor passo?</button></form>
-    {% if not lead.humano_id %}<form class="inline" method="post" action="/leads/{{ lead.id }}/assumir" data-confirmar="Assumir este lead? A automação dele para na hora."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-verde">Assumir lead</button></form>{% endif %}
-    <a class="btn" href="/leads/{{ lead.id }}/agendar">Agendar reunião</a>
+    {% endif %}
+    {% if not lead.humano_id and pode_assumir %}<form class="inline" method="post" action="/leads/{{ lead.id }}/assumir" data-confirmar="Assumir este lead? A automação dele para na hora."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-verde">Assumir lead</button></form>{% endif %}
+    {% if pode_editar %}<a class="btn" href="/leads/{{ lead.id }}/agendar">Agendar reunião</a>{% endif %}
     <a class="btn" href="/envios?lead={{ lead.id }}&periodo=90d">Envios para este lead</a>
   </div>
 </div>
+{% if not pode_editar %}<div class="aviso aviso-info">Você pode ver este lead, mas não mexer nele{{ ' (ele é de ' ~ lead.vendedor.nome ~ ')' if lead.vendedor and lead.vendedor_id != usuario.id }}: mudar o status, registrar contatos e mandar mensagens fica com o responsável ou com quem está acima dele.</div>{% endif %}
 {% if not ia_ligada %}<div class="aviso aviso-info">A IA não está configurada: qualificação e mensagens usam as regras e templates do sistema. Para textos escritos pela IA, veja docs/configuracao.md.</div>{% endif %}
 
 <div class="grade-lead">
@@ -75,12 +78,14 @@
       <h3 style="margin-top:12px">{{ loop.index }}. {{ nome }} <span class="pequeno suave">({{ 'IA' if m.fonte == 'ia' else 'modelo da categoria' }})</span></h3>
       <div class="mensagem" id="sdr-{{ angulo }}">{{ m.whatsapp }}</div>
       <div class="grupo-btn" style="margin-top:6px">
+        {% if pode_editar %}
         <button class="btn btn-pequeno" data-copiar="1" data-alvo="sdr-{{ angulo }}" data-lead="{{ lead.id }}" data-canal="whatsapp" {{ 'disabled' if lead.opt_out }}>Copiar</button>
         {% if (lead.whatsapp or lead.telefone) and not lead.opt_out and wl.conectado %}
         <form class="inline" method="post" action="/leads/{{ lead.id }}/enviar-whatsapp"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="texto" value="{{ m.whatsapp }}"><input type="hidden" name="angulo" value="{{ angulo }}"><button class="btn btn-pequeno btn-verde">Enviar pelo WhatsApp conectado</button></form>{% endif %}
         {% if lead.whatsapp and not lead.opt_out %}<button class="btn btn-pequeno" data-whatsapp="{{ lead.whatsapp|whats }}" data-alvo="sdr-{{ angulo }}" data-lead="{{ lead.id }}" data-canal="whatsapp">Abrir no WhatsApp</button>{% endif %}
+        {% endif %}
         <details style="display:inline-block"><summary class="btn btn-pequeno">Ver e-mail</summary><p class="pequeno"><b>Assunto:</b> {{ m.assunto }}</p><div class="mensagem" id="sdre-{{ angulo }}">{{ m.email }}</div>
-          <button class="btn btn-pequeno" style="margin-top:4px" data-copiar="1" data-alvo="sdre-{{ angulo }}" data-lead="{{ lead.id }}" data-canal="email" data-assunto="{{ m.assunto }}">Copiar e-mail</button></details>
+          {% if pode_editar %}<button class="btn btn-pequeno" style="margin-top:4px" data-copiar="1" data-alvo="sdre-{{ angulo }}" data-lead="{{ lead.id }}" data-canal="email" data-assunto="{{ m.assunto }}">Copiar e-mail</button>{% endif %}</details>
       </div>
     {% endfor %}
     <p class="ajuda">Para enviar em sequência com aprovação e limites, inclua este lead numa <a href="/campanhas/nova">campanha</a>.</p>
@@ -96,13 +101,13 @@
     <p><b>Melhor abordagem:</b> {{ qualificacao.melhor_abordagem }}</p>
     <label>Mensagem sugerida (WhatsApp)</label>
     <div class="mensagem" id="q-whats">{{ qualificacao.mensagem_whatsapp }}</div>
-    <div class="grupo-btn" style="margin:8px 0 12px">
+    {% if pode_editar %}<div class="grupo-btn" style="margin:8px 0 12px">
       <button class="btn btn-pequeno" data-copiar="1" data-alvo="q-whats" data-lead="{{ lead.id }}" data-canal="whatsapp" {{ 'disabled' if bloqueio_whatsapp and lead.opt_out }}>Copiar mensagem</button>
       {% if lead.whatsapp and not lead.opt_out %}<button class="btn btn-pequeno btn-verde" data-whatsapp="{{ lead.whatsapp|whats }}" data-alvo="q-whats" data-lead="{{ lead.id }}" data-canal="whatsapp">Abrir no WhatsApp</button>{% endif %}
-    </div>
+    </div>{% endif %}
     <label>E-mail sugerido: {{ qualificacao.assunto_email }}</label>
     <div class="mensagem" id="q-email">{{ qualificacao.mensagem_email }}</div>
-    <div class="grupo-btn" style="margin-top:8px"><button class="btn btn-pequeno" data-copiar="1" data-alvo="q-email" data-lead="{{ lead.id }}" data-canal="email" data-assunto="{{ qualificacao.assunto_email }}">Copiar e-mail</button></div>
+    {% if pode_editar %}<div class="grupo-btn" style="margin-top:8px"><button class="btn btn-pequeno" data-copiar="1" data-alvo="q-email" data-lead="{{ lead.id }}" data-canal="email" data-assunto="{{ qualificacao.assunto_email }}">Copiar e-mail</button></div>{% endif %}
   </div>
   {% endif %}
 
@@ -130,7 +135,7 @@
       {% if bloqueio_canal %}<div class="aviso aviso-alerta">{{ bloqueio_canal }}</div>{% endif %}
       {% if m.assunto %}<div class="pequeno"><b>Assunto:</b> {{ m.assunto }}</div>{% endif %}
       <div class="mensagem" id="msg-{{ m.id }}">{{ m.corpo }}</div>
-      <div class="grupo-btn" style="margin-top:8px">
+      {% if pode_editar %}<div class="grupo-btn" style="margin-top:8px">
         <button class="btn btn-pequeno" data-copiar="1" data-alvo="msg-{{ m.id }}" data-lead="{{ lead.id }}" data-canal="{{ m.canal }}" data-assunto="{{ m.assunto }}" {{ 'disabled' if lead.opt_out }}>Copiar mensagem</button>
         {% if m.canal == 'whatsapp' and (lead.whatsapp or lead.telefone) and not lead.opt_out and wl.conectado %}
           <form class="inline" method="post" action="/leads/{{ lead.id }}/enviar-whatsapp"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="texto" value="{{ m.corpo }}"><button class="btn btn-pequeno btn-verde">Enviar pelo WhatsApp conectado</button></form>{% endif %}
@@ -142,12 +147,13 @@
           <form class="inline" method="post" action="/leads/{{ lead.id }}/enviar" data-confirmar="Enviar esta mensagem agora pela integração oficial?">
             <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="canal" value="{{ m.canal }}"><input type="hidden" name="template_id" value="{{ m.id }}">
             <button class="btn btn-pequeno btn-primario" {{ 'disabled' if (m.canal == 'whatsapp' and bloqueio_whatsapp) or (m.canal == 'email' and bloqueio_email) }}>Enviar pela API</button></form>{% endif %}
-      </div>
+      </div>{% endif %}
     </div>
     {% endfor %}
     <p class="ajuda">"Copiar mensagem" registra o contato no histórico e conta no limite diário. Nenhuma mensagem é enviada sozinha.</p>
   </div>
 
+  {% if pode_editar %}
   <div class="cartao">
     <h2>Registrar</h2>
     <div class="grade-2">
@@ -180,6 +186,7 @@
     <form method="post" action="/leads/{{ lead.id }}/nota"><input type="hidden" name="csrf" value="{{ csrf }}">
       <label>Anotação</label><div style="display:flex;gap:6px"><input type="text" name="texto" required placeholder="Ex.: Prefere contato depois das 14h"><button class="btn btn-pequeno">Anotar</button></div></form>
   </div>
+  {% endif %}
 
   <div class="cartao" id="historico">
     <h2>Histórico</h2>
@@ -206,9 +213,9 @@
        {% if lead.site %}Site: <a href="{{ lead.site }}" target="_blank" rel="noopener">{{ lead.site }}</a><br>{% endif %}
        {% if lead.instagram %}Instagram: <a href="{{ lead.instagram|insta }}" target="_blank" rel="noopener">{{ lead.instagram }}</a><br>{% endif %}
        {% if lead.linkedin %}LinkedIn: <a href="{{ lead.linkedin }}" target="_blank" rel="noopener">abrir perfil</a><br>{% endif %}</p>
-    <form method="post" action="/leads/{{ lead.id }}/enriquecer"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-pequeno">Buscar dados públicos (site e CNPJ)</button></form>
-    <p class="ajuda">Lê o site do escritório e os dados abertos da Receita (BrasilAPI). Só preenche campos vazios.</p>
-    {% if pode('assertiva.consultar') and pode('leads.editar') %}{% if lead.cnpj %}
+    {% if pode_editar %}<form method="post" action="/leads/{{ lead.id }}/enriquecer"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-pequeno">Buscar dados públicos (site e CNPJ)</button></form>
+    <p class="ajuda">Lê o site do escritório e os dados abertos da Receita (BrasilAPI). Só preenche campos vazios.</p>{% endif %}
+    {% if pode('assertiva.consultar') and pode_editar %}{% if lead.cnpj %}
     <form method="post" action="/leads/{{ lead.id }}/assertiva" style="margin-top:8px" data-confirmar="Consultar o CNPJ deste lead na Assertiva? Se não houver uma consulta igual dos últimos 30 dias, ela é cobrada.">
       <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-pequeno">Buscar contatos na Assertiva</button></form>
     <p class="ajuda">Telefones (com aviso de WhatsApp), e-mails e sócios pelo CNPJ; você escolhe o que entra no lead. Cada
@@ -220,7 +227,7 @@
     <h2>Tarefas</h2>
     <table>{% for t in tarefas %}<tr><td class="nowrap">{{ t.data|data }} {{ t.hora }}</td><td>{{ CANAIS.get(t.canal, t.canal) }} · {{ t.acao }}</td><td><span class="selo {{ 'selo-ok' if t.status=='feita' else ('selo-alerta' if t.status=='pendente' else '') }}">{{ t.status }}</span></td></tr>
     {% else %}<tr><td class="vazio">Nenhuma tarefa.</td></tr>{% endfor %}</table>
-    {% if not lead.opt_out and lead.etapa < 2 and not lead.perdido %}
+    {% if pode_editar and not lead.opt_out and lead.etapa < 2 and not lead.perdido %}
     <form method="post" action="/leads/acoes" style="margin-top:10px" class="grupo-btn">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ids" value="{{ lead.id }}"><input type="hidden" name="acao" value="cadencia"><input type="hidden" name="voltar" value="/leads/{{ lead.id }}">
       <select name="cadencia_id" aria-label="Cadência">{% for c in cadencias %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select>
@@ -232,23 +239,26 @@
     <h2>Dados do lead</h2>
     <form method="post" action="/leads/{{ lead.id }}">
       <input type="hidden" name="csrf" value="{{ csrf }}">
+      {# quem só vê o lead lê os dados, sem poder mudar nem salvar #}
+      <fieldset {{ 'disabled' if not pode_editar }} style="border:0;margin:0;padding:0;min-width:0">
       <div class="campos">
         <div><label>Status</label><select name="status">{% for s in config.STATUS_LEAD %}<option {{ 'selected' if lead.status == s }}>{{ s }}</option>{% endfor %}</select></div>
         <div><label>Motivo (obrigatório se Perdido)</label><select name="motivo_perda"><option value=""></option>{% for m in config.MOTIVOS_PERDA %}<option {{ 'selected' if lead.motivo_perda == m }}>{{ m }}</option>{% endfor %}</select></div>
       </div>
       {% include "_campos_lead.html" %}
-      <div style="margin-top:12px"><button class="btn btn-primario">Salvar alterações</button></div>
+      {% if pode_editar %}<div style="margin-top:12px"><button class="btn btn-primario">Salvar alterações</button></div>{% endif %}
+      </fieldset>
     </form>
   </div>
 
   <div class="cartao">
     <h2>Parceria e LGPD</h2>
     {% if lead.parceiro_id %}<p>Este lead já é parceiro. <a class="btn btn-pequeno" href="/parceiros/{{ lead.parceiro_id }}">Abrir parceiro</a></p>
-    {% else %}<form method="post" action="/leads/{{ lead.id }}/converter" data-confirmar="Converter este lead em parceiro?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-verde">Converter em parceiro</button></form>{% endif %}
+    {% elif pode_editar %}<form method="post" action="/leads/{{ lead.id }}/converter" data-confirmar="Converter este lead em parceiro?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-verde">Converter em parceiro</button></form>{% endif %}
     <hr>
     <p class="pequeno"><b>Origem:</b> {{ lead.origem }}{% if lead.fonte_url %} · <a href="{{ lead.fonte_url }}" target="_blank" rel="noopener">ver fonte</a>{% endif %}<br>
       <b>Cadastro:</b> {{ lead.criado_em|datahora }} · <b>Base legal:</b> {{ lead.base_legal }}</p>
-    <div class="grupo-btn">
+    {% if pode_editar %}<div class="grupo-btn">
     {% if lead.opt_out %}
       {% if pode('leads.liberar_contato') %}<form method="post" action="/leads/{{ lead.id }}/opt-out" data-confirmar="O contato autorizou receber mensagens de novo?"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="desfazer" value="1"><button class="btn btn-pequeno">Desfazer opt-out</button></form>{% endif %}
     {% else %}
@@ -257,7 +267,7 @@
     {% if pode('leads.excluir') %}
       <form method="post" action="/leads/{{ lead.id }}/excluir" data-confirmar="Excluir os dados deste lead (pedido LGPD)? Isso não pode ser desfeito."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-pequeno btn-perigo">Excluir dados (LGPD)</button></form>
     {% endif %}
-    </div>
+    </div>{% endif %}
   </div>
 </div>
 </div>

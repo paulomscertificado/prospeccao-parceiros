@@ -231,17 +231,21 @@ def para_int(valor) -> int | None:
     return int(d) if d else None
 
 
-def para_float(valor) -> float:
-    """Aceita "1.234,56", "1234.56", "R$ 100"."""
+def para_float(valor, invalido: float | None = 0.0) -> float | None:
+    """Aceita "1.234,56", "1234.56", "R$ 100" e "1.500" (sem vírgula, ponto seguido de 3 dígitos = milhar: 1500; até a
+    revisão de 04/12/2026 virava 1,5 e a venda de R$ 1.500 ficava com R$ 1,50). Texto que não é número devolve
+    `invalido` (0, se não for informado)."""
     texto = str(valor or "").replace("R$", "").replace(" ", "").strip()
     if not texto:
         return 0.0
     if "," in texto:
         texto = texto.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"[1-9]\d{0,2}(\.\d{3})+", texto):  # "1.500" e "1.500.000"; "150.00" e "10.5" continuam decimais
+        texto = texto.replace(".", "")
     try:
         return float(texto)
     except ValueError:
-        return 0.0
+        return invalido
 
 
 def para_data(valor) -> date | None:

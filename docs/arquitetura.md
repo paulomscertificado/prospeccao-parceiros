@@ -69,7 +69,7 @@ Definido em `app/modelos.py` e `app/base_receita.py`.
 | `parceiros` | Escritórios parceiros | status (ATIVO, INATIVO, EM ATIVAÇÃO, BLOQUEADO), regra de comissão própria, chave_pix_cripto |
 | `clientes` | Clientes finais (indicados) | parceiro_id, status (Indicado, Em contato, Emitido, Perdido) |
 | `produtos` | Tabela de preços | preço, custo, comissão padrão (% ou R$), validade em meses |
-| `vendas` | Vendas e comissões | valor, custo, comissão, comissao_paga, tipo (nova/renovacao) |
+| `vendas` | Vendas e comissões | valor, custo, comissão, comissao_paga, tipo (nova/renovacao), certificado_anterior_id (o certificado que a venda de renovação renovou: volta a Ativo se a venda for excluída; desde 04/12/2026) |
 | `certificados` | Controle de vencimentos | data_vencimento, status, ultimo_alerta, parceiro_id |
 | `logs` | Auditoria | usuário, ação, entidade, IP |
 | `configuracoes` | Regras alteráveis na tela | chave/valor (pesos do score, limites, textos) |

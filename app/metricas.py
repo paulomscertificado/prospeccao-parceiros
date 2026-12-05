@@ -6,6 +6,7 @@ As contas são feitas em Python sobre colunas enxutas: funcionam igual no SQLite
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from urllib.parse import quote
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -387,15 +388,32 @@ def responder_pronta(db: Session, usuario: Usuario, codigo: str) -> dict:
                 "linhas": [[r["nome"], r["certificados"], util.moeda(r["faturamento"]), util.moeda(r["comissao"])] for r in linhas],
                 "links": [f"/parceiros/{r['id']}" for r in linhas]}
     if codigo == "clientes_renovar":
+        # Revisão de 04/12/2026: a lista ia inteira para qualquer um com a IA Comercial, inclusive os clientes da
+        # Renovação (tela só de administrador e gestor). Agora cada parte segue a tela dela: os certificados do módulo
+        # Vendas com o alcance de Vencimentos (vencimentos.ver) e os da planilha da Renovação só para quem vê a
+        # Renovação (renovacao.ver). Vale também para a pergunta livre (resumo_para_ia usa esta resposta).
+        from . import renovacao
+        from .vendas_servico import certificados_visiveis
+
+        ve_vencimentos = autorizacao.pode(usuario, "vencimentos.ver")
+        ve_renovacao = autorizacao.pode(usuario, "renovacao.ver")
+        if not (ve_vencimentos or ve_renovacao):
+            return {"texto": "Você não tem acesso aos vencimentos dos certificados (telas Vencimentos e Renovação). Se "
+                             "precisar, peça ao administrador.", "colunas": [], "linhas": []}
         hoje = date.today()
-        certs = list(db.execute(select(Certificado).where(
+        consulta = select(Certificado).where(
             Certificado.status.in_(["Ativo", "Em renovação"]), Certificado.data_vencimento <= hoje + timedelta(days=30))
-            .order_by(Certificado.data_vencimento)).scalars())
+        certs = list(db.execute(certificados_visiveis(consulta, usuario)).scalars()) if ve_vencimentos else []
+        if ve_renovacao:
+            certs += db.execute(consulta.where(Certificado.origem == renovacao.ORIGEM)).scalars().all()
+        certs.sort(key=lambda c: (c.data_vencimento, c.cliente_nome))
         return {"texto": f"{len(certs)} certificados vencem nos próximos 30 dias:",
                 "colunas": ["Cliente", "Tipo", "Vencimento", "Dias", "Parceiro"],
                 "linhas": [[c.cliente_nome, c.tipo, util.so_data_br(c.data_vencimento), (c.data_vencimento - hoje).days,
                             c.parceiro.escritorio if c.parceiro else "-"] for c in certs],
-                "links": ["/vencimentos"] * len(certs)}
+                # os da Renovação abrem na tela Renovação (como na busca de Clientes); os outros, em Vencimentos
+                "links": [f"/renovacao?q={quote(c.protocolo or c.cnpj or c.cliente_nome)}#certificados"
+                          if c.origem == renovacao.ORIGEM else "/vencimentos" for c in certs]}
     if codigo == "receita_renovacao":
         from .vendas_servico import receita_renovacao_estimada
 

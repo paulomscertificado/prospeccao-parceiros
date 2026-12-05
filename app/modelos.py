@@ -973,6 +973,10 @@ class Venda(DaAR, Base):
     comissao_paga_em: Mapped[date | None] = mapped_column(Date, nullable=True)
     observacoes: Mapped[str] = mapped_column(Text, default="")
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora)
+    # venda de renovação (04/12/2026): o certificado que ela renovou, para voltá-lo a Ativo se a venda for excluída. Sem
+    # chave estrangeira: certificados.venda_id já aponta para cá, e o ciclo mudaria a ordem das tabelas (sorted_tables)
+    # nas cópias e no apagar de uma AR (ars.py)
+    certificado_anterior_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     cliente: Mapped[Cliente] = relationship()
     parceiro: Mapped["Parceiro | None"] = relationship()

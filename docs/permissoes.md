@@ -92,6 +92,17 @@ Pedido da Maria em 26/11/2026: o usuário novo do Jefferson (Grupo Certy) abriu 
 trocou a pessoa com a aba "Arquivadas" aberta e achou que não via as da equipe. Teste:
 `test_hierarquia.test_lista_vazia_leva_as_campanhas_da_equipe`.
 
+**Leads: ver é uma coisa, mexer é outra.** A ficha do lead abre no alcance de `leads.ver`; tudo o que mexe no lead
+confere o alcance de `leads.editar` **naquele lead** (`rotas/leads._lead`, padrão `leads.editar`): salvar, mudar o
+status (também arrastando no Pipeline), qualificar, próximo passo, buscar dados públicos, registrar contato, resposta,
+nota ou tarefa, converter em parceiro, opt-out, liberar para a base, excluir os dados (LGPD: `leads.excluir`, que não tem
+alcance, mais o alcance de `leads.editar` no lead), copiar/registrar mensagem e enviar pela integração. As ações em lote
+da lista (`/leads/acoes`) deixam de fora os leads que a pessoa só vê e avisam quantos ficaram de fora. Quem só vê o lead
+(ex.: o funcionário, no lead de um vendedor) não vê os botões de mexer na ficha e lê "Você pode ver este lead, mas não
+mexer nele"; no Pipeline e no "Copiar mensagem", o aviso diz o mesmo. Até a revisão de 04/12/2026 essas rotas
+conferiam só o `leads.ver`, e o funcionário mudava o status, convertia, registrava opt-out e mandava mensagem nos leads
+dos vendedores. Teste: `testes/test_revisao_sdr_c1.py`.
+
 **Renovação e Empresas novas** valem para a AR toda (planilha da certificadora, busca paga na CNPJá). As Empresas
 novas (tela, textos, "Buscar agora") exigem `campanhas.configurar`. A **Renovação tem grupo próprio** desde
 26/11/2026 (pedido da Maria: "o módulo de renovação não está aparecendo" nas Exceções por pessoa; antes vinha
@@ -136,12 +147,16 @@ conhecem não chega a eles sozinho: precisa de um ajuste de uma vez só, guardad
 | Registro | Dono |
 |---|---|
 | Lead, Parceiro, Venda | `vendedor_id` |
-| Cliente, Certificado | vendedor do parceiro (sem parceiro = sem dono; vencimentos sem parceiro aparecem para todos, como antes) |
+| Cliente, Certificado | vendedor do parceiro (sem parceiro = sem dono; vencimentos sem parceiro aparecem para todos, como antes). Os certificados da planilha da Renovação (`origem` "planilha", sem parceiro) ficam só na tela Renovação: as telas do módulo Vendas (Vencimentos e a mudança de situação, exportação, quadro do Dashboard, renovação pela venda) não os mostram nem mexem neles (`vendas_servico.certificados_visiveis` e `sem_os_da_renovacao`, revisão de 04/12/2026) |
 | Campanha, Busca | `usuario_id` |
 | Tarefa | `usuario_id` ou o vendedor do lead |
 | Oportunidade | vendedor do lead (sem vendedor = qualquer um da equipe pode assumir, como antes) |
 
-Os números do Dashboard, relatórios e IA Comercial usam o alcance de `painel.ver` (`metricas.NUMEROS`). E-mail e
+Os números do Dashboard, relatórios e IA Comercial usam o alcance de `painel.ver` (`metricas.NUMEROS`). A exceção é a
+lista de certificados da IA Comercial ("Quais clientes precisam renovar?", que vai também para a pergunta livre): os
+do módulo Vendas com o alcance da tela Vencimentos (`vencimentos.ver`) e os da Renovação só para quem tem
+`renovacao.ver`; sem nenhuma das duas, a resposta diz que a pessoa não tem acesso (até a revisão de 04/12/2026 a lista
+ia inteira para qualquer um com `ia.usar`). O quadro "Certificados vencendo" do Dashboard segue a tela Vencimentos. E-mail e
 WhatsApp continuam com as regras de dono/compartilhamento de `contas_email.py` e `conexoes.py`; o "gerenciar de
 todos" e o "compartilhar de todos" viraram `email.gerenciar_todas`/`email.compartilhar_todas` e
 `whatsapp.gerenciar_todos`/`whatsapp.compartilhar_todos`. `campanhas.whatsapp_sozinho` (só admin) liga o WhatsApp

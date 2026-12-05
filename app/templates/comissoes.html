@@ -46,6 +46,7 @@
       <td>{% if v.comissao_paga %}<span class="selo selo-ok">paga {{ v.comissao_paga_em|data }}</span>{% else %}<span class="selo selo-alerta">a pagar</span>{% endif %}</td></tr>
     {% else %}<tr><td colspan="8" class="vazio">Nenhuma comissão.</td></tr>{% endfor %}
   </table></div>
+  {% if qtd_total > vendas|length %}<p class="pequeno suave" style="padding:10px 14px;margin:0">A tabela mostra as {{ vendas|length }} comissões mais recentes de {{ qtd_total }}; o total acima soma todas. Escolha um parceiro para ver as dele.</p>{% endif %}
   {% if pode('comissoes.pagar') and vendas %}<div style="padding:12px 14px"><button class="btn btn-primario">Marcar selecionadas como pagas</button></div>{% endif %}
 </form>
 
