@@ -98,9 +98,15 @@ começou a montar o portfólio pela conta de Carol (passo a passo abaixo); nada 
   (`util.com_nono_digito`). A forma antiga (variáveis `WHATSAPP_TOKEN`/`WHATSAPP_PHONE_NUMBER_ID`, botão "Enviar pela
   API" da ficha) continua funcionando.
 - **Webhook** `/api/webhooks/whatsapp`: a verificação aceita o token de qualquer conta (ou `WHATSAPP_VERIFY_TOKEN`);
-  o POST confere `X-Hub-Signature-256` com a chave secreta da conta do `phone_number_id` do evento (ou
-  `WHATSAPP_APP_SECRET`). Status `sent/delivered/read/failed` → `Mensagem.status` (`enviada/entregue/lida/falhou`, com
-  o erro). Mensagem recebida: "SAIR" (`mensagens.pede_opt_out`) vale para todas as ARs; o resto vai para o lead da AR
+  o POST confere `X-Hub-Signature-256` **por número** (revisão de 04/12/2026): a chave secreta de uma conta libera só
+  os eventos do `phone_number_id` dela, e `WHATSAPP_APP_SECRET` só os de número sem conta (forma antiga); o resto do
+  corpo é ignorado, e sem nenhuma chave que confira volta 403. Antes qualquer chave das contas citadas no corpo valia
+  para o corpo inteiro: uma marca assinava com a chave dela um evento do número de outra. A chave que não dá mais para
+  ler (a `CHAVE_CRIPTOGRAFIA` mudou) não vale: `segredo()` e `token()` devolvem vazio. Status
+  `sent/delivered/read/failed` → `Mensagem.status` (`enviada/entregue/lida/falhou`, com o erro), só na mensagem da
+  marca do número, e `atualizar_entrega` só na da conta. O mesmo evento mandado de novo pela Meta (mesmo `wamid`, já
+  em `mensagens_oficiais`) não é tratado outra vez, e a resposta entra com o `wamid` em `Mensagem.id_externo`.
+  Mensagem recebida: "SAIR" (`mensagens.pede_opt_out`) vale para todas as ARs; o resto vai para o lead da AR
   do número (`sdr.lead_pelo_telefone(..., conta.tenant_id)`) e entra em `sdr.processar_resposta` (classifica, para os
   toques, avisa a equipe). Nesta etapa nada é respondido sozinho pelo número oficial: a equipe responde pelo app
   WhatsApp Business do celular.
@@ -131,7 +137,8 @@ Pedido da Maria em 16/11/2026: "que continue fazendo essa campanha mas que seja 
   avisos pela API oficial da Meta" grava `renov_envio_oficial` e marca `Campanha.envio_oficial` nas campanhas de
   renovação em andamento (`renovacao.aplicar_envio_oficial`; campanha nova já nasce com ele em `criar_campanha`). Só
   liga com `whatsapp_oficial.falta_para_renovacao(ar) == ""` (conta com token, testada, com a chave secreta do app,
-  sem a qual o webhook recusa as respostas e os botões, e o modelo só de texto aprovado). Desligar volta para o QR code.
+  sem a qual o webhook recusa as respostas e os botões, e o modelo só de texto aprovado; o token e a chave que não dá
+  mais para ler contam como faltando, e a tela pede de novo). Desligar volta para o QR code.
 - **Fila** (`whatsapp_oficial.processar_fila`, passo `fila_whatsapp_oficial` do relógio, até `POR_RODADA` = 5 avisos por
   minuto): toques pendentes de WhatsApp das campanhas com `envio_oficial`, no horário da AR e da Renovação (segunda a
   sexta, sem feriados), até `DIAS_ATRASO_AUTOMATICO` de atraso, um aviso por vez para cada empresa
@@ -140,7 +147,10 @@ Pedido da Maria em 16/11/2026: "que continue fazendo essa campanha mas que seja 
   por número são do QR code e não valem (o limite é o da Meta: 2.000 conversas por dia no número da MS). A fila do QR
   code (`campanhas.processar_fila_whatsapp`) pula essas campanhas (`Campanha.envio_oficial.is_not(True)`); o clique
   ("Enviar" da Minha fila, "Disparar campanha") também sai pela API (`campanhas._enviar_toque`, `disparar`). A Meta
-  recusou um aviso: tenta de novo depois de `NOVA_TENTATIVA_MIN` (30 min); problema da conta: a rodada para.
+  recusou um aviso: tenta de novo depois de `NOVA_TENTATIVA_MIN` (30 min), também o de um dia anterior (antes só o de
+  hoje era remarcado, e o de ontem voltava a cada minuto); o que perdeu a hora há mais de `DIAS_ATRASO_AUTOMATICO`
+  volta para essa hora e espera o clique, como os outros atrasados (revisão de 04/12/2026). Problema da conta: a
+  rodada para.
   Registro: `Mensagem` com `modo="oficial"`, `status="enviada"`, `id_externo` = wamid (a situação entregue/lida/falhou
   chega pelo webhook), `conexao="oficial:<phone_number_id>"` (Oportunidades mostra "WhatsApp oficial (API da Meta)") e o
   texto preenchido com os botões.
@@ -155,8 +165,10 @@ Pedido da Maria em 16/11/2026: "que continue fazendo essa campanha mas que seja 
 - **Botões** (payload `renov:<ação>:<tarefa>`, `whatsapp_cloud.ler_webhook` → `botao`; `whatsapp_oficial.tratar_botao`,
   chamado pelo webhook antes do SAIR): confere se a tarefa é da AR do número e do mesmo telefone (senão segue como
   resposta comum). **Quero renovar**: oportunidade quente "QUER RENOVAR" (`config.CLASSES_QUENTES`), lead Interessado,
-  aviso para a equipe toda. **Já renovei**: com um certificado ativo, ele vira Renovado e os avisos param, sem trabalho
-  para a equipe; com vários, oportunidade morna "JÁ RENOVOU" para conferir qual. **Parar avisos**: opt-out em todas as
+  aviso para a equipe toda. **Já renovei**: com um certificado ativo e ele é do aviso tocado
+  (`renovacao.certificados_do_aviso`), ele vira Renovado e os avisos param, sem trabalho para a equipe; com vários, ou
+  com o do aviso já encerrado e outro ativo, oportunidade morna "JÁ RENOVOU" para conferir qual (revisão de 04/12/2026:
+  antes o outro certificado que sobrava virava Renovado sem ninguém conferir). **Parar avisos**: opt-out em todas as
   ARs (como o SAIR). Os três cancelam os próximos avisos.
 - **Calendário do "Quero renovar"** (23/11/2026, pedido da Maria: "dar a opção de um calendário e ele informar a data e
   horário que ele quer"). O modelo aprovado não muda: o toque abre a janela de 24 h e o sistema responde com um

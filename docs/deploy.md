@@ -55,4 +55,5 @@ As tabelas novas são criadas sozinhas. Mudanças em colunas existentes exigem m
 - [ ] Porta 8001 não exposta para a internet (só via proxy HTTPS)
 - [ ] Senhas fortes; desativar usuários que saírem da empresa
 - [ ] Backup diário testado
-- [ ] `WHATSAPP_APP_SECRET` preenchido se o webhook estiver ativo
+- [ ] `WHATSAPP_APP_SECRET` preenchido se o webhook estiver ativo pela forma antiga, e cada conta da tela API oficial
+      com a chave secreta do app dela (o webhook só aceita os eventos de um número com a chave da conta dele)

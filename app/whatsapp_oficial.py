@@ -59,12 +59,19 @@ def contas_do_webhook(db, numeros: set[str] | None = None) -> list[ContaWhatsApp
     return list(db.execute(consulta).scalars())
 
 
+def _legivel(texto: str) -> str:
+    """O que foi guardado criptografado, ou "" se não dá mais para ler (a chave de criptografia do servidor mudou): a
+    frase de aviso de descriptografar está no código público e não pode valer como token nem como chave do webhook
+    (revisão de 04/12/2026; como dois_fatores.segredo_de)."""
+    return "" if texto.startswith("(não foi possível") else texto
+
+
 def token(conta: ContaWhatsAppOficial) -> str:
-    return descriptografar(conta.token_cripto)
+    return _legivel(descriptografar(conta.token_cripto))
 
 
 def segredo(conta: ContaWhatsAppOficial) -> str:
-    return descriptografar(conta.segredo_cripto)
+    return _legivel(descriptografar(conta.segredo_cripto))
 
 
 def _so_numeros(valor: str) -> str:
@@ -498,16 +505,20 @@ def guardar_imagens_que_faltam(db) -> int:
     return feitas
 
 
-def atualizar_entrega(db, wamid: str, status_da_meta: str, erro: str = "", quando=None) -> bool:
+def atualizar_entrega(db, wamid: str, status_da_meta: str, erro: str = "", quando=None,
+                      conta_id: int | None = None) -> bool:
     """A Meta avisou a situação de uma mensagem que o número oficial mandou (enviada, entregue, lida ou falhou), com a
-    hora (`quando`, timestamp): a de entrega e a de leitura ficam guardadas para os "Dados da mensagem" da tela."""
+    hora (`quando`, timestamp): a de entrega e a de leitura ficam guardadas para os "Dados da mensagem" da tela.
+    `conta_id`: só a mensagem dessa conta (o webhook passa a do número do evento; revisão de 04/12/2026)."""
     from .modelos import MensagemOficial
 
     situacao_nova = SITUACAO_DA_META.get(status_da_meta)
     if not wamid or not situacao_nova:
         return False
-    linha = db.execute(select(MensagemOficial).where(MensagemOficial.wamid == wamid)
-                       .execution_options(sem_filtro_de_ar=True)).scalars().first()
+    consulta = select(MensagemOficial).where(MensagemOficial.wamid == wamid)
+    if conta_id is not None:
+        consulta = consulta.where(MensagemOficial.conta_id == conta_id)
+    linha = db.execute(consulta.execution_options(sem_filtro_de_ar=True)).scalars().first()
     if linha is None or linha.direcao != "saida":
         return False
     mudou = False
@@ -630,13 +641,13 @@ def falta_para_renovacao(db, ar: int | None) -> str:
     """Por que os avisos da Renovação ainda não podem sair pela API oficial nesta AR ("" = pode): falta a conta, o
     teste de conexão ou o modelo só de texto aprovado (ele vale para todos; o com a arte é o preferido)."""
     conta = conta_da_ar(db, ar)
-    if conta is None or not conta.token_cripto:
+    if conta is None or not token(conta):  # também o token que não dá mais para ler: precisa ser colado de novo
         return "configure a API oficial da Meta em Configurações > WhatsApp (o número e o token)"
     if not conta.testado_em:
         return "teste a conexão da API oficial em Configurações > WhatsApp"
     if situacao(conta).get("ativado") is False:  # número novo sem o último passo: a Meta recusaria todo envio
         return "ative o número na Meta em Configurações > WhatsApp > API oficial da Meta (Ativar o número)"
-    if not conta.segredo_cripto:  # sem ela o webhook recusa tudo: as respostas e os botões não chegariam
+    if not segredo(conta):  # sem ela (ou ilegível) o webhook recusa tudo: as respostas e os botões não chegariam
         return ("cole a chave secreta do app em Configurações > WhatsApp > API oficial da Meta (sem ela as respostas "
                 "e os botões dos avisos não chegam ao sistema)")
     texto = modelos_da_conta(db, conta).get(USO_TEXTO)
@@ -935,14 +946,18 @@ def processar_fila(db, maximo: int = POR_RODADA) -> dict:
             t.resultado = f"Não saiu pela API oficial: {texto}"[:300]
             if "não está pronta" in texto or "token" in texto.lower():
                 break  # problema da conta (vale para todos os avisos dela): tenta de novo na próxima rodada
+            # não insiste a cada minuto no mesmo aviso: a nova tentativa fica para daqui a 30 min, também no aviso de um
+            # dia anterior (antes só o de hoje era remarcado e o de ontem voltava a cada rodada; revisão de 04/12/2026)
+            dia_antes, hora_antes = t.data, t.hora
             mais_tarde = agora() + timedelta(minutes=NOVA_TENTATIVA_MIN)
-            if mais_tarde.date() == t.data:
-                from . import campanhas
-
-                hora_antes = t.hora
-                t.hora = mais_tarde.strftime("%H:%M")  # não insiste a cada minuto no mesmo aviso
-                # tentou sair e não saiu: as telas mostram o aviso como atrasado, com a hora perdida (30/11/2026)
-                campanhas.guardar_atraso(t, t.data, hora_antes, agora(), falhou=True)
+            t.data, t.hora = mais_tarde.date(), mais_tarde.strftime("%H:%M")
+            # tentou sair e não saiu: as telas mostram o aviso como atrasado, com a hora perdida (30/11/2026)
+            campanhas.guardar_atraso(t, dia_antes, hora_antes, agora(), falhou=True)
+            perdida = t.atrasado_desde
+            if perdida is not None and perdida.date() < hoje - timedelta(days=campanhas.DIAS_ATRASO_AUTOMATICO):
+                # perdeu a hora há mais de 2 dias: não sai mais sozinho (como os outros atrasados); volta para a hora
+                # que perdeu e espera o clique da equipe
+                t.data, t.hora, t.atrasado_desde = perdida.date(), perdida.strftime("%H:%M"), None
             continue
         feito["enviados"] += 1
     usar_config_da_ar(db, None)
@@ -954,7 +969,8 @@ def processar_fila(db, maximo: int = POR_RODADA) -> dict:
 def tratar_botao(db, conta: ContaWhatsAppOficial, telefone: str, recebida: dict) -> bool:
     """O cliente tocou num botão do aviso de vencimento (payload "renov:<ação>:<tarefa>"):
     - Quero renovar: oportunidade quente para a equipe (todos são avisados);
-    - Já renovei: o certificado vira Renovado e os avisos param (com mais de um certificado, a equipe confere);
+    - Já renovei: o certificado do aviso vira Renovado e os avisos param (com mais de um certificado, ou com o do aviso
+      já encerrado, a equipe confere);
     - Parar avisos: SAIR só daquela renovação (pedido da Maria em 26/11/2026, "SAIR só do certificado"): param os
       avisos dos certificados daquele aviso; os que vencerem depois continuam recebendo aviso (renovacao.sair_dos_avisos).
     Devolve False quando o botão não é de um aviso deste sistema (aí segue como uma resposta comum)."""
@@ -983,7 +999,10 @@ def tratar_botao(db, conta: ContaWhatsAppOficial, telefone: str, recebida: dict)
     historico(db, lead.id, "resposta", f"Resposta pelo botão do aviso de vencimento: {texto}", None, "whatsapp")
     if acao == "renovei":
         ativos = renovacao.ativos_do_lead(db, lead)
-        if len(ativos) == 1:
+        # só o certificado deste aviso: se ele já foi encerrado (pela equipe, por Parar avisos ou num toque anterior), o
+        # outro certificado ativo do contato não vira Renovado sem ninguém conferir (revisão de 04/12/2026)
+        do_aviso = {c.id for c in renovacao.certificados_do_aviso(db, tarefa)}
+        if len(ativos) == 1 and ativos[0].id in do_aviso:
             cert = ativos[0]
             renovacao.mudar_situacao(db, cert, "Renovado", None)
             historico(db, lead.id, "sistema", f"Certificado de {cert.cliente_nome} marcado como Renovado: o cliente "
@@ -992,10 +1011,16 @@ def tratar_botao(db, conta: ContaWhatsAppOficial, telefone: str, recebida: dict)
                 mudar_status(db, lead, "Respondeu", None)
             lead.classificacao_resposta = "JÁ RENOVOU"
             return True
+        if len(ativos) > 1:
+            situacao_dos_certificados = (f"Ele tem {len(ativos)} certificados ativos na Renovação: confira qual foi "
+                                         "renovado e marque lá.")
+        elif ativos:
+            situacao_dos_certificados = ("O certificado deste aviso já não está ativo na Renovação e ele tem outro "
+                                         "ativo: confira se foi esse o renovado e marque lá.")
+        else:
+            situacao_dos_certificados = "Nenhum certificado ativo dele na Renovação."
         analise = {"classe": "JÁ RENOVOU", "interesse": "", "objecoes": [],
-                   "resumo": ("O cliente tocou em \"Já renovei\" no aviso de vencimento. "
-                              + (f"Ele tem {len(ativos)} certificados ativos na Renovação: confira qual foi renovado e "
-                                 "marque lá." if ativos else "Nenhum certificado ativo dele na Renovação.")),
+                   "resumo": "O cliente tocou em \"Já renovei\" no aviso de vencimento. " + situacao_dos_certificados,
                    "proximo_passo": "Marcar na tela Renovação o certificado renovado"}
         temperatura = "morna"
     else:

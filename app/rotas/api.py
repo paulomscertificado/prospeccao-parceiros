@@ -3,6 +3,7 @@
 Protegida por: token de verificação, assinatura HMAC da Meta (X-Hub-Signature-256) e limite de pedidos.
 """
 
+import asyncio
 import hmac
 import json
 import logging
@@ -56,8 +57,10 @@ def webhook_verificar(request: Request):
 @rotas.post("/webhooks/whatsapp")
 async def webhook_receber(request: Request):
     """Respostas, SAIR e situação das mensagens da API oficial. Cada AR tem o seu número (contas_whatsapp_oficial):
-    a assinatura é conferida com a chave secreta do app da conta do número que recebeu, e a resposta vai para o lead da
-    AR desse número (como no WhatsApp Leads: "a resposta é da AR que recebeu"). SAIR vale para todas as ARs."""
+    cada evento só vale se a assinatura confere com a chave secreta do app da conta do número dele (a chave de uma marca
+    não libera os números das outras; revisão de 04/12/2026), e a resposta vai para o lead da AR desse número (como no
+    WhatsApp Leads: "a resposta é da AR que recebeu"). Número sem conta (forma antiga): só com WHATSAPP_APP_SECRET.
+    SAIR vale para todas as ARs."""
     if not limite_api.registrar(ip_de(request)):
         return JSONResponse({"erro": "muitos pedidos"}, status_code=429)
     corpo = await request.body()
@@ -69,44 +72,62 @@ async def webhook_receber(request: Request):
     with sessao() as db:
         contas = {c.phone_number_id: c for c in whatsapp_oficial.contas_do_webhook(
             db, whatsapp_cloud.numeros_do_webhook(dados) if isinstance(dados, dict) else set())}
-        segredos = [whatsapp_oficial.segredo(c) for c in contas.values()] + [config.WHATSAPP_APP_SECRET]
-        if not any(whatsapp_cloud.assinatura_confere(corpo, assinatura, s) for s in segredos if s):
+        # Revisão de 04/12/2026: antes valia qualquer chave das contas citadas no próprio corpo, para o corpo inteiro (a
+        # marca B assinava com a chave dela um evento do número da marca A). Agora a chave da conta libera só os números
+        # dela, e a da plataforma só os números sem conta (forma antiga); o resto do corpo é ignorado.
+        liberados = {numero for numero, c in contas.items()
+                     if whatsapp_cloud.assinatura_confere(corpo, assinatura, whatsapp_oficial.segredo(c))}
+        da_plataforma = whatsapp_cloud.assinatura_confere(corpo, assinatura, config.WHATSAPP_APP_SECRET)
+        if not liberados and not da_plataforma:
             return JSONResponse({"erro": "assinatura inválida"}, status_code=403)
         if not isinstance(dados, dict):
             return JSONResponse({"erro": "json inválido"}, status_code=400)
+
+        def vale(numero_id: str) -> bool:
+            return numero_id in liberados if numero_id in contas else da_plataforma
+
         for numero_id, conta_id in whatsapp_cloud.contas_por_numero(dados).items():
             oficial = contas.get(numero_id)  # a conta de mensagens vem em cada evento (entry.id): completa a que não tem
-            if oficial is not None and not oficial.waba_id:
+            if oficial is not None and numero_id in liberados and not oficial.waba_id:
                 oficial.waba_id = conta_id
         recebidas, status = whatsapp_cloud.ler_webhook(dados)
         situacoes = {"sent": "enviada", "delivered": "entregue", "read": "lida", "failed": "falhou"}
         for s in status:
-            whatsapp_oficial.atualizar_entrega(db, s["id"], s["status"], s.get("erro", ""),  # tela API Oficial
-                                               s.get("quando"))
-            msg = db.execute(select(Mensagem).where(Mensagem.id_externo == s["id"])
-                             .execution_options(sem_filtro_de_ar=True)).scalars().first()
+            if not vale(s.get("numero_id", "")):
+                continue
+            conta = contas.get(s.get("numero_id", ""))
+            if conta is not None:  # tela API Oficial: só a mensagem que saiu por este número
+                whatsapp_oficial.atualizar_entrega(db, s["id"], s["status"], s.get("erro", ""), s.get("quando"),
+                                                   conta_id=conta.id)
+            consulta = select(Mensagem).where(Mensagem.id_externo == s["id"])
+            if conta is not None:  # só a mensagem da marca do número (os ids do WhatsApp Leads são sequenciais)
+                consulta = consulta.where(Mensagem.tenant_id == conta.tenant_id if conta.tenant_id is not None
+                                          else Mensagem.tenant_id.is_(None))
+            msg = db.execute(consulta.execution_options(sem_filtro_de_ar=True)).scalars().first()
             if msg and s["status"] in situacoes and msg.status != "lida":
                 msg.status = situacoes[s["status"]]
                 if s["status"] == "failed" and s.get("erro"):
                     msg.erro = s["erro"]
-            elif msg is None and s["status"] == "failed" and contas.get(s.get("numero_id", "")):
+            elif msg is None and s["status"] == "failed" and conta is not None:
                 # mensagem que não é de um lead (ex.: o teste da tela): o motivo fica no registro de atividades
                 registrar_log(db, None, "whatsapp_oficial_nao_entregue", "whatsapp_oficial",
-                              contas[s["numero_id"]].id, f"a Meta não entregou a mensagem {s['id'][:60]}: "
+                              conta.id, f"a Meta não entregou a mensagem {s['id'][:60]}: "
                               f"{s.get('erro') or 'sem motivo'}", modulo="WhatsApp")
         for r in recebidas:
             telefone = util.normalizar_telefone(r["de"])
-            if not telefone:
+            if not telefone or not vale(r.get("numero_id", "")):
                 continue
             conta = contas.get(r.get("numero_id", ""))
             achado = None
             if conta is not None:  # tudo o que chega no número oficial vai para a tela API Oficial (de cliente ou não)
                 achado = sdr.lead_pelo_telefone(db, telefone, conta.tenant_id)
-                whatsapp_oficial.guardar_conversa(
+                nova = whatsapp_oficial.guardar_conversa(
                     db, conta, telefone, "entrada", r["texto"],
                     whatsapp_oficial.TIPO_QUE_CHEGA.get(r.get("tipo", "text") or "text", "midia"), r.get("id", ""),
                     r.get("nome", ""), achado.id if achado is not None else None,
                     midia_id=r.get("midia_id", ""))  # foto: o relógio baixa da Meta (baixar_imagens_recebidas)
+                if nova is None and r.get("id"):
+                    continue  # a Meta mandou de novo um evento que já chegou (mesmo wamid): já foi tratado (04/12/2026)
             if conta is None:  # forma antiga (variáveis WHATSAPP_*): número único, responde sozinho
                 lead = db.execute(select(Lead).where(or_(Lead.chave_whatsapp == telefone, Lead.chave_telefone == telefone))
                                   .limit(1)).scalars().first()
@@ -142,7 +163,7 @@ async def webhook_receber(request: Request):
             usar_config_da_ar(db, lead.tenant_id)
             # Etapa 1: a resposta entra na IA SDR (classifica, para os próximos toques, avisa a equipe), mas nada é
             # respondido sozinho por este número: a equipe responde pelo app WhatsApp Business do celular
-            sdr.processar_resposta(db, lead, r["texto"], "whatsapp")
+            sdr.processar_resposta(db, lead, r["texto"], "whatsapp", id_externo=str(r.get("id") or "")[:120])
         usar_config_da_ar(db, None)
     return {"ok": True}
 
@@ -151,6 +172,13 @@ async def webhook_receber(request: Request):
 
 def _senha_confere(recebida: str, esperada: str) -> bool:
     return bool(esperada) and hmac.compare_digest(recebida.encode(), esperada.encode())
+
+
+# A trava da rodada dura mais que uma rodada lenta (ex.: a leitura dos e-mails esperando a IA, 90 s e mais 2 tentativas
+# por resposta). Eram 300 s, o tempo máximo da função na Vercel; no servidor nada corta a rodada (o curl do relógio
+# desiste em 290 s, a rodada continua) e a chamada do minuto seguinte entrava junto com ela. E só quem pegou a trava a
+# solta (trabalhos.soltar_trava com o dono): a rodada atrasada não solta a da que entrou depois (revisão de 04/12/2026).
+SEGUNDOS_DA_TRAVA_DA_RODADA = 600
 
 
 @rotas.get("/cron")
@@ -170,13 +198,13 @@ def cron(request: Request):
         return {"rodada": False, "etapas": 0, "reserva": "dispensada"}
     prazo = time.monotonic() + config.SEGUNDOS_POR_RODADA
     resultado = {"rodada": False, "etapas": 0}
-    if trabalhos.pegar_trava("rodada", 300):  # duas chamadas ao mesmo tempo não podem enviar o mesmo e-mail
-        # (300 s = tempo máximo da função na Vercel: uma rodada demorada nunca roda junto com a seguinte)
+    dono = trabalhos.pegar_trava("rodada", SEGUNDOS_DA_TRAVA_DA_RODADA)
+    if dono is not None:  # duas chamadas ao mesmo tempo não podem enviar o mesmo e-mail
         try:
             rodada(None)
             resultado["rodada"] = True
         finally:
-            trabalhos.soltar_trava("rodada")
+            trabalhos.soltar_trava("rodada", dono)  # só a dela: a de outra rodada que entrou depois fica
     resultado["etapas"] = trabalhos.rodar_pendentes(prazo)
     from ..modelos import Trabalho
 
@@ -527,7 +555,10 @@ def _tela_aberta(db, chave: str) -> bool:
 
 @rotas.post("/ponte/retorno")
 async def ponte_retorno(request: Request):
-    """O computador devolve o id de cada mensagem na fila de lá e as novidades (respostas, status, quem saiu)."""
+    """O computador devolve o id de cada mensagem na fila de lá e as novidades (respostas, status, quem saiu).
+    Revisão de 04/12/2026: os confirmados, os pedidos e o status são gravados primeiro, as conversas à parte, e cada
+    resposta é tratada na sua vez (_aplicar_novidades). Antes era tudo uma transação só: um erro numa resposta desfazia
+    também os confirmados (o computador não manda de novo) e voltava a cada troca, travando o retorno de vez."""
     if not _ponte_autorizada(request):
         return JSONResponse({"erro": "token inválido"}, status_code=403)
     try:
@@ -561,10 +592,60 @@ async def ponte_retorno(request: Request):
                     mensagem_apagada(db, comando)
         if dados.get("status"):  # status logo depois dos pedidos (ex.: QR code novo)
             _gravar_status(db, dados["status"])
-        if dados.get("conversas"):
-            _guardar_conversas(db, dados["conversas"])
-        novidades = dados.get("novidades") or {}
-        resultado = sdr.aplicar_novidades_whatsapp(db, novidades) if novidades else {}
-        if "ultimo_id" in novidades:
-            gravar_config(db, "wl_ultimo_id", str(int(novidades["ultimo_id"])))
+    if dados.get("conversas"):
+        try:
+            with sessao() as db:  # à parte: um erro aqui não desfaz os confirmados nem deixa as respostas de fora
+                _guardar_conversas(db, dados["conversas"])
+        except Exception:  # noqa: BLE001 - elas vêm de novo na próxima troca (o wl_conv_ultimo_id não andou)
+            log.exception("Erro ao guardar a cópia das conversas do WhatsApp Leads")
+    novidades = dados.get("novidades") or {}
+    # numa linha de execução à parte: a IA e o e-mail de aviso não param as outras telas deste processo
+    resultado = (await asyncio.to_thread(_aplicar_novidades, novidades)) if novidades else {}
     return {"ok": True, **resultado}
+
+
+SEGUNDOS_DA_TRAVA_DAS_RESPOSTAS = 600  # uma troca tratando as respostas do WhatsApp Leads (a IA pode demorar)
+
+
+def _aplicar_novidades(novidades: dict) -> dict:
+    """As novidades do WhatsApp Leads: primeiro o status dos envios e quem saiu; depois cada resposta na sua transação,
+    com o wl_ultimo_id andando junto. A resposta que dá erro fica no registro de atividades e o retorno segue com as
+    outras; a que já foi tratada não entra de novo se o computador mandar o mesmo lote outra vez (ele manda de novo
+    quando a resposta daqui demora mais de 30 s), nem enquanto a primeira troca ainda está nelas (trava)."""
+    resultado = {"respostas": 0, "status": 0, "opt_out": 0}
+    try:
+        with sessao() as db:
+            resultado.update(sdr.aplicar_novidades_whatsapp(db, {**novidades, "recebidas": []}))
+    except Exception:  # noqa: BLE001 - um erro aqui não pode deixar as respostas de fora
+        log.exception("Erro no status dos envios ou nos bloqueados do WhatsApp Leads")
+    recebidas = novidades.get("recebidas") or []
+    dono = trabalhos.pegar_trava("ponte_respostas", SEGUNDOS_DA_TRAVA_DAS_RESPOSTAS) if recebidas else None
+    if recebidas and dono is None:
+        # outra troca ainda está tratando as respostas: aqui o wl_ultimo_id não anda, e o que ela não tratar volta na
+        # próxima troca
+        return resultado
+    try:
+        for recebida in recebidas:
+            numero = int(recebida.get("id") or 0)
+            try:
+                with sessao() as db:
+                    if numero and numero <= ler_config_int(db, "wl_ultimo_id", 0):
+                        continue  # já tratada
+                    resultado["respostas"] += sdr.aplicar_novidades_whatsapp(db, {"recebidas": [recebida]})["respostas"]
+                    if numero:
+                        gravar_config(db, "wl_ultimo_id", str(numero))
+            except Exception as erro:  # noqa: BLE001 - uma resposta com problema não pode travar as outras
+                log.exception("Erro ao tratar a resposta %s do WhatsApp Leads", numero)
+                with sessao() as db:
+                    registrar_log(db, None, "resposta_whatsapp_com_erro", "mensagens_whatsapp", None,
+                                  f"A resposta {numero} que chegou pelo WhatsApp Leads deu erro e não entrou na IA SDR "
+                                  f"(a conversa está na tela Conversas): {str(erro)[:300] or erro.__class__.__name__}",
+                                  modulo="WhatsApp")
+    finally:
+        if dono is not None:
+            trabalhos.soltar_trava("ponte_respostas", dono)
+    if "ultimo_id" in novidades:
+        with sessao() as db:  # nunca volta (outra troca pode ter ido mais longe)
+            ultimo = max(int(novidades["ultimo_id"]), ler_config_int(db, "wl_ultimo_id", 0))
+            gravar_config(db, "wl_ultimo_id", str(ultimo))
+    return resultado

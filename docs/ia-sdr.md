@@ -591,7 +591,10 @@ empresas, com as MESMAS colunas da `base_receita`, para reaproveitar `base_recei
 - **Aprovar**: só o horário `HH:00` (o 09:00 do passo, em campanha antiga) vira horário natural. Horário escolhido à
   mão (ex.: 10:20) fica.
 - **Fim de cadência** (`finalizar_cadencias`): uma consulta só, em vez de uma por lead a cada hora.
-- **Trava da rodada** (`/api/cron`): 300 s, o tempo máximo da função na Vercel. Duas rodadas nunca andam juntas.
+- **Trava da rodada** (`/api/cron`): `SEGUNDOS_DA_TRAVA_DA_RODADA` = 600 s, mais que uma rodada lenta (eram 300 s, o
+  tempo máximo da função na Vercel; no servidor nada corta a rodada e a do minuto seguinte entrava junto). Só quem
+  pegou a trava a solta (`trabalhos.soltar_trava(nome, dono)`, com o "dono" que `pegar_trava` devolve): a rodada
+  atrasada não solta a da que entrou depois (revisão de 04/12/2026). Duas rodadas nunca andam juntas.
 - **CNPJá**: erro no meio da paginação fica com as páginas já pagas. A busca diária grava `novas_ultima_busca` antes
   de chamar a API e tenta no máximo `TENTATIVAS_POR_DIA` (3) vezes no dia (`novas_tentativas`), para um erro
   repetido não gastar crédito a cada 15 minutos.

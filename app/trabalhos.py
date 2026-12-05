@@ -39,24 +39,30 @@ def tipo(nome: str, ao_falhar):
 
 # ---------------------------------------------------------------- Travas
 
-def pegar_trava(nome: str, segundos: int) -> bool:
-    """True se conseguiu a trava (ninguém mais está fazendo isso). Ela vence sozinha depois de `segundos`."""
+def pegar_trava(nome: str, segundos: int) -> datetime | None:
+    """Conseguiu a trava (ninguém mais está fazendo isso)? Ela vence sozinha depois de `segundos`. Devolve o "dono" (a
+    hora em que ela vence, que muda a cada vez que alguém a pega) para soltar_trava; None = outra cópia está nela."""
     agora_ = datetime.now()
     ate = agora_ + timedelta(seconds=segundos)
     with sessao() as db:
         if db.execute(update(Trava).where(Trava.nome == nome, Trava.ate < agora_).values(ate=ate)).rowcount:
-            return True
+            return ate
     try:
         with sessao() as db:
             db.add(Trava(nome=nome, ate=ate))
-        return True
+        return ate
     except IntegrityError:
-        return False  # já existe e ainda vale: outra cópia está trabalhando
+        return None  # já existe e ainda vale: outra cópia está trabalhando
 
 
-def soltar_trava(nome: str) -> None:
+def soltar_trava(nome: str, dono: datetime | None = None) -> None:
+    """Solta a trava. Com o `dono` (o que pegar_trava devolveu), só se ela ainda for dele: quem passou do tempo e
+    perdeu a trava para outro não solta a do outro (revisão de 04/12/2026)."""
     with sessao() as db:
-        db.execute(update(Trava).where(Trava.nome == nome).values(ate=datetime(2000, 1, 1)))
+        consulta = update(Trava).where(Trava.nome == nome)
+        if dono is not None:
+            consulta = consulta.where(Trava.ate == dono)
+        db.execute(consulta.values(ate=datetime(2000, 1, 1)))
 
 
 # ---------------------------------------------------------------- Trabalhos
@@ -81,7 +87,8 @@ def _ate_o_fim(trabalho_id: int) -> None:
 def executar(trabalho_id: int, segundos: float) -> str:
     """Anda o trabalho por até `segundos`. Devolve "continua", "feito", "erro" ou "ocupado" (outra cópia está nele)."""
     nome_trava = f"trabalho:{trabalho_id}"
-    if not pegar_trava(nome_trava, int(segundos) + 120):
+    dono = pegar_trava(nome_trava, int(segundos) + 120)
+    if dono is None:
         return "ocupado"
     try:
         with sessao() as db:
@@ -111,7 +118,7 @@ def executar(trabalho_id: int, segundos: float) -> str:
             t.atualizado_em = agora()
         return "continua" if novo_status == "na_fila" else novo_status
     finally:
-        soltar_trava(nome_trava)
+        soltar_trava(nome_trava, dono)
 
 
 def ar_do_trabalho(db, t: Trabalho) -> int | None:

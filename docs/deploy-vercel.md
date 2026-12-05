@@ -111,7 +111,9 @@ O modo nuvem liga sozinho quando a variável `VERCEL` existe (a Vercel cria) ou 
 Tabela `trabalhos` (tipo, ref_id, status, estado em JSON). Cada tipo registra `etapa(ref_id, usuario_id, estado,
 prazo) -> terminou?`. As etapas processam lotes (`em_lotes`) e param no prazo; o `estado` guarda o ponto exato.
 A tabela `travas` impede que duas chamadas mexam no mesmo trabalho (e que duas rodadas enviem o mesmo e-mail);
-uma trava vence sozinha se a Vercel cortar a chamada. Neste computador, o trabalho começa na hora numa linha de
+uma trava vence sozinha se a Vercel cortar a chamada. `pegar_trava` devolve o "dono" (a hora em que ela vence) e
+`soltar_trava(nome, dono)` só solta a trava de quem a pegou: quem passou do tempo não solta a de quem entrou depois
+(revisão de 04/12/2026). Neste computador, o trabalho começa na hora numa linha de
 execução e, se o sistema for fechado no meio, continua ao abrir de novo.
 
 ### Ponte com o WhatsApp Leads
@@ -122,6 +124,14 @@ execução e, se o sistema for fechado no meio, continua ao abrir de novo.
    conexão cair, a mensagem não sai duas vezes.
 2. Coloca cada uma na fila de lá (mesmas pausas, horário, limite diário e lista de quem saiu).
 3. `POST /api/ponte/retorno` com o id de cada mensagem lá e as novidades (respostas → IA SDR, status, opt-outs).
+   Revisão de 04/12/2026: os confirmados, os pedidos e o status são gravados primeiro, numa transação só deles; a cópia
+   das conversas vai à parte (um erro nela não desfaz os confirmados, e ela volta na próxima troca); cada resposta é
+   tratada na sua transação (`_aplicar_novidades`, numa linha de execução à parte para a IA não parar as outras telas),
+   e o `wl_ultimo_id` anda a cada uma, então a que já entrou não entra de novo quando o computador manda outra vez.
+   A resposta que dá erro fica no registro de atividades (`resposta_whatsapp_com_erro`) e não trava as seguintes. A
+   trava `ponte_respostas` impede que duas trocas tratem as mesmas respostas ao mesmo tempo (o computador manda de
+   novo depois de 60 s sem resposta). Antes era tudo uma transação só: um erro numa resposta desfazia também os
+   confirmados e voltava a cada troca.
 
 **Tela WhatsApp** (`rotas/whatsapp.py`, menu "WhatsApp"): a mesma tela do WhatsApp Leads (situação, QR code,
 modo teste, pausar, desligar, regras de envio). Cada botão vira um pedido na tabela `comandos_whatsapp`; a troca
