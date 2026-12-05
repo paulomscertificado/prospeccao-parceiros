@@ -183,6 +183,11 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
   e religa o que estava ligado, mesmo com erro ou Ctrl+C. Se a cópia começou a voltar e não terminou (erro, Ctrl+C
   ou a conexão caiu), o relógio fica desabilitado até voltar uma cópia inteira (nem a conferência das 07:15 nem um
   reinício do servidor o religam). Depois: `systemctl enable --now prospeccao-relogio.timer`.
+  Cuidado com mensagem repetida: o que foi mandado depois da cópia (e-mails e WhatsApps) não está nela, as tarefas
+  voltam como pendentes e o relógio religado mandaria de novo. Antes de voltar a cópia, desligar o relógio
+  (`ssh -i ~/.ssh/ms_servidor root@IP "systemctl disable --now prospeccao-relogio.timer"`; o script só religa o que
+  estava ligado); depois, cancelar na Fila o que já tinha saído (os WhatsApps aparecem nas Conversas, que não vão na
+  cópia; os e-mails, na caixa de enviados) e só então `systemctl enable --now prospeccao-relogio.timer`.
   Direto no servidor: `ssh -t -i ~/.ssh/ms_servidor root@IP "bash /opt/prospeccao/servidor/restaurar_backup.sh"`
   (`--conferir` só abre o banco e conta as cópias). Cópia que só existe no computador ou no Drive: mandar antes para
   `/opt/prospeccao/dados/backups` (`scp`, depois `chown prospeccao:prospeccao`). A senha das cópias é a do

@@ -96,7 +96,11 @@ def _entrar(email: str) -> TestClient:
     return c
 
 
+PESSOAS_DO_TESTE: set[str] = set()
+
+
 def _pessoa(email: str, perfil: str, empresa: str = "") -> int:
+    PESSOAS_DO_TESTE.add(email)
     with sessao() as db:
         u = db.execute(select(Usuario).where(Usuario.email == email)).scalars().first()
         if u is None:
@@ -105,6 +109,18 @@ def _pessoa(email: str, perfil: str, empresa: str = "") -> int:
             db.add(u)
             db.flush()
         return u.id
+
+
+@pytest.fixture(autouse=True)
+def _pessoas_inativas_no_fim():
+    """Quem o teste criou fica inativo no fim: um admin ativo vira destinatário dos avisos por e-mail dos outros
+    testes (test_alertas conta os e-mails do WhatsApp Leads parado)."""
+    yield
+    if PESSOAS_DO_TESTE:
+        with sessao() as db:
+            for u in db.execute(select(Usuario).where(Usuario.email.in_(PESSOAS_DO_TESTE))).scalars():
+                u.ativo = False
+        PESSOAS_DO_TESTE.clear()
 
 
 # ---------------------------------------------------------------- a conferência (app/rede.py)
