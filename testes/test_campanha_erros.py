@@ -25,16 +25,16 @@ def _estab(basico, nome, email, bairro="CENTRO"):
 
 
 def test_site_que_redireciona_para_um_email_nao_quebra_a_leitura(monkeypatch):
-    """O site da CT Contábil redireciona para "/contato@ctcontabil.com.br": o httpx levanta ValueError."""
+    """O site de um escritório redireciona para "/contato@<domínio dele>" (caso real): o httpx levanta ValueError."""
     original = httpx.Client.get
 
     def get_com_defeito(self, url, *a, **k):
-        raise ValueError("unknown url type: '/contato@ctcontabil.com.br'")
+        raise ValueError("unknown url type: '/contato@ctexemplo.com.br'")
 
     monkeypatch.setattr(httpx.Client, "get", get_com_defeito)
-    assert pesquisa.ler_site("https://www.ctcontabil.com.br") == {}
-    assert prospeccao.dados_do_site("https://www.ctcontabil.com.br") == {}
-    assert prospeccao.descobrir_site("CT Contabil", "claudio@ctcontabil.com.br") == ""
+    assert pesquisa.ler_site("https://www.ctexemplo.com.br") == {}
+    assert prospeccao.dados_do_site("https://www.ctexemplo.com.br") == {}
+    assert prospeccao.descobrir_site("CT Exemplo", "contato@ctexemplo.com.br") == ""
     monkeypatch.setattr(httpx.Client, "get", original)
 
 

@@ -342,7 +342,7 @@ de cada envio `_anotar_envio` sorteia o próximo horário liberado (`INTERVALO_A
 E-mail recusado pelo destinatário também conta (o servidor foi chamado). Testes desligam com `ESPACAR_ENVIOS=0`
 (conftest); a regra tem teste próprio em `testes/test_intervalo_envios.py`.
 **WhatsApp mais devagar (17/11/2026):** o WhatsApp restringiu o número do Paulo Lucas (u3) por "envio de spam" depois
-de 66 mensagens no dia, 65 para quem nunca tinha respondido (50 das campanhas do Paulo Marinho, que usa o número
+de 66 mensagens no dia, 65 para quem nunca tinha respondido (50 das campanhas de `<dono do sistema>`, que usa o número
 compartilhado), uma a cada 3-4 min e uma rajada de 11 cliques em 15 min às 07:30. A pedido da Maria: o WhatsApp
 automático usa `campanhas.intervalo_automatico(db, "whatsapp")` = Configurações > Geral `intervalo_whatsapp_min`/`max`
 (minutos, padrão 8 a 12; o e-mail continua com `INTERVALO_AUTOMATICO_SEG`); `limite_hora_whatsapp` = 6 na nuvem (era
@@ -557,8 +557,10 @@ empresas, com as MESMAS colunas da `base_receita`, para reaproveitar `base_recei
   indicado (`base_receita.CARGOS_RESPONSAVEL`); CPF e faixa etária não são guardados. Segmento pelas regras das
   categorias; sem segmento = `outros`. Mesmo nome = troca as empresas da lista.
 - Telas: Configurações > Integrações > Listas (`/configuracoes/listas/importar`, `/{id}/apagar`, `/receita`);
-  na nuvem só passam arquivos até 4 MB (limite da Vercel): para os maiores, `importar_lista.bat` (grava direto no
-  Supabase pelo `dados/supabase.txt`; `--local` grava no banco deste computador).
+  no servidor passam arquivos de até 50 MB (`admin.MAXIMO_UPLOAD_SERVIDOR`, desde 04/12/2026; os 4 MB eram da
+  Vercel), importados fora do laço do site (`run_in_threadpool`). O `importar_lista.py --local` grava só no banco
+  deste computador; sem o `--local` (o `importar_lista.bat`) ele só explica (até 04/12/2026 gravava no Supabase antigo,
+  pelo `dados/supabase.txt`).
 - Escolha da base: Nova campanha (`base`, "Todas as cidades do estado" = `cidade` vazia, só para lista),
   `/api/contagem?base=`, e "Encontrar novos parceiros" (cada lista vira uma fonte `lista:<id>`).
 - `receita_oculta` (config) esconde a base da Receita das telas (`bases_importadas.opcoes`/`escolher`).

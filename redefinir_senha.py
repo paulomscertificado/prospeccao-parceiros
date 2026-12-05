@@ -1,6 +1,6 @@
 """Cria uma senha nova para um usuário (quando ninguém consegue entrar) e desliga o código do celular dele
 (verificação em 2 etapas), que é configurado de novo no próximo login. A senha nova é provisória: no próximo login,
-depois do código do celular, a pessoa troca por uma senha só dela (pedido da Maria em 26/11/2026).
+depois do código do celular, a pessoa troca por uma senha só dela (pedido de <responsável> em 26/11/2026).
 
 Uso: python redefinir_senha.py   (ou dois cliques em redefinir_senha.bat)
 Pergunta onde: 1 = o sistema na internet ou 2 = a cópia deste computador. No 1, entra no servidor com o mesmo acesso

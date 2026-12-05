@@ -160,12 +160,12 @@ def test_email_de_envio_apelido_entra_com_a_conta_dona(cliente, env_temporario, 
     monkeypatch.setattr(dns_email, "verificar", lambda d: {"provedor": "Google", "google": True, "itens": []})
     csrf = _csrf(cliente)
     cliente.post("/configuracoes/email", data={"csrf": csrf, "endereco": "contato@mscertificados.com.br",
-                                               "usuario_login": "paulo@mscertificados.com.br",
+                                               "usuario_login": "login.teste@mscertificados.com.br",
                                                "senha": "abcd efgh ijkl mnop", "provedor": "google", "ler_respostas": "on"})
     texto = env_temporario.read_text(encoding="utf-8")
-    assert "SMTP_USUARIO=paulo@mscertificados.com.br" in texto and "IMAP_USUARIO=paulo@mscertificados.com.br" in texto
+    assert "SMTP_USUARIO=login.teste@mscertificados.com.br" in texto and "IMAP_USUARIO=login.teste@mscertificados.com.br" in texto
     assert "contato@mscertificados.com.br" in texto  # o remetente continua o contato@
     cliente.post("/configuracoes/email/testar", data={"csrf": csrf, "para": "maria@exemplo.com"})
     usuario, msg = SMTPFalso.enviados[-1]
-    assert usuario == "paulo@mscertificados.com.br" and "contato@mscertificados.com.br" in msg["From"]
-    assert 'value="paulo@mscertificados.com.br"' in cliente.get("/configuracoes?aba=email").text
+    assert usuario == "login.teste@mscertificados.com.br" and "contato@mscertificados.com.br" in msg["From"]
+    assert 'value="login.teste@mscertificados.com.br"' in cliente.get("/configuracoes?aba=email").text

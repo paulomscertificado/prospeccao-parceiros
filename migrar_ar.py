@@ -1,15 +1,16 @@
 """White label, Fase 1: põe a AR (a marca) em cada linha do banco (regras em app/ars.py, plano em docs/white-label.md).
 
 Primeiro no banco de TESTE: dados/supabase_teste.txt (salvar_banco_teste.bat) com uma cópia dos dados de verdade
-(copiar_para_teste.bat). Só depois do ensaio aprovado, no banco da nuvem.
+(copiar_para_teste.bat). Depois do ensaio aprovado, a Fase 1 foi aplicada no banco da nuvem (novembro de 2026).
 
 Uso (ou dois cliques em migrar_ar.bat, que faz o ensaio):
   python migrar_ar.py ensaio            simula no banco de teste e desfaz; mostra quantas linhas iriam para cada AR
   python migrar_ar.py aplicar           grava no banco de teste e confere
   python migrar_ar.py conferir          só confere: linhas sem AR e ligações cruzando ARs
-  python migrar_ar.py aplicar --nuvem   grava no banco da NUVEM (pede para digitar SIM)
 Opções: --master=ms|grupo-certy   AR dos leads e campanhas do Admin Master (padrão: ms)
         --sem-dono=ms|grupo-certy AR dos leads sem vendedor (padrão: ms)
+O --nuvem (gravar no sistema de verdade) não vale mais: desde 17/11/2026 o banco do sistema fica no servidor e só
+aceita conexões de lá, e o dados/supabase.txt é o Supabase antigo, de reserva (até 04/12/2026 o --nuvem gravava nele).
 """
 from __future__ import annotations
 
@@ -20,7 +21,10 @@ import time
 from pathlib import Path
 
 PASTA_DADOS = Path(os.environ.get("PP_PASTA_DADOS") or Path(__file__).resolve().parent / "dados")
-ARQUIVOS = {"teste": PASTA_DADOS / "supabase_teste.txt", "nuvem": PASTA_DADOS / "supabase.txt"}
+ARQUIVOS = {"teste": PASTA_DADOS / "supabase_teste.txt"}
+RESERVA = PASTA_DADOS / "supabase.txt"  # o Supabase antigo (reserva desde 17/11/2026): nunca vira o banco de teste
+SEM_NUVEM = ("O sistema no ar fica no servidor e o banco dele só aceita conexões de lá: este programa só roda no banco "
+             "de TESTE. Nada foi feito.")
 SLUGS = ("ms", "grupo-certy")
 
 from salvar_banco_teste import mesmo_banco  # noqa: E402  (mesmo projeto do Supabase por qualquer porta)
@@ -78,40 +82,28 @@ def main(args: list[str]) -> int:
     if any(v not in SLUGS for v in decisoes.values()):
         print(f"AR desconhecida. Use uma destas: {', '.join(SLUGS)}. Nada foi feito.")
         return 1
-    url = endereco(ARQUIVOS[alvo])
+    if alvo == "nuvem":
+        print(SEM_NUVEM)
+        return 1
+    url = endereco(ARQUIVOS["teste"])
     if not url:
-        print(f"Não achei o endereço do banco em {ARQUIVOS[alvo]}."
-              + (" Rode antes o salvar_banco_teste.bat." if alvo == "teste" else "") + " Nada foi feito.")
+        print(f"Não achei o endereço do banco em {ARQUIVOS['teste']}. Rode antes o salvar_banco_teste.bat. "
+              "Nada foi feito.")
         return 1
-    if alvo == "teste" and mesmo_banco(url, endereco(ARQUIVOS["nuvem"])):
-        print("O banco de TESTE é o mesmo da nuvem. Crie um projeto separado no Supabase. Nada foi feito.")
+    if mesmo_banco(url, endereco(RESERVA)):
+        print("O banco de TESTE é o mesmo do Supabase antigo (dados/supabase.txt, a reserva). Crie um projeto separado "
+              "no Supabase. Nada foi feito.")
         return 1
-    if alvo == "nuvem" and acao == "ensaio":
-        print("O ensaio é só no banco de teste (python migrar_ar.py ensaio). Nada foi feito.")
-        return 1
-    if alvo == "nuvem" and acao == "aplicar":
-        print("ATENÇÃO: isto grava a AR em todas as linhas do banco da NUVEM (o sistema de verdade).\n"
-              "As telas não mudam nesta fase. Faça um backup antes (fazer_backup.bat).")
-        if input("Para continuar, digite SIM: ").strip() != "SIM":
-            print("Nada foi feito.")
-            return 0
 
     os.environ["DATABASE_URL"] = url
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from sqlalchemy import inspect
-
     from app import ars
     from app.banco import agora, criar_tabelas, gravar_config, motor, proteger_tabelas, sessao
 
-    print(f"Banco: {'TESTE' if alvo == 'teste' else 'NUVEM'} · ação: {acao} · "
-          f"decisões: {json.dumps({**ars.PADRAO, **decisoes})}\n")
+    print(f"Banco: TESTE · ação: {acao} · decisões: {json.dumps({**ars.PADRAO, **decisoes})}\n")
     inicio = time.time()
-    if alvo == "teste":
-        criar_tabelas()      # o mesmo que a publicação da Fase 1 faz: tabela das ARs e a coluna tenant_id
-        proteger_tabelas()
-    elif not inspect(motor).has_table("tenants"):
-        print("A nuvem ainda não tem a tabela das ARs: publique a versão da Fase 1 antes. Nada foi feito.")
-        return 1
+    criar_tabelas()      # o mesmo que a publicação da Fase 1 faz: tabela das ARs e a coluna tenant_id
+    proteger_tabelas()
     with motor.connect() as con:
         if acao == "ensaio":
             ars.preencher(con, decisoes, gravar=False)

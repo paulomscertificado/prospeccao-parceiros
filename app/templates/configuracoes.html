@@ -463,7 +463,7 @@
     <input type="file" name="arquivo" accept=".xlsx" required aria-label="Arquivo da CNPJá">
     <button class="btn btn-primario">Importar lista</button></form>
   <p class="ajuda">Mesmo nome de uma lista que já existe = a lista é <b>atualizada</b> (as empresas antigas dela são trocadas pelas novas).
-    {% if config.NA_NUVEM %}Arquivos com mais de 4 MB não passam pela internet: no computador da plataforma, dê dois cliques em <code>importar_lista.bat</code>.{% endif %}</p>
+    {% if config.NA_NUVEM %}Arquivo de até 50 MB. Uma lista grande leva 1 a 2 minutos para entrar: espere a tela voltar.{% endif %}</p>
   {% endif %}
   {% if pode('configuracoes.alterar') %}
   <form method="post" action="/configuracoes/listas/receita" style="margin-top:12px">
@@ -478,7 +478,7 @@
 {% if config.NA_NUVEM %}<script>
 document.getElementById('form-lista')?.addEventListener('submit', ev => {
   const f = ev.target.querySelector('input[type=file]').files[0];
-  if (f && f.size > 4 * 1024 * 1024) { ev.preventDefault(); aviso('Arquivo grande demais para enviar pela internet. No computador da plataforma, dê dois cliques em importar_lista.bat.'); }
+  if (f && f.size > 50 * 1024 * 1024) { ev.preventDefault(); aviso('Arquivo grande demais: o limite é de 50 MB. Exporte a lista da CNPJá em partes (por estado, por exemplo) e importe cada parte com um nome diferente.'); }
 });
 </script>{% endif %}
 

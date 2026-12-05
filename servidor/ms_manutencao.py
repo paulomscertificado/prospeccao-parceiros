@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Manutenção programada do servidor (pedido da Maria em 28/11/2026: "crie uma agenda de manutenções programada,
+"""Manutenção programada do servidor (pedido de <responsável> em 28/11/2026: "crie uma agenda de manutenções programada,
 dentro do servidor, para sempre estar fazendo").
 
 Agenda (temporizadores do systemd, instalados pelo servidor/instalar_sistema.sh):
 
 - ms-manutencao.timer, todo domingo às 03:00 (modo "semanal"):
     1. cópias de segurança novas (Prospecção, WhatsApp Leads e licenças do Assinador);
-    2. todas as atualizações do Ubuntu (as de segurança o unattended-upgrades já instala todo dia, sem reiniciar);
+    2. todas as atualizações do Ubuntu (as de segurança o unattended-upgrades já instala todo dia às 05:00, sorteado
+       até 05:30: sem reiniciar o servidor, mas reinicia na hora o banco, o site, o WhatsApp Leads e o Assinador quando
+       muda uma biblioteca deles);
     3. limpeza: kernels antigos (só eles), pacotes baixados e registros do sistema acima de 1 GB;
     4. reinício SÓ quando precisa (sistema operacional novo ou serviço usando biblioteca antiga). Se alguém estiver
        publicando ou conectado no servidor, espera até 30 minutos; depois disso o reinício fica para o domingo seguinte;

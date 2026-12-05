@@ -37,12 +37,12 @@ Quer conhecer o sistema com dados de exemplo? Depois de criar o administrador, d
 **`popular_demo.bat`**. Ele cria leads, parceiros e vendas **fictícios**. Para apagar tudo depois:
 Configurações > LGPD e dados > **Apagar dados de demonstração**.
 
-### Sistema na internet (Vercel)
-O sistema está em **https://sistema.mscertificados.com.br** (desde 18/11/2026, no servidor próprio). É só abrir esse endereço
-no navegador, de qualquer lugar: não precisa do `iniciar.bat`. O passo a passo da publicação está em
-[`docs/deploy-vercel.md`](docs/deploy-vercel.md) (dois cliques em **`enviar_para_nuvem.bat`** levam seus dados).
-- **WhatsApp:** o computador com o **WhatsApp Leads** precisa ficar **ligado e aberto**. Ele é ligado ao site
-  uma vez só, pelo `ligar_nuvem.bat` da pasta `whatsapp-leads`.
+### Sistema na internet
+O sistema está em **https://sistema.mscertificados.com.br** (desde 18/11/2026, no servidor próprio, na Hostinger). É
+só abrir esse endereço no navegador, de qualquer lugar: não precisa do `iniciar.bat`. Como o servidor funciona e como
+publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinger.md).
+- **WhatsApp:** o **WhatsApp Leads** roda no mesmo servidor, sempre ligado: não precisa de computador ligado nem do
+  `ligar_nuvem.bat` (era assim até 17/11/2026).
 - Campanhas e buscas começam em **até 1 minuto** depois do clique (a tela mostra "Na fila").
 - Menu **Conversas**: todas as conversas do número conectado (lista à esquerda, conversa à direita), com
   busca por nome ou telefone. Escreva e aperte **Enter** para responder. **+ Nova mensagem** manda para qualquer
@@ -73,7 +73,7 @@ no navegador, de qualquer lugar: não precisa do `iniciar.bat`. O passo a passo 
   itálico embaixo; nos Dados da mensagem aparecem quando e quem apagou. Quando o **contato** apaga uma mensagem que ele
   mandou, ela também fica, com o aviso **🚫 Essa mensagem foi apagada pelo contato** (desde 24/11/2026). No celular do
   número, o próprio WhatsApp mostra só "Você apagou esta mensagem" (lá não dá para mudar). Leva alguns segundos (o
-  pedido vai ao computador do WhatsApp). Como no WhatsApp, só dá para apagar **até 2 dias depois do envio** e só as mensagens que saíram (não as que o contato mandou). O número precisa
+  pedido vai ao WhatsApp Leads, no servidor). Como no WhatsApp, só dá para apagar **até 2 dias depois do envio** e só as mensagens que saíram (não as que o contato mandou). O número precisa
   estar conectado pelo QR code: em modo teste a mensagem não sai de verdade, então não há o que apagar. A tela
   **API Oficial** (número oficial) não tem esse botão.
   **Fotos e áudios:** a foto (e a figurinha) aparece dentro da mensagem, como no WhatsApp; clique nela para abrir
@@ -114,7 +114,7 @@ no navegador, de qualquer lugar: não precisa do `iniciar.bat`. O passo a passo 
   lateral): a mesma tela do WhatsApp Leads, dentro do site. Mostra se o celular está conectado e
   tem os botões **Conectar com QR code**, **Usar modo teste**, **Pausar**, **Desligar** e as **regras de envio**.
   O QR code aparece ali mesmo, para ler com o celular. Os botões levam alguns segundos, porque quem faz a
-  conexão é o computador da MS (que precisa estar ligado com o WhatsApp Leads aberto).
+  conexão é o WhatsApp Leads, que roda no servidor do sistema.
 
 ## 3. O dia a dia
 
@@ -148,8 +148,8 @@ Menu > "Mostrar a Agenda de prospecção"). Para mostrar de novo: Configuraçõe
 ### Regras importantes (anti-spam e LGPD)
 - O sistema **nunca dispara mensagens sozinho**. Cada mensagem é enviada por uma pessoa.
 - Há **limites** de mensagens (por hora e, se ligado, por dia) e um **intervalo mínimo** entre mensagens para o mesmo
-  lead (Configurações). No WhatsApp, os limites valem para **cada número** conectado. **Desde 17/11/2026 (decisão da
-  Maria, que aceitou o risco de bloqueio) o WhatsApp não tem limite por dia: só 15 por hora por número**, com as
+  lead (Configurações). No WhatsApp, os limites valem para **cada número** conectado. **Desde 17/11/2026 (decisão de
+  `<responsável>`, que aceitou o risco de bloqueio) o WhatsApp não tem limite por dia: só 15 por hora por número**, com as
   pausas entre uma mensagem e outra; no WhatsApp Leads o limite diário ficou em 300 (Regras de envio).
 - **Proteção dos números de WhatsApp contra bloqueio:** o teto de **contatos frios por número por dia** (era 20;
   mensagem para quem nunca conversou com a MS) está **desligado desde 17/11/2026** (Configurações > Geral, 0 = sem
@@ -478,9 +478,9 @@ separada da Receita. Exemplo: "contabilidades e adm cond PE & MG".
 - **Segmentos:** o sistema separa as empresas da lista pela atividade (contabilidade, administradora de condomínio...).
   As que não se encaixam em nenhum segmento aparecem em **"Da lista, sem segmento definido"**.
 - **Importar ou atualizar uma lista:** Configurações > Integrações > **Listas de empresas**: dê o nome e escolha o
-  arquivo. Mesmo nome = a lista é atualizada. Só entram empresas **ativas**.
-  Arquivo com mais de 4 MB (como a lista de 24 MB): no computador da MS, arraste o arquivo em cima do
-  **`importar_lista.bat`** e confirme o nome.
+  arquivo. Mesmo nome = a lista é atualizada. Só entram empresas **ativas**. Arquivo de até **50 MB** (desde
+  04/12/2026; antes eram 4 MB): a lista de 24 MB também entra por aqui e pode levar alguns minutos. O
+  `importar_lista.bat` do computador não mexe no sistema na internet (só na cópia deste computador, com `--local`).
 - **Esconder a base da Receita:** no mesmo lugar, botão "Esconder a base da Receita". Os usuários passam a ver só as
   listas. Nada é apagado e dá para mostrar de novo.
 - **Celular:** a Receita e a CNPJá guardam o celular sem o 9 da frente (ex.: (81) 9888-7777). O sistema coloca o 9
@@ -657,8 +657,8 @@ situação "Ponto fora dos avisos", mas não entram em nenhuma campanha, nem no 
 ponto **GILBERTO CONTABIL** está fora dos avisos desde 26/11/2026.
 
 **Piloto de 13/11/2026 a 01/01/2027:** a campanha **"Renovação – piloto"** leva todos os clientes da planilha que vencem
-até 31/12, com os avisos já marcados (12, 6, 3 e 1 dia antes, a partir das 10h, WhatsApp com a arte pelo número do
-Paulo Lucas, e-mail ~2 h depois). A partir de 01/01/2027 a campanha automática do dia assume (importe o relatório de
+até 31/12, com os avisos já marcados (12, 6, 3 e 1 dia antes, a partir das 10h, WhatsApp com a arte pelo número de
+quem assina a Renovação, e-mail ~2 h depois). A partir de 01/01/2027 a campanha automática do dia assume (importe o relatório de
 renovação novo antes, para entrarem os clientes de janeiro).
 
 **Como funciona:**
@@ -677,7 +677,7 @@ renovação novo antes, para entrarem os clientes de janeiro).
   WhatsApp nem e-mail na planilha. O quadro 3 diz quantos ficam de fora e por quê.
 - **Datas:** 30, 15, 5 e 1 dia antes do vencimento. Quem entra mais tarde começa pelo aviso que combina com os
   **dias que faltam** (ex.: com 12, 6, 3 e 1 dia, quem vence amanhã recebe só o **Último aviso**, nunca o 1º; faltando
-  2 ou 3 dias, o **Faltam poucos dias**). Esse primeiro aviso se apresenta como o 1º ("Olá, Paula! Aqui é Thamires,
+  2 ou 3 dias, o **Faltam poucos dias**). Esse primeiro aviso se apresenta como o 1º ("Olá, Paula! Aqui é Carla,
   da Grupo Certy. Último aviso: ...", com a marca de quem montou a campanha) e traz a frase do SAIR; depois vêm só os
   seguintes que ainda cabem (nunca em dias seguidos). Aviso que atrasou (número desconectado, fila parada) também sai com o texto dos dias que faltam no
   dia em que sai, e os avisos repetidos são cancelados sozinhos. Aviso que cairia no sábado ou no domingo vem para a sexta antes;
@@ -713,10 +713,10 @@ renovação novo antes, para entrarem os clientes de janeiro).
 - **Arte do aviso:** cada aviso vai com a **arte do site** (mscertificados.com.br/interno/aviso-vencimento)
   preenchida com os dados do cliente: e-CNPJ ou e-CPF, A1 ou A3, razão social ou nome, CNPJ ou CPF, a data de
   vencimento e quantos dias faltam. No WhatsApp a arte vai como imagem e o texto como legenda, **para todos os
-  clientes**, também quem nunca conversou com a MS (decisão da Maria em 12/11/2026, ciente do risco maior de bloqueio
+  clientes**, também quem nunca conversou com a MS (decisão de `<responsável>` em 12/11/2026, ciente do risco maior de bloqueio
   do número). O e-mail do mesmo aviso leva a mesma arte. Quem tem vários certificados recebe a lista no texto, sem a
-  arte. Quem desenha a arte é o **computador do WhatsApp Leads**, que precisa do **Google Chrome instalado** e de
-  internet. Se a arte falhar, o aviso sai só com o texto e a tela Renovação avisa. Mudou a arte no site? Em até 6
+  arte. Quem desenha a arte é o **WhatsApp Leads**, no servidor, com o **Google Chrome** (instalado pelo
+  `instalar_servidor.sh`). Se a arte falhar, o aviso sai só com o texto e a tela Renovação avisa. Mudou a arte no site? Em até 6
   horas os avisos já saem com a arte nova. Para desligar: quadro 4, opção **Arte do aviso junto**.
 - **Arte de cada marca (campo "Endereço da arte do aviso", quadro 4):** cada marca tem a sua página da arte, com o
   logo e as cores dela (uma cópia da ferramenta de aviso do site da MS, com os mesmos campos). Quem coloca ou troca o
@@ -781,7 +781,7 @@ limite dela espera sozinha, sem segurar as outras.
 
 ### Quem assina e envia a campanha
 
-Quem **cria a campanha** assina as mensagens ("Sou Paulo, da MS..." e a assinatura do e-mail) e é por **o WhatsApp
+Quem **cria a campanha** assina as mensagens ("Sou Carla, da MS..." e a assinatura do e-mail) e é por **o WhatsApp
 e o e-mail dessa pessoa** que elas saem. Uma empresa que já estava com outro vendedor na ficha, mas com quem
 ninguém conversou ainda, passa para quem criou a campanha (fica anotado no histórico do lead). Se o outro vendedor
 já conversou com ela, ela continua com ele.
@@ -802,7 +802,7 @@ como **"MODO TESTE (não chega de verdade)"**, e a página da campanha mostra um
 
 Muitos e-mails da base da Receita estão desatualizados. O sistema tira esses endereços das campanhas sozinho:
 
-- **Antes de enviar**, confere se o domínio do e-mail existe e recebe e-mails (ex.: `jaci@jacicontabilpe.com.br`,
+- **Antes de enviar**, confere se o domínio do e-mail existe e recebe e-mails (ex.: `contato@contabil-fechada.exemplo.com.br`,
   cujo domínio não existe). Esse e-mail nem sai.
 - **Depois de enviar**, a cada 5 minutos lê as mensagens de devolução que chegam na caixa ("Endereço não
   encontrado", "Undeliverable", "Mail delivery failed"). O e-mail daquele lead é marcado como **não existe**.
@@ -821,7 +821,7 @@ Muitos e-mails da base da Receita estão desatualizados. O sistema tira esses en
   empurradas para hoje em diante (o intervalo entre eles continua igual), e o e-mail que tinha voltado é reenviado
   hoje para o endereço novo. Se o endereço novo também não existir, o sistema avisa e não salva.
 
-Obs.: a conferência do domínio não descobre se uma caixa específica existe (ex.: `fulano@hotmail.com`). Isso
+Obs.: a conferência do domínio não descobre se uma caixa específica existe (ex.: `fulano@exemplo.com.br`). Isso
 só se sabe quando a devolução chega, e aí o sistema tira o e-mail sozinho.
 
 ### Consulta Assertiva (telefones, e-mails e sócios por CNPJ, CPF, telefone, e-mail ou nome)
@@ -971,7 +971,7 @@ campanhas a equipe tem e mostra o botão **Ver as campanhas da equipe** (26/11/2
 
 Crie usuários em **Configurações > Usuários** (o perfil padrão é Funcionário MS).
 
-**Troca de senha no primeiro login** (pedido da Maria em 26/11/2026): a senha que o administrador cria para alguém
+**Troca de senha no primeiro login** (pedido de `<responsável>` em 26/11/2026): a senha que o administrador cria para alguém
 (**+ Nova pessoa**, ou **Nova senha** em **Editar**) é **provisória**. Logo depois de entrar com ela (e do código do
 celular, para administrador e gestor), a pessoa vê a tela **Troque a sua senha** e só abre o sistema depois de criar
 uma senha só dela: mínimo 8 caracteres, com letras e números, e diferente da que recebeu. Vale para todos os papéis
@@ -979,7 +979,7 @@ uma senha só dela: mínimo 8 caracteres, com letras e números, e diferente da 
 Usuários, quem ainda não trocou aparece com o selo **troca a senha no login**. Quem já usava o sistema não precisa
 trocar; quem tinha sido cadastrado e ainda não tinha entrado troca no primeiro login.
 
-**Admin master:** quem criou o sistema (na MS, o **Paulo Marinho**) aparece com o selo **admin master**. Só ele cria ou
+**Admin master:** quem criou o sistema (na MS, `<dono do sistema>`) aparece com o selo **admin master**. Só ele cria ou
 promove administradores e dá permissões de administração. O cadastro, a senha e o código do celular dele só ele muda; os
 dos outros administradores, só ele também. Ninguém muda o próprio papel, a própria equipe nem as próprias permissões.
 
@@ -1028,10 +1028,12 @@ O e-mail de cada pessoa precisa ser do **domínio da marca** dela (Configuraçõ
 chaves (CNPJá), a base da Receita e as listas importadas são da plataforma: só o admin master muda.
 A arte do aviso de vencimento (Renovação) é a do site da MS: só a AR MS manda; as outras marcas mandam só o texto.
 
-**Dados de uma marca (LGPD):** para entregar os dados a uma marca, dois cliques em **exportar_ar.bat** (pede o
-apelido da marca e uma senha; o arquivo fechado fica em `dados\exportacoes`; mande a senha por outro caminho). Para
-apagar uma marca que saiu da plataforma, **apagar_ar.bat**, que só funciona depois de exportar no mesmo dia e pede para
-digitar o apelido e SIM. A AR MS nunca é apagada por ele.
+**Dados de uma marca (LGPD):** para entregar os dados a uma marca, dois cliques em **exportar_ar.bat** no computador
+que tem o acesso ao servidor, opção **2 = sistema na internet** (pede o apelido da marca e uma senha; ele entra no
+servidor, exporta lá e traz o arquivo fechado para `dados\exportacoes`; mande a senha por outro caminho). Para apagar
+uma marca que saiu da plataforma, **apagar_ar.bat**, opção 2, que só funciona depois de exportar no mesmo dia e pede
+para digitar o apelido e SIM. A AR MS nunca é apagada por ele. A opção 1 (padrão) usa o banco de teste. Até
+04/12/2026 a opção da internet mexia no banco antigo, de reserva, e não no sistema no ar.
 
 ### Configurações organizadas por assunto
 
@@ -1099,7 +1101,7 @@ segurança ou peça ajuda ao suporte. A opção 2 muda só a cópia do sistema q
 internet. (Até 26/11/2026 a opção 1 mudava o banco antigo, de antes da mudança para o servidor, e a senha do sistema
 na internet continuava a mesma.)
 
-**Regra da MS: cada usuário tem o seu disparo** (pedido da Maria em 13/11/2026). Os disparos de uma pessoa nunca
+**Regra da MS: cada usuário tem o seu disparo** (pedido de `<responsável>` em 13/11/2026). Os disparos de uma pessoa nunca
 saem pelo WhatsApp ou pelo e-mail de outra pessoa: o **e-mail** sai só pelo do cadastro dela (**Contas de e-mail**); o
 **WhatsApp**, pelo número dela ou por um que outra pessoa **compartilhou** com ela. Ser administrador não muda isso.
 Sem e-mail ou número, os disparos dela esperam e ela recebe um aviso para cadastrar.
@@ -1126,7 +1128,7 @@ nunca é usado para os disparos de outras pessoas, mesmo compartilhado (ele é d
 valendo para a MS inteira.
 
 **Gestor com o domínio da própria empresa:** o gestor (e o administrador) pode cadastrar um e-mail de outro domínio,
-por exemplo joao@contabiljoao.com.br. Em **Contas de e-mail**:
+por exemplo joao@contabil.exemplo.com.br. Em **Contas de e-mail**:
 1. Em **Onde fica este e-mail?**, escolha **Google Workspace** ou **Outro provedor** (Microsoft 365, Hostinger,
    Locaweb, servidor próprio...).
 2. Outro provedor: copie do painel do provedor o **servidor de envio (SMTP)** e a porta (quase sempre 587 ou 465) e
@@ -1184,40 +1186,42 @@ permissão, a conta para de enviar na hora.
 | "Aguardando: o toque anterior desta empresa ainda não saiu" | O toque anterior da empresa está parado (atrasado mais de 2 dias ou sem WhatsApp). Envie o anterior na Minha fila ou cancele-o: os próximos voltam a sair sozinhos |
 | "Nenhum cliente para avisar agora" (Renovação) | Ninguém com certificado vencendo nos próximos 30 dias fora de campanha. Importe o relatório de renovação mais recente |
 | "Não achei a coluna Vencimento na planilha" | O arquivo não é o Relatório de renovação. Exporte de novo no sistema da certificadora e importe o .xlsx |
-| "Avisos saíram sem a arte" (Renovação) | O computador do WhatsApp Leads não conseguiu desenhar a arte. Confira se o **Google Chrome** está instalado nele e se a internet está funcionando |
+| "Avisos saíram sem a arte" (Renovação) | O WhatsApp Leads (no servidor) não conseguiu desenhar a arte. Avise quem cuida do sistema: o motivo aparece em `journalctl -u whatsapp-leads` (o **Google Chrome** do servidor é instalado pelo `instalar_servidor.sh`) |
 | Cliente da Renovação "Sem WhatsApp e sem e-mail" | A planilha não tem celular nem e-mail dele. Corrija o cadastro no sistema da certificadora e importe o relatório de novo |
 | "Sai sozinho depois do WhatsApp desta empresa" | Empresas novas: o e-mail espera o WhatsApp da mesma empresa sair primeiro (o WhatsApp tem prioridade). Não precisa fazer nada |
 | E-mail "[Prospecção MS] ⚠️ ..." | Aviso automático de problema: o próprio e-mail diz o que fazer. Quando resolver, chega o "✅ Resolvido" |
-| (site na internet) "O computador com o WhatsApp Leads está desligado" | Ligue o computador e abra o `iniciar.bat` do WhatsApp Leads; em até 1 minuto volta |
-| (site na internet) Campanha ou busca parada em "Na fila" | Espere 1 minuto. Se continuar, avise o suporte: o agendador da Vercel (Cron Jobs) pode estar desligado |
+| (site na internet) "O computador com o WhatsApp Leads está desligado" | O WhatsApp Leads do servidor não está respondendo: avise quem cuida do sistema (no servidor: `systemctl status whatsapp-leads`). A conferência diária do servidor (07:15) também tenta religar. Não abra o WhatsApp Leads em outro computador |
+| (site na internet) Campanha ou busca parada em "Na fila" | Espere 1 minuto. Se continuar, avise quem cuida do sistema: o relógio do servidor (`prospeccao-relogio`) pode estar parado |
 | A IA não escreve as mensagens | Sem a chave da IA, o sistema usa os templates. Veja `docs/configuracao.md` |
 
 **Seus dados ficam na pasta `dados/`. Não apague essa pasta.** Faça cópia dela de vez em quando (backup).
 
-**Cópia de segurança do sistema na internet:** todo dia, a partir do meio-dia, este computador guarda sozinho uma
-cópia do banco da nuvem em `dados\backups` (ficam os últimos 14 dias). Desde novembro/2026 a cópia sai
-**criptografada** (ninguém abre sem a senha) e é **aberta e conferida** logo depois de feita.
-- **A senha das cópias** fica no arquivo `dados\senha_backup.txt` (criado sozinho no primeiro backup).
-  **Guarde uma cópia dessa senha fora do computador** (gerenciador de senhas, cofre ou papel guardado): sem ela,
-  nenhuma cópia abre. Não mande essa senha por e-mail nem WhatsApp.
-- **Cópia fora do computador:** instale o **Google Drive para computador** (entrando com o e-mail da MS). A partir
-  daí cada backup também vai sozinho para `Meu Drive\Backup Sistema MS\Prospeccao` (configurado em 11/2026). Se o computador quebrar, as cópias
-  estão lá.
-- O sistema da nuvem fica sabendo de cada backup e manda um e-mail de aviso se ficar mais de 3 dias e meio sem.
+**Cópia de segurança do sistema na internet:** é feita no **servidor**, todo dia às **06:10** (Prospecção) e às
+**06:30** (WhatsApp Leads), **criptografada** (ninguém abre sem a senha) e **aberta e conferida** logo depois de
+feita; o servidor guarda as 14 mais novas. O computador que publica o sistema **baixa** as cópias do dia (de hora em
+hora, a partir das 08:15) para `dados\backups` e para o Google Drive (`Meu Drive\Backup Sistema MS`). Detalhes em
+[`docs/migracao-hostinger.md`](docs/migracao-hostinger.md), "Cópias fora do servidor".
+- **A senha das cópias** fica no servidor e precisa estar guardada também **fora dele** (gerenciador de senhas,
+  cofre ou papel guardado): sem ela, nenhuma cópia abre. Não mande essa senha por e-mail nem WhatsApp.
+- Cópia atrasada: a conferência diária do servidor (07:15) e os avisos por e-mail avisam.
+- **Cópia na hora** (antes de uma mudança arriscada): peça a quem cuida do sistema (no servidor:
+  `systemctl start prospeccao-copia`). O `fazer_backup.bat` do computador não faz mais cópia: até 04/12/2026 ele
+  copiava o banco antigo, de reserva, e não o sistema no ar.
+- **Voltar uma cópia** (só em emergência: dados apagados por engano): dois cliques em `restaurar_backup.bat`, no
+  computador que tem o acesso ao servidor, opção **1 = sistema na internet**. Ele entra no servidor, para o site, o
+  relógio e o WhatsApp Leads, mostra as cópias de lá e, depois de você digitar SIM, **apaga o que está hoje no
+  sistema** e coloca a cópia escolhida; no fim religa tudo. A opção 2 volta a cópia só no banco deste computador
+  (`dados/banco.db`), para olhar uma cópia antiga sem mexer no sistema no ar.
 
-Para fazer uma cópia na hora: dois cliques em `fazer_backup.bat`. Só em emergência (dados apagados por engano):
-`restaurar_backup.bat` volta uma cópia (deste computador ou do Google Drive). Ele apaga o que está hoje no sistema
-e pede para digitar SIM. Num computador novo, ele pede a senha das cópias.
-
-**Avisos por e-mail quando algo para:** o sistema da nuvem confere tudo a cada 5 minutos e manda um e-mail para os
-administradores quando: o computador do WhatsApp Leads para de responder (mais de 15 minutos), um número de WhatsApp
+**Avisos por e-mail quando algo para:** o sistema confere tudo a cada 5 minutos e manda um e-mail para os
+administradores quando: o WhatsApp Leads (no servidor) para de responder (mais de 15 minutos), um número de WhatsApp
 em uso fica desconectado (mais de 15 minutos), os e-mails da fila não saem, uma rotina dá erro 3 vezes seguidas, o
 banco chega a 80% do tamanho, o backup fica dias sem ser feito ou o agendador fica parado (o aviso chega quando ele
 volta). Também confere o **servidor de licenças do Assinador MS** (desde 26/11/2026): se ele não responder em duas
 conferências seguidas (uns 10 minutos), o aviso vai só para a MS (o Admin Master e os administradores da AR MS), nunca
 para as outras marcas. Enquanto ele estiver fora, quem já entrou no Assinador continua assinando por até 72 horas, mas
-ninguém consegue entrar na conta nem renovar a licença. Quando a nuvem passar a chamar o sistema a cada minuto (plano Pro da Vercel), também avisa se ela ficar mais
-de 10 minutos sem chamar: aí o computador da MS cobre como reserva. Quem está fazendo as filas andarem aparece em
+ninguém consegue entrar na conta nem renovar a licença. Quem chama o sistema a cada minuto é o relógio do servidor (o relógio de reserva do computador está desligado desde
+02/12/2026). Quem está fazendo as filas andarem aparece em
 **Configurações > Integrações**, na linha "Relógio das filas". Vem um lembrete a cada 12 horas enquanto o problema durar e outro e-mail quando volta ao normal. O aviso
 também aparece no sino. Quem recebe: os administradores, ou a lista em **Configurações > Geral > Avisos e
 LGPD > "Quem recebe os avisos de problema"**. Para testar: **Configurações > Integrações > Mandar e-mail de teste do aviso**.

@@ -101,6 +101,17 @@ cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 EOF
+# A atualização diária reinicia na hora o que usa uma biblioteca trocada (needrestart): banco, site, WhatsApp Leads e
+# Assinador. No horário do Ubuntu (06:00, sorteado até 07:00) ela caía nas cópias das 06:10, 06:15 e 06:30 (02/12 e
+# 04/12/2026): passa para 05:00, sorteado até 05:30, longe do teste de restauração das 04:40 e das cópias.
+install -d /etc/systemd/system/apt-daily-upgrade.timer.d
+cat > /etc/systemd/system/apt-daily-upgrade.timer.d/ms.conf <<'EOF'
+[Timer]
+OnCalendar=
+OnCalendar=*-*-* 05:00
+RandomizedDelaySec=30min
+EOF
+systemctl daemon-reload
 install -d /etc/systemd/journald.conf.d
 printf '[Journal]\nSystemMaxUse=500M\n' > /etc/systemd/journald.conf.d/ms.conf
 systemctl restart systemd-journald

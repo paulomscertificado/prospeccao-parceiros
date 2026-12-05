@@ -1,11 +1,12 @@
-"""Importa uma lista de empresas exportada da CNPJá (.xlsx) direto no banco da NUVEM (Supabase).
+"""Importa uma lista de empresas exportada da CNPJá (.xlsx) no banco DESTE computador (dados/banco.db).
 
-A tela Configurações > Integrações > Listas também importa, mas pela internet só passam arquivos de até 4 MB
-(limite da Vercel). Para listas grandes, use este programa no computador da MS.
+No sistema na internet a lista entra pela tela Configurações > Integrações > Listas de empresas: desde 04/12/2026 o
+servidor aceita arquivos de até 50 MB (o limite de 4 MB era da Vercel), e o banco do sistema só aceita conexões do
+próprio servidor. Até 04/12/2026 este programa gravava no banco do dados/supabase.txt, o Supabase antigo de reserva,
+e dizia que a lista estava no sistema.
 
-Uso: dois cliques em importar_lista.bat (ou arraste o arquivo .xlsx em cima dele).
-     python importar_lista.py "C:\\caminho\\arquivo.xlsx" "nome da lista" [--local]
---local: importa no banco deste computador (dados/banco.db) em vez da nuvem.
+Uso: python importar_lista.py "C:\\caminho\\arquivo.xlsx" "nome da lista" --local
+Sem o --local (dois cliques em importar_lista.bat) ele só explica isso.
 """
 
 import sys
@@ -16,6 +17,9 @@ from sqlalchemy.orm import sessionmaker
 
 from app import bases_importadas, config, modelos  # noqa: F401  (registra as tabelas)
 from app.banco import Base
+
+PELA_TELA = ("No sistema na internet, a lista entra pela tela: Configurações > Integrações > Listas de empresas "
+             "(arquivo de até 50 MB, como a lista de 24 MB).")
 
 
 def perguntar(texto: str, padrao: str = "") -> str:
@@ -29,6 +33,10 @@ def main() -> int:
     print("=" * 60)
     print(" Importar lista de empresas da CNPJá")
     print("=" * 60)
+    if not local:
+        print(f"\n{PELA_TELA}\n\nPara importar só na cópia deste computador: "
+              "python importar_lista.py \"arquivo.xlsx\" \"nome da lista\" --local\nNada foi feito.")
+        return 1
     caminho = argumentos[0] if argumentos else perguntar("Arraste aqui o arquivo .xlsx da CNPJá e aperte Enter")
     arquivo = Path(caminho.strip().strip('"'))
     if not arquivo.is_file() or arquivo.suffix.lower() != ".xlsx":
@@ -36,17 +44,8 @@ def main() -> int:
         return 1
     nome = argumentos[1] if len(argumentos) > 1 else perguntar("Nome da lista", "contabilidades e adm cond PE & MG")
 
-    if local:
-        from app.banco import motor
-        destino, onde = motor, "neste computador"
-    else:
-        from fazer_backup import endereco_da_nuvem, motor_da_nuvem
-
-        endereco = endereco_da_nuvem()
-        if not endereco:
-            print("\nNão encontrei o endereço do banco da nuvem (dados/supabase.txt). Nada foi feito.")
-            return 1
-        destino, onde = motor_da_nuvem(endereco), "na nuvem"
+    from app.banco import motor
+    destino, onde = motor, "neste computador"
     Base.metadata.create_all(destino, tables=[bases_importadas.BaseDados.__table__,
                                               bases_importadas.EmpresaBase.__table__])
     print(f"\nLendo {arquivo.name} (pode levar 1 a 2 minutos)...")
@@ -64,7 +63,8 @@ def main() -> int:
         print(f"  {resumo['inativas']} inativas/suspensas ficaram de fora")
     if resumo["repetidas"]:
         print(f"  {resumo['repetidas']} repetidas ignoradas")
-    print("\nAgora ela aparece para escolher em Nova campanha e em Encontrar novos parceiros.")
+    print("\nNa cópia deste computador (iniciar.bat), ela aparece para escolher em Nova campanha e em Encontrar novos "
+          f"parceiros. {PELA_TELA}")
     return 0
 
 

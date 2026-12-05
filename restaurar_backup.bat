@@ -9,7 +9,7 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
 )
-rem Volta uma copia de seguranca para o banco da nuvem (so em emergencia)
+rem Volta uma copia de seguranca (so em emergencia). Opcao 1 = sistema na internet: entra no servidor e volta la.
 ".venv\Scripts\python.exe" -W ignore restaurar_backup.py
 echo.
 pause

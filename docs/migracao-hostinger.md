@@ -2,7 +2,7 @@
 
 Decidido em 17/11/2026 (doc "Plano Hostinger – servidor próprio do sistema",
 https://claude.ai/artifact/BV6pabhv1V2thY3Eh8Xyg4): o sistema inteiro (site, banco e WhatsApp Leads) sai da Vercel,
-do Supabase e do computador da MS e vai para um Hostinger VPS KVM 2 no Brasil. A Maria pediu a migração na noite de
+do Supabase e do computador da MS e vai para um Hostinger VPS KVM 2 no Brasil. `<responsável>` pediu a migração na noite de
 **17/11/2026, a partir das 22h**: as etapas 0 a 3 do plano numa noite só, com um ponto de decisão antes da virada. A
 Vercel e o Supabase ficam intactos, de reserva, por 30 dias (etapa 4).
 
@@ -15,9 +15,13 @@ Tudo que roda está em `servidor/` (testes em `testes/test_servidor_hostinger.py
 | `migrar_banco.sh <arquivo>` | servidor (root) | Copia o Supabase inteiro (pg_dump/pg_restore, só lê o Supabase) e confere as linhas tabela por tabela (`conferir_contagens.py`). Recusa se o servidor já for o sistema em uso |
 | `modo_ensaio.sh ligar/desligar` | servidor (root) | Bloqueia a saída de e-mail (SMTP/IMAP) enquanto o oficial ainda é a Vercel |
 | `redefinir_senha.sh [--conferir]` | servidor (root, com terminal) | Senha nova (provisória) para um usuário do sistema no ar: o `redefinir_senha.py` como o usuário `prospeccao`, com as configurações do site. É o que a opção 1 do `redefinir_senha.bat` roda por `ssh -t` (26/11/2026). `--conferir` só abre o banco |
+| `restaurar_backup.sh [--conferir]` | servidor (root, com terminal) | Volta uma cópia de segurança no banco do sistema no ar: para o relógio, o WhatsApp Leads e o site, roda o `restaurar_backup.py --aqui` como o usuário `prospeccao`, com as configurações do site, e religa o que estava ligado. É o que a opção 1 do `restaurar_backup.bat` roda por `ssh -t` (04/12/2026). `--conferir` só abre o banco e conta as cópias |
+| `dados_da_marca.sh exportar\|apagar <apelido>` | servidor (root, com terminal) | LGPD: exporta ou apaga os dados de uma marca (AR) no banco do sistema no ar (`exportar_ar.py`/`apagar_ar.py`, como o usuário `prospeccao`). É o que a opção 2 do `exportar_ar.bat` e do `apagar_ar.bat` roda por `ssh -t` (04/12/2026) |
+| `com_configuracoes.py` | servidor (usuário `prospeccao`) | Carrega as configurações do site (`/etc/prospeccao/ambiente`) antes de rodar `restaurar_backup.py`, `exportar_ar.py` ou `apagar_ar.py`: sem elas o programa abriria outro banco |
 | `prospeccao*.service/.timer`, `whatsapp-leads-copia.*`, `Caddyfile.modelo` | servidor | Site (uvicorn em 127.0.0.1:8001, `api.index:app`), relógio a cada minuto (`/api/cron`), cópias diárias 06:10 e 06:30 |
 | `pc/preparar_migracao.py <endereço>` | computador da MS | Monta as configurações em `dados/migracao/` (tem senhas; só mostra nomes) |
 | `pc/enviar_codigo.sh <IP> [versão]` | computador com a chave do servidor (Git Bash) | Manda o código sem os dados: a `main` do GitHub e, se a pasta dele estiver ao lado, o WhatsApp Leads. Também é o jeito de publicar depois da virada (02/12/2026: mostra o que entra no ar e guarda a versão anterior) |
+| `pc/entrar_no_servidor.py` | computador com a chave do servidor | Entra no servidor por `ssh -t` (`SERVIDOR_IP` do `dados/agendador.txt` e a chave `~/.ssh/ms_servidor`) para o `restaurar_backup.bat`, o `exportar_ar.bat` e o `apagar_ar.bat`, e traz o arquivo exportado (`scp`) |
 | `pc/enviar_configuracao.sh <IP>` | computador da MS (Git Bash) | Põe as configurações no servidor e apaga `dados/migracao` daqui |
 | `pc/enviar_whatsapp_dados.sh <IP>` | computador da MS (Git Bash) | Na virada: leva banco, sessões e mídias do WhatsApp Leads (recusa se o daqui estiver ligado) |
 | `pc/chamar_cron_servidor.ps1` | computador das cópias (o da MS; desde 02/12/2026, o que publica) | Nova versão do `dados/chamar_cron.ps1` depois da virada: não religa o WhatsApp Leads, baixa as cópias do servidor para o Drive; relógio de reserva só com `CRON_SECRET` (desligado desde 02/12/2026) |
@@ -37,7 +41,7 @@ O banco do Supabase é PostgreSQL 17.11, 47 tabelas, 140 MB, sem funções, gati
 schema public: a cópia por `pg_dump`/`pg_restore` é exata (sequências inclusive). O `pg_dump` usa o modo "Session pooler"
 (porta 5432 do mesmo endereço; o "Transaction pooler" da porta 6543 não serve para isso).
 
-## O que a Maria faz (antes das 22h; quanto antes, melhor)
+## O que `<responsável>` faz (antes das 22h; quanto antes, melhor)
 
 1. Contratar na Hostinger o **VPS KVM 2 por 24 meses**: local **Brasil**, sistema **Ubuntu 24.04** sem painel (o da MS veio com o **Ubuntu 26.04**, Python 3.14: funcionou igual). Criar a
    senha de root e guardar só com ela. Colar a chave SSH (está no doc do plano e em
@@ -62,12 +66,14 @@ bash servidor/pc/enviar_configuracao.sh IP
 ssh -i ~/.ssh/ms_servidor root@IP "bash /opt/prospeccao/servidor/modo_ensaio.sh ligar && bash /opt/prospeccao/servidor/instalar_sistema.sh ENDERECO && bash /opt/prospeccao/servidor/migrar_banco.sh /root/migracao/supabase_sessao.url"
 ```
 
-Servidor da MS (17/11/2026): **srv2170631.hstgr.cloud** (IP 187.53.121.102), o endereço escolhido pela Maria. Desde
-18/11/2026 o endereço do sistema é **https://sistema.mscertificados.com.br** (registro A na Cloudflare, proxy desligado);
-o srv2170631 e o da Vercel levam para ele (`instalar_sistema.sh sistema.mscertificados.com.br srv2170631.hstgr.cloud`). Ensaio
+Servidor da MS (17/11/2026): **`<nome do servidor na Hostinger>`** (IP `<IP do servidor>`), o endereço escolhido por
+`<responsável>`. Os valores de verdade ficam na ficha da pasta pai (`Claude code/CLAUDE.md`), fora do git: este
+repositório é público. Desde 18/11/2026 o endereço do sistema é **https://sistema.mscertificados.com.br** (registro A
+na Cloudflare, proxy desligado); o nome do servidor e o da Vercel levam para ele
+(`instalar_sistema.sh sistema.mscertificados.com.br <nome do servidor na Hostinger>`). Ensaio
 feito na mesma noite: 47 tabelas iguais (226.098 linhas), cadeado e arte da Renovação funcionando.
 
-Depois: `https://ENDERECO/login` abre com cadeado; a Maria pode entrar e **só olhar** (Dashboard, Leads, Renovação,
+Depois: `https://ENDERECO/login` abre com cadeado; `<responsável>` pode entrar e **só olhar** (Dashboard, Leads, Renovação,
 Conversas). Com o modo ensaio o servidor não manda nem lê e-mail, o relógio e o WhatsApp Leads do servidor estão
 desligados, mas ações como "Buscar agora" (créditos da CNPJá) ainda gastariam de verdade: não clicar. Teste da arte:
 
@@ -88,7 +94,7 @@ Se o Chrome reclamar de "sandbox": acrescentar `ARTE_CHROME_EXTRA=--no-sandbox` 
 | 22:40 | **Portão da virada** (lista abaixo) | Tudo marcado; senão, voltar (plano A) |
 | 22:55 | **Endereço antigo leva para o novo:** na `main`, `vercel.json` = `servidor/vercel_redirecionar.json` com o endereço; commit e push | Vercel "Ready"; o endereço antigo responde 307 para o novo |
 | 23:05 | **Cópias:** `.venv/Scripts/python.exe servidor/pc/baixar_copias.py` (depois da 1ª cópia do servidor; rodar `systemctl start prospeccao-copia whatsapp-leads-copia` no servidor para ter uma já) | Arquivos de hoje em `dados/backups`, `whatsapp-leads/dados/backups` e no Google Drive |
-| 23:10 | Maria avisa a equipe | |
+| 23:10 | `<responsável>` avisa a equipe | |
 
 Parar o WhatsApp Leads deste computador (PowerShell):
 
@@ -98,7 +104,7 @@ Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.Co
 
 Portão da virada (todos):
 - [ ] contagens iguais (passo 22:05);
-- [ ] a Maria entra no site novo com senha e código;
+- [ ] `<responsável>` entra no site novo com senha e código;
 - [ ] Dashboard, Leads, Renovação e Conversas abrem com os dados de hoje;
 - [ ] tela WhatsApp: os números conectados;
 - [ ] Renovação, área de teste: um aviso "[TESTE]" chega no WhatsApp e no e-mail de quem testa, com a arte;
@@ -119,9 +125,9 @@ Portão da virada (todos):
 ## Como foi a virada (17/11/2026)
 
 Feita na mesma noite do ensaio, das 23:28 às 23:45, com o portão completo: cópia final igual (47 tabelas, 226.098
-linhas), WhatsApp Leads no servidor (principal e Lucas Pinheiro em modo teste, Maria Eduarda conectado, Paulo Lucas
+linhas), WhatsApp Leads no servidor (o principal e mais um número em modo teste, um terceiro conectado e um quarto
 desconectado de propósito por causa da restrição do WhatsApp), relógio sem falha, e-mail conferido entrando no SMTP e
-no IMAP sem enviar nada (o teste da Renovação não rodou: quem assina, o Paulo Lucas, não tem conta de e-mail, e a MS
+no IMAP sem enviar nada (o teste da Renovação não rodou: quem assina não tem conta de e-mail, e a MS
 estava sem número de verdade conectado), arte desenhada no servidor. Endereço antigo redirecionando (307) desde 23:45.
 Ajustes da noite: Caddy não ligava (arquivo de registro criado pelo root; corrigido no `instalar_sistema.sh`), faltava
 o ffmpeg (instalado; agora no `instalar_servidor.sh`) e o CRON_SECRET foi trocado no servidor e no `dados/agendador.txt`
@@ -130,8 +136,11 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
 ## Depois da virada
 
 - **Vigia de fora do servidor** (18/11/2026): `.github/workflows/vigia.yml` confere `https://ENDERECO/api/saude` no
-  GitHub a cada 30 minutos (de madrugada, a cada hora); se o sistema não responder em 3 tentativas, o workflow falha
-  e o GitHub manda e-mail para a conta dona do repositório. Ao trocar de endereço, trocar também ali.
+  GitHub; se o sistema não responder em 3 tentativas, o workflow falha e o GitHub manda e-mail para a conta dona do
+  repositório. Está marcado para a cada 30 minutos (de madrugada, a cada hora), mas o GitHub roda quando consegue:
+  desde 22/11/2026, de 1 a 5 rodadas por dia. Por isso é só uma reserva; o aviso de fora principal é o Apps Script do
+  Google, a cada 5 minutos (`docs/manutencao-servidor.md`, que diz também como religar o vigia se o GitHub o desligar
+  depois de 60 dias sem mudança no repositório). Ao trocar de endereço, trocar também nos dois.
 - O servidor foi reiniciado na noite da virada por uma atualização do sistema (libc6): tudo voltou sozinho em menos
   de 1 minuto. Atualização que pede reinício: `ls /var/run/reboot-required`; reiniciar de madrugada.
 
@@ -140,17 +149,44 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
 
   ```bash
   bash servidor/pc/enviar_codigo.sh IP
-  ssh -i ~/.ssh/ms_servidor root@IP "bash /opt/prospeccao/servidor/instalar_sistema.sh sistema.mscertificados.com.br srv2170631.hstgr.cloud"
+  ssh -i ~/.ssh/ms_servidor root@IP "bash /opt/prospeccao/servidor/instalar_sistema.sh sistema.mscertificados.com.br <nome do servidor na Hostinger>"
   ```
 
   O primeiro manda a `main` do GitHub (o que não teve push não vai) e mostra o que entra no ar; o WhatsApp Leads só vai
   se a pasta `whatsapp-leads` estiver ao lado desta (senão o do servidor fica como está). O segundo instala e reinicia:
-  sempre com os dois endereços, senão o srv2170631 deixa de levar para o novo. A versão no ar fica marcada em
-  `/opt/prospeccao/VERSAO` (commit e hora).
+  sempre com os dois endereços, senão o nome do servidor deixa de levar para o novo (o `IP` e o nome de verdade, e os
+  dois comandos prontos, estão na ficha da pasta pai, fora do git). A versão no ar fica marcada em
+  `/opt/prospeccao/VERSAO` (commit e hora). Desde 04/12/2026 o `instalar_sistema.sh` recusa endereço com `https://`
+  ou `/` antes de mexer em qualquer coisa, só troca o Caddyfile depois de conferir o novo (com erro, o de antes fica)
+  e, se o site não voltar, termina com erro e mostra o comando para voltar a versão anterior (item abaixo).
 - **Voltar** para a versão anterior: o código que estava no ar fica em `/root/prospeccao-anterior` (só o da última
   publicação). `ssh -i ~/.ssh/ms_servidor root@IP "rsync -a --delete --exclude /dados --exclude /.venv
   /root/prospeccao-anterior/ /opt/prospeccao/"` e o mesmo `instalar_sistema.sh`. Ou mandar uma versão mais antiga da
   `main`: `bash servidor/pc/enviar_codigo.sh IP <commit>`.
+- **Cópias de segurança** (no servidor, todo dia): Prospecção às 06:10 (`prospeccao-copia.timer`) e WhatsApp Leads às
+  06:30 (`whatsapp-leads-copia.timer`), criptografadas, em `/opt/prospeccao/dados/backups` e
+  `/opt/whatsapp-leads/dados/backups`; o computador das cópias baixa as do dia ("Cópias fora do servidor", abaixo).
+  Cópia na hora (antes de uma mudança arriscada): `ssh -i ~/.ssh/ms_servidor root@IP "systemctl start prospeccao-copia
+  whatsapp-leads-copia"`. O `fazer_backup.bat` do computador não faz mais cópia: o computador não tem o banco do
+  sistema (até 04/12/2026 ele copiava o Supabase antigo, de reserva, e a cópia baixada do dia podia ficar para trás).
+- **Voltar uma cópia** (dados apagados por engano, banco estragado; APAGA o que está no banco hoje): dois cliques no
+  `restaurar_backup.bat`, opção 1, num computador com a chave do servidor. Ele entra no servidor por `ssh -t` e roda o
+  `servidor/restaurar_backup.sh`: para o relógio, o WhatsApp Leads e o site (nada grava no banco no meio), lista as
+  cópias do servidor, pede o número e SIM, volta a cópia e religa o que estava ligado, mesmo com erro ou Ctrl+C. Se a
+  cópia parou no meio, o relógio fica parado até voltar uma cópia inteira (`systemctl start prospeccao-relogio.timer`).
+  Direto no servidor: `ssh -t -i ~/.ssh/ms_servidor root@IP "bash /opt/prospeccao/servidor/restaurar_backup.sh"`
+  (`--conferir` só abre o banco e conta as cópias). Cópia que só existe no computador ou no Drive: mandar antes para
+  `/opt/prospeccao/dados/backups` (`scp`, depois `chown prospeccao:prospeccao`). A senha das cópias é a do
+  `dados/senha_backup.txt` do servidor. Ainda não ensaiado no banco de verdade: na primeira vez, ensaiar num banco
+  PostgreSQL descartável no servidor e conferir as contagens de leads e usuários.
+  WhatsApp Leads: com o serviço parado (`systemctl stop whatsapp-leads`), rodar o `restaurar_backup.py` dele como o
+  usuário `wleads`, na pasta `/opt/whatsapp-leads` (ele guarda o banco de antes), e religar
+  (`systemctl start whatsapp-leads`); depois, conferir na tela WhatsApp se os números continuam conectados.
+- **Dados de uma marca (LGPD)**: `exportar_ar.bat` e `apagar_ar.bat`, opção 2, entram no servidor por `ssh -t` e rodam
+  `servidor/dados_da_marca.sh exportar|apagar <apelido>` no banco do sistema no ar. O arquivo exportado fica em
+  `/opt/prospeccao/dados/exportacoes` e vem para o `dados/exportacoes` do computador; o apagar exige a exportação do
+  dia no servidor (feita antes) e pede para digitar o apelido e SIM. Até 04/12/2026 a opção "nuvem" mexia no Supabase
+  antigo.
 - **Outro computador** para publicar (02/12/2026: o da MS quebrou e a publicação passou a sair de outro): no Git Bash,
   `ssh-keygen -t ed25519 -f ~/.ssh/ms_servidor -N ""`; cadastrar o conteúdo de `~/.ssh/ms_servidor.pub` no painel da
   Hostinger (VPS, Chaves SSH; as chaves já cadastradas continuam valendo) e testar com
@@ -189,5 +225,5 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
   Register-ScheduledTask -TaskPath "\SDR MS\" -TaskName "Copias do servidor" -Action $acao -Trigger $gatilho -Settings $ajustes
   ```
 - Registros: `journalctl -u prospeccao`, `-u prospeccao-relogio`, `-u whatsapp-leads`; acessos em `/var/log/caddy/`.
-- **Etapa 4 (30 dias depois, com o OK da Maria):** pausar o Supabase (guardar antes o último `/root/migracao/*.dump`) e
+- **Etapa 4 (30 dias depois, com o OK de `<responsável>`):** pausar o Supabase (guardar antes o último `/root/migracao/*.dump`) e
   manter a Vercel só redirecionando.

@@ -2,7 +2,7 @@
 sem ninguém saber).
 
 A cada 5 minutos (rotinas.rodada) o sistema confere:
-- o WhatsApp Leads (a ponte; roda no servidor desde 18/11/2026) parado há mais de 15 minutos;
+- o WhatsApp Leads (a ponte, serviço whatsapp-leads do servidor desde 18/11/2026) parado há mais de 15 minutos;
 - número de WhatsApp em uso desconectado há mais de 15 minutos;
 - o banco perto de encher (80% do limite_banco_mb de Configurações > Geral; ele divide o disco do servidor);
 - uma rotina (fila de e-mail, fila do WhatsApp, leitura de respostas...) falhando 3 vezes seguidas;
@@ -307,8 +307,9 @@ def problemas_agora(db) -> dict[str, dict]:
                 + "o WhatsApp Leads (o programa do servidor que mantém os WhatsApps conectados) não fala com o "
                 "sistema. Enquanto isso nenhum WhatsApp sai nem chega, e as respostas dos leads não aparecem.\n\nO "
                 "que fazer: avisar quem cuida do sistema para conferir o serviço whatsapp-leads no servidor (systemctl "
-                f"status whatsapp-leads e journalctl -u whatsapp-leads; {DOC_MANUTENCAO}). Não abra o WhatsApp Leads "
-                "num computador: desde 18/11/2026 ele roda no servidor, e dois ligados disputam os mesmos números.",
+                f"status whatsapp-leads e journalctl -u whatsapp-leads -n 50; {DOC_MANUTENCAO}). A conferência "
+                "diária do servidor (07:15) também tenta religar. Não abra o WhatsApp Leads num computador: desde "
+                "18/11/2026 ele roda no servidor, e dois ligados disputam os mesmos números.",
                 "link": "/whatsapp", "desde": visto.isoformat() if visto else "", "todos": True}
         else:
             em_uso = _numeros_em_uso(db)
@@ -319,7 +320,7 @@ def problemas_agora(db) -> dict[str, dict]:
             listados = status.get("conexoes")
             if listados is None:  # versão antiga do WhatsApp Leads: um número só
                 listados = {"principal": {"conectado": status.get("conectado"), "estado": status.get("estado")}}
-            # Número que o computador não conhece sai pelo principal (WhatsApp Leads, automacoes.Fila._enviar):
+            # Número que o WhatsApp Leads não conhece sai pelo principal (WhatsApp Leads, automacoes.Fila._enviar):
             # é o principal que precisa estar conectado.
             vigiados = {cx if cx in listados else "principal" for cx in em_uso}
             for id_conexao in sorted(vigiados):

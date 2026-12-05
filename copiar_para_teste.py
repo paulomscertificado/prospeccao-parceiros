@@ -13,7 +13,7 @@ import time
 from enviar_para_nuvem import endereco_postgres
 from fazer_backup import PASTA, SenhaErrada, copias, endereco_da_nuvem, motor_da_nuvem, senha_do_backup
 from restaurar_backup import restaurar
-from salvar_banco_teste import ARQUIVO, endereco_do_arquivo, mesmo_banco
+from salvar_banco_teste import ARQUIVO, NUVEM, endereco_do_arquivo, mesmo_banco
 
 
 def main() -> int:
@@ -21,7 +21,8 @@ def main() -> int:
     if not teste:
         print("Não achei o banco de teste (dados/supabase_teste.txt). Rode antes o salvar_banco_teste.bat.")
         return 1
-    if mesmo_banco(teste, endereco_da_nuvem()):
+    # o endereco_da_nuvem() não lê mais o dados/supabase.txt (o Supabase antigo, de reserva): ele continua protegido aqui
+    if mesmo_banco(teste, endereco_da_nuvem()) or mesmo_banco(teste, endereco_postgres(endereco_do_arquivo(NUVEM))):
         print("O banco de teste é o mesmo do sistema de verdade. Nada foi feito.")
         return 1
     lista = copias(PASTA)

@@ -1,6 +1,6 @@
 # Manutenção programada do servidor
 
-Pedido da Maria em 28/11/2026: "crie uma agenda de manutenções programada, dentro do servidor, para sempre estar
+Pedido de `<responsável>` em 28/11/2026: "crie uma agenda de manutenções programada, dentro do servidor, para sempre estar
 fazendo". O servidor da Hostinger (`sistema.mscertificados.com.br`, ver [migracao-hostinger.md](migracao-hostinger.md))
 cuida de si mesmo: toda semana se atualiza e se limpa, reinicia só quando precisa e confere todo dia se está tudo no ar.
 
@@ -17,7 +17,7 @@ agendamentos `servidor/ms-manutencao.*` e `servidor/ms-manutencao-conferir.*`. T
 | A cada 6 horas (00:15, 06:15, 12:15, 18:15) | Cópia das licenças do Assinador | `assinador-licencas-copia.timer` |
 | Todo dia às 04:40 | Teste de restauração da cópia das licenças | `assinador-licencas-limpeza.timer` |
 | Todo dia às 06:10 e 06:30 | Cópias da Prospecção e do WhatsApp Leads | `prospeccao-copia.timer`, `whatsapp-leads-copia.timer` |
-| Todo dia (horário sorteado, ~06:00) | Atualizações de **segurança**, sem reiniciar | `apt-daily*.timer` (unattended-upgrades) |
+| Todo dia às 05:00 (sorteado até 05:30) | Atualizações de **segurança**: não reinicia o servidor, mas reinicia na hora o banco, o site, o WhatsApp Leads e o Assinador quando muda uma biblioteca deles (`needrestart`) | `apt-daily-upgrade.timer` (unattended-upgrades; horário no `apt-daily-upgrade.timer.d/ms.conf`, do `instalar_servidor.sh`) |
 | **Todo dia às 07:15 e 3 minutos depois de o servidor ligar** | **Conferência**: serviços, agendamentos, endereços, cadeado, disco e cópias; serviço parado é reiniciado | `ms-manutencao-conferir.timer` |
 | **Todo domingo às 03:00** | **Manutenção semanal**: cópias, todas as atualizações, limpeza, reinício se precisar e conferência | `ms-manutencao.timer` |
 | Todo dia depois das 8h (com o computador que publica ligado; até 28/11/2026 era o da MS) | Baixa as cópias do servidor (Prospecção, WhatsApp Leads e licenças) e manda para o Google Drive | Tarefa do Windows `SDR MS\Copias do servidor` → `dados/chamar_cron.ps1` (no computador; `docs/migracao-hostinger.md`, "Cópias fora do servidor") |
@@ -25,6 +25,10 @@ agendamentos `servidor/ms-manutencao.*` e `servidor/ms-manutencao-conferir.*`. T
 
 Domingo às 03:00 não tem campanha saindo (a Renovação só sai de segunda a sexta, das 10h às 18h, e o WhatsApp automático
 no horário comercial) e fica longe do teste de restauração (04:40) e das cópias diárias (06:10).
+
+A atualização diária de segurança roda às 05:00 pelo mesmo motivo: no horário do Ubuntu (06:00, sorteado até 07:00)
+ela reiniciou o banco e os sistemas às 06:11 de 02/12 e às 06:31 de 04/12/2026, no meio da janela das cópias (06:10,
+06:15 e 06:30). Conferir no servidor: `systemctl show apt-daily-upgrade.timer -p TimersCalendar -p DropInPaths`.
 
 ## A manutenção semanal, passo a passo (`ms_manutencao.py semanal`)
 
@@ -94,16 +98,17 @@ O sistema lê a situação a cada 5 minutos e avisa a plataforma (Admin Master e
 
 Limite: se o servidor inteiro cair, ou o site não voltar, esses avisos não saem, porque quem manda o e-mail é o próprio
 sistema. A conferência tenta reiniciar o site antes, e os avisos de sempre (WhatsApp parado, agendador parado) avisam
-quando ele volta. Para a queda inteira existe o aviso de fora, no Google (próxima seção).
+quando ele volta. Para a queda inteira existe o aviso de fora, no Google (próxima seção), e, de reserva, o vigia do
+GitHub (seção seguinte).
 
 ## Aviso de fora do servidor (Google Apps Script)
 
-Pedido da Maria em 28/11/2026 ("Sim, quero" para um aviso também quando o servidor inteiro cair). Roda no Google, fora
-do servidor, então avisa mesmo com o servidor desligado.
+Pedido de `<responsável>` em 28/11/2026 ("Sim, quero" para um aviso também quando o servidor inteiro cair). Roda no
+Google, fora do servidor, então avisa mesmo com o servidor desligado. É o aviso de fora principal.
 
-- **Onde está**: projeto "Aviso do servidor MS" no Apps Script da conta Google do Paulo Marinho
-  (paulo@mscertificados.com.br):
-  https://script.google.com/home/projects/1wEnbbyvc4WlXbiJ8ossnGcX3DD9cUFcDOyO-MNRrBoxXm-pgT33FbCJQ/edit
+- **Onde está**: projeto "Aviso do servidor MS" no Apps Script da conta Google de `<dono do sistema>`
+  (`<e-mail do dono do sistema>`), no endereço `<endereço do projeto no Apps Script>`. Os valores de verdade ficam na
+  ficha da pasta pai (`Claude code/CLAUDE.md`), fora do git: este repositório é público.
 - **Código**: `servidor/aviso_google.gs` é a cópia guardada aqui; a que roda é a do Google. Mudou o arquivo: colar de novo
   no editor do Apps Script e salvar (Ctrl+S). Testes: `testes/test_aviso_google.py` (roda o `.gs` no Node, com um
   Google de mentira; nada sai do computador).
@@ -113,8 +118,9 @@ do servidor, então avisa mesmo com o servidor desligado.
   painel da Hostinger > VPS > Iniciar, chamar o Claude); lembrete "⚠️ Continua fora do ar" a cada 3 horas; quando volta,
   "✅ Sistema de volta" com quanto tempo ficou fora. O reinício da manutenção de domingo (cerca de 1 minuto) e as
   publicações não viram aviso. O estado fica nas propriedades do projeto (`estado`).
-- **Quem recebe**: `AVISAR = []` = o dono da conta (Paulo Marinho). Para mais pessoas, pôr os e-mails em `AVISAR` no
-  editor do Google e salvar (e aqui também).
+- **Quem recebe**: `AVISAR = []` = o dono da conta (`<dono do sistema>`). Para mais pessoas, pôr os e-mails em
+  `AVISAR` no editor do Google e salvar (aqui, no `servidor/aviso_google.gs`, só com marcadores: o repositório é
+  público).
 - **Testar**: no editor, escolher a função `testar` e clicar em Executar = e-mail "[TESTE] Aviso do servidor".
 - **Desligar**: escolher `desligar` e Executar. **Ligar de novo**: `instalar` (apaga o agendamento antigo, cria um novo
   e manda o e-mail "Aviso do servidor ligado").
@@ -123,10 +129,26 @@ do servidor, então avisa mesmo com o servidor desligado.
 - **Por que uma tentativa só quando já está fora do ar**: o Google limita o tempo que os agendamentos podem rodar por
   dia (6 horas na conta do Google Workspace), e com o servidor desligado cada tentativa espera até 1 minuto pela
   resposta: 288 conferências por dia x 1 minuto ficam abaixo do limite.
-- **Permissões** (dadas pela Maria na conta do Paulo em 28/11/2026; o Google avisa "app não verificado" porque o projeto
-  é nosso): acessar serviço externo (abrir o site), enviar e-mail, rodar sem ninguém por perto (o agendamento) e ver o
-  e-mail da conta (para quem mandar). Na tela do Google, marcar "Selecionar tudo": as caixinhas vêm desmarcadas e, só
-  com "Continuar", o Google não libera nada e o editor volta a pedir a autorização (aconteceu na primeira vez).
+- **Permissões** (dadas por `<responsável>` na conta de `<dono do sistema>` em 28/11/2026; o Google avisa "app não
+  verificado" porque o projeto é nosso): acessar serviço externo (abrir o site), enviar e-mail, rodar sem ninguém por
+  perto (o agendamento) e ver o e-mail da conta (para quem mandar). Na tela do Google, marcar "Selecionar tudo": as
+  caixinhas vêm desmarcadas e, só com "Continuar", o Google não libera nada e o editor volta a pedir a autorização
+  (aconteceu na primeira vez).
+
+## Vigia do GitHub (reserva)
+
+`.github/workflows/vigia.yml` abre `https://sistema.mscertificados.com.br/api/saude` e, se o sistema não responder em
+3 tentativas, a rodada falha e o GitHub manda e-mail para a conta dona do repositório.
+
+- **Quando roda**: está marcado para os minutos 7 e 37 de cada hora das 07:00 às 20:59 e para o minuto 23 de
+  madrugada (antes eram os minutos 0, 30 e 15), mas o GitHub roda os agendamentos quando consegue: desde 22/11/2026
+  foram de 1 a 5 rodadas por dia, com intervalos de até 17 horas, e não as 38 marcadas. Por isso é só uma reserva; o
+  aviso de fora principal é o Apps Script (seção anterior), a cada 5 minutos. Contar as rodadas:
+  `gh run list --workflow vigia.yml --limit 100`.
+- **Pode se desligar sozinho**: o repositório é público, e o GitHub desliga os agendamentos depois de 60 dias sem
+  nenhuma mudança no repositório. De tempos em tempos (e sempre que o GitHub avisar), conferir em Actions >
+  "Vigia do sistema" ou com `gh workflow list`: se aparecer desligado (`disabled_inactivity`), clicar em
+  "Enable workflow" (ou `gh workflow enable vigia.yml`).
 
 ## Comandos úteis (no servidor, como root)
 
@@ -146,7 +168,7 @@ registra a instalação (`ms_manutencao.py instalar`; até a primeira semanal, o
 
 ## Histórico
 
-- 27-28/11/2026: manutenção avulsa pedida pela Maria (kernel 7.0.0-44 e 13 atualizações, reinício às 03:00 de 28/11),
+- 27-28/11/2026: manutenção avulsa pedida por `<responsável>` (kernel 7.0.0-44 e 13 atualizações, reinício às 03:00 de 28/11),
   que deu origem à agenda.
 - 28/11/2026: agenda instalada (semanal aos domingos às 03:00 e conferência diária às 07:15).
 - 28/11/2026, 19:18: aviso de fora ligado no Google (o primeiro pedido dele chegou ao servidor e recebeu 200).

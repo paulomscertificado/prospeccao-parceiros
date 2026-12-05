@@ -9,7 +9,7 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
 )
-rem Copia de seguranca do banco da nuvem para dados\backups
+rem A copia de seguranca do sistema e feita no servidor, todo dia as 06:10. Neste computador este .bat so explica isso.
 ".venv\Scripts\python.exe" -W ignore fazer_backup.py
 echo.
 pause

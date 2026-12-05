@@ -1,4 +1,4 @@
-// Aviso quando o sistema fica fora do ar (pedido da Maria em 28/11/2026: um aviso também para quando o servidor
+// Aviso quando o sistema fica fora do ar (pedido de <responsável> em 28/11/2026: um aviso também para quando o servidor
 // inteiro cair, que o próprio servidor não consegue mandar).
 //
 // Roda no Google (Apps Script da conta Google da MS), fora do servidor: a cada 5 minutos abre a tela de entrada do

@@ -793,7 +793,19 @@ def saldo_cnpja(request: Request, usuario: Usuario = Depends(exige("configuracoe
     return voltar("/configuracoes?aba=integracoes#cnpja")
 
 
-MAXIMO_UPLOAD_NUVEM = 4 * 1024 * 1024  # a Vercel recusa pedidos maiores que 4,5 MB
+MAXIMO_UPLOAD_NUVEM = 4 * 1024 * 1024  # só na Vercel (variável VERCEL), que recusa pedidos maiores que 4,5 MB
+# No servidor (desde 18/11/2026) o Caddy não limita o tamanho: até 50 MB, para listas como a de 24 MB entrarem pela
+# tela. Até 04/12/2026 valia o limite da Vercel, e o caminho indicado (importar_lista.bat) gravava no Supabase antigo.
+MAXIMO_UPLOAD_SERVIDOR = 50 * 1024 * 1024
+
+
+def _maximo_da_lista() -> int:
+    """Tamanho máximo do .xlsx enviado pela tela: 4 MB na Vercel, 50 MB no servidor, sem limite no computador (0)."""
+    import os
+
+    if os.environ.get("VERCEL"):
+        return MAXIMO_UPLOAD_NUVEM
+    return MAXIMO_UPLOAD_SERVIDOR if config.NA_NUVEM else 0
 
 
 @rotas.post("/configuracoes/listas/importar", dependencies=[Depends(verificar_csrf)])
@@ -809,13 +821,16 @@ async def importar_lista(request: Request, usuario: Usuario = Depends(exige("con
         avisar(request, "Escolha o arquivo .xlsx exportado da CNPJá.", "erro")
         return voltar("/configuracoes?aba=integracoes#listas")
     conteudo = await arquivo.read()
-    if config.NA_NUVEM and len(conteudo) > MAXIMO_UPLOAD_NUVEM:
-        avisar(request, "Arquivo grande demais para enviar pela internet. No computador da plataforma, dê dois cliques em "
-                        "importar_lista.bat e escolha o arquivo.", "alerta")
+    maximo = _maximo_da_lista()
+    if maximo and len(conteudo) > maximo:
+        avisar(request, f"Arquivo grande demais: o limite é de {maximo // (1024 * 1024)} MB. Exporte a lista da CNPJá "
+                        "em partes (por estado, por exemplo) e importe cada parte com um nome diferente.", "alerta")
         return voltar("/configuracoes?aba=integracoes#listas")
-    try:
-        resumo = bases_importadas.importar(db, nome or arquivo.filename.rsplit(".", 1)[0], conteudo,
-                                           arquivo.filename, usuario.id)
+    from starlette.concurrency import run_in_threadpool
+
+    try:  # lista grande leva 1 a 2 minutos: fora do laço do servidor, para o site não parar enquanto isso
+        resumo = await run_in_threadpool(bases_importadas.importar, db, nome or arquivo.filename.rsplit(".", 1)[0],
+                                         conteudo, arquivo.filename, usuario.id)
     except bases_importadas.ErroImportacao as erro:
         avisar(request, str(erro), "erro")
         return voltar("/configuracoes?aba=integracoes#listas")

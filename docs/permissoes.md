@@ -24,7 +24,7 @@ uma mudança localizada: uma coluna `empresa_id` nos registros e mais uma condi�
 
 Regras fixas de segurança:
 - **Admin master** (`Usuario.master`; pedido da Maria em 13/11/2026, depois de validar a escalada de privilégio):
-  quem fez o primeiro acesso (na MS, o Paulo Marinho; `autorizacao.garantir_master` marca o administrador ativo mais
+  quem fez o primeiro acesso (na MS, `<dono do sistema>`; `autorizacao.garantir_master` marca o administrador ativo mais
   antigo se faltar). Só ele cria ou promove administradores e dá papéis/permissões de administração (`SENSIVEIS`);
   o cadastro, a senha, o 2FA e as permissões dele só ele altera; os de outro administrador (ou de quem tem poder de
   administração), só o master (`motivo_para_nao_alterar`, `motivo_para_nao_dar_papel`). Ninguém muda o próprio papel,

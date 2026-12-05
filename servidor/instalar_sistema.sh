@@ -3,7 +3,8 @@
 # /opt/whatsapp-leads (servidor/pc/enviar_codigo.sh) e as configurações para /etc (servidor/pc/enviar_configuracao.sh).
 # Roda NO SERVIDOR, como root. Pode rodar de novo: é também o jeito de publicar uma versão nova.
 # Uso: bash /opt/prospeccao/servidor/instalar_sistema.sh <endereço do sistema> [endereços antigos...]
-#   ex.: ... sistema.mscertificados.com.br srv2170631.hstgr.cloud  (os antigos só levam para o novo, com cadeado)
+#   ex.: ... sistema.mscertificados.com.br <nome do servidor na Hostinger>  (os antigos só levam para o novo, com
+#   cadeado; os valores de verdade estão na ficha da pasta pai, fora do git)
 #
 # Cuidado (ver docs/migracao-hostinger.md): este roteiro NÃO liga o relógio (filas e envios automáticos) e NÃO liga o
 # WhatsApp Leads pela primeira vez. Os dois só ligam na virada, depois que o computador da MS parou os dele; senão
@@ -11,10 +12,18 @@
 set -euo pipefail
 DOMINIO=${1:?Informe o endereço do sistema, ex.: sistema.mscertificados.com.br}
 shift
-ANTIGOS=("$@")   # endereços de antes (18/11/2026: srv2170631.hstgr.cloud): levam para o novo, mantendo o caminho
+ANTIGOS=("$@")   # endereços de antes (18/11/2026: o nome do servidor na Hostinger): levam para o novo, mantendo o caminho
 P=/opt/prospeccao
 W=/opt/whatsapp-leads
 S=$P/servidor
+# Confere os endereços antes de mexer em /etc (04/12/2026): um "https://" ou uma "/" quebrava o sed do passo 5
+# e deixava o Caddyfile vazio, e o Caddy só caía no reinício seguinte.
+for endereco in "$DOMINIO" "${ANTIGOS[@]}"; do
+    [ -z "$endereco" ] || [[ "$endereco" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || {
+        echo "Endereço inválido: \"$endereco\" (só letras, números, ponto e hífen; sem https:// nem /). Nada foi mudado."
+        exit 1
+    }
+done
 
 [ -s /etc/prospeccao/senha_postgres ] || { echo "Rode antes o instalar_servidor.sh."; exit 1; }
 [ -s /etc/prospeccao/ambiente.base ] || { echo "Falta /etc/prospeccao/ambiente.base (servidor/pc/enviar_configuracao.sh)."; exit 1; }
@@ -61,7 +70,7 @@ for u in prospeccao.service prospeccao-relogio.service prospeccao-relogio.timer 
     install -m 644 $S/$u /etc/systemd/system/$u
 done
 [ -f $W/servidor/whatsapp-leads.service ] && install -m 644 $W/servidor/whatsapp-leads.service /etc/systemd/system/whatsapp-leads.service
-# Manutenção programada do servidor (28/11/2026, pedido da Maria; docs/manutencao-servidor.md): todo domingo às 03:00
+# Manutenção programada do servidor (28/11/2026, pedido de <responsável>; docs/manutencao-servidor.md): todo domingo às 03:00
 # cópias, atualizações, limpeza e reinício só se precisar; conferência 3 min depois de ligar e todo dia às 07:15.
 sed 's/\r$//' $S/ms_manutencao.py > /usr/local/sbin/ms_manutencao.py.novo
 chmod 755 /usr/local/sbin/ms_manutencao.py.novo
@@ -76,20 +85,31 @@ systemctl enable prospeccao.service prospeccao-copia.timer whatsapp-leads-copia.
 systemctl start prospeccao-copia.timer whatsapp-leads-copia.timer ms-manutencao.timer ms-manutencao-conferir.timer
 
 echo "== 5/6 Site com cadeado (Caddy) em https://${DOMINIO}${ANTIGOS[*]:+ (e ${ANTIGOS[*]} levando para ele)}"
-sed -e "s/__DOMINIO__/${DOMINIO}/g" -e '/^__REDIRECIONAMENTOS__$/d' $S/Caddyfile.modelo > /etc/caddy/Caddyfile
+# O Caddyfile novo é montado e conferido ao lado e só então troca o do ar (04/12/2026: gravado direto no lugar, um
+# Caddyfile com erro, até de um /etc/caddy/extras/*.caddy do Assinador, ficava esperando o próximo reinício do Caddy
+# para derrubar o site, a validação de assinaturas e as licenças).
+sed -e "s/__DOMINIO__/${DOMINIO}/g" -e '/^__REDIRECIONAMENTOS__$/d' $S/Caddyfile.modelo > /etc/caddy/Caddyfile.novo
 for antigo in "${ANTIGOS[@]}"; do   # cada endereço antigo leva para o novo, mantendo o caminho
     [ -n "$antigo" ] && [ "$antigo" != "$DOMINIO" ] || continue
-    printf '\n%s {\n\tredir https://%s{uri} 307\n}\n' "$antigo" "$DOMINIO" >> /etc/caddy/Caddyfile
+    printf '\n%s {\n\tredir https://%s{uri} 307\n}\n' "$antigo" "$DOMINIO" >> /etc/caddy/Caddyfile.novo
 done
 install -d -o caddy -g caddy /var/log/caddy
 install -d /etc/caddy/extras   # o Caddyfile importa /etc/caddy/extras/*.caddy (assinador-ms/servidor/instalar.sh põe o dele)
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+CADDY_OK=1
+caddy validate --config /etc/caddy/Caddyfile.novo --adapter caddyfile >/dev/null || CADDY_OK=0
 # o validate roda como root e cria o arquivo de registro como root: o Caddy (usuário caddy) não conseguia abrir
 # e não ligava (17/11/2026, 1ª instalação)
 chown -R caddy:caddy /var/log/caddy
+if [ "$CADDY_OK" = 0 ]; then
+    rm -f /etc/caddy/Caddyfile.novo
+    echo "ERRO no Caddyfile novo (acima): o Caddy segue com o de antes, sem mudança, e o site não foi reiniciado."
+    exit 1
+fi
+mv -f /etc/caddy/Caddyfile.novo /etc/caddy/Caddyfile
 systemctl reload caddy || systemctl restart caddy
 
 echo "== 6/6 Ligando o que já pode ligar"
+SITE_OK=1
 TABELAS=$(sudo -u postgres psql -d prospeccao -tAc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")
 if [ "$TABELAS" -gt 0 ]; then
     systemctl restart prospeccao.service
@@ -97,7 +117,10 @@ if [ "$TABELAS" -gt 0 ]; then
         curl -fsS -o /dev/null http://127.0.0.1:8001/login && break
         sleep 2
     done
-    curl -fsS -o /dev/null -w "Site respondendo: %{http_code}\n" http://127.0.0.1:8001/login || echo "O site não respondeu: journalctl -u prospeccao -n 50"
+    curl -fsS -o /dev/null -w "Site respondendo: %{http_code}\n" http://127.0.0.1:8001/login || {
+        SITE_OK=0
+        echo "O site NÃO respondeu: journalctl -u prospeccao -n 50"
+    }
 else
     echo "Banco ainda vazio: o site só liga depois da cópia do banco (servidor/migrar_banco.sh)."
 fi
@@ -111,5 +134,13 @@ if systemctl is-enabled --quiet prospeccao-relogio.timer 2>/dev/null; then
     echo "Relógio ligado (filas e envios automáticos rodando neste servidor)."
 else
     echo "Relógio DESLIGADO: só liga na virada (systemctl enable --now prospeccao-relogio.timer)."
+fi
+if [ "$SITE_OK" = 0 ]; then   # 04/12/2026: terminava com "Pronto." e código 0 mesmo com o site fora
+    echo "ERRO: a versão nova foi instalada, mas o site não voltou."
+    if [ -d /root/prospeccao-anterior ]; then
+        echo "Para voltar a versão anterior (aqui no servidor, como root):"
+        echo "  rsync -a --delete --exclude /dados --exclude /.venv /root/prospeccao-anterior/ $P/ && bash $S/instalar_sistema.sh ${DOMINIO}${ANTIGOS[*]:+ ${ANTIGOS[*]}}"
+    fi
+    exit 1
 fi
 echo "Pronto."

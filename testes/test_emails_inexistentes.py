@@ -12,7 +12,7 @@ from app.integracoes import email_imap
 from app.modelos import Lead, Tarefa
 
 DEVOLUCAO_GMAIL = b"""From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>
-To: maria@mscertificados.com.br
+To: vendas.teste@mscertificados.com.br
 Subject: Delivery Status Notification (Failure)
 Message-ID: <devolucao-1@mx.google.com>
 MIME-Version: 1.0
@@ -23,24 +23,24 @@ Content-Type: text/plain; charset="UTF-8"
 Content-Transfer-Encoding: 8bit
 
 Endere\xc3\xa7o n\xc3\xa3o encontrado
-Sua mensagem n\xc3\xa3o foi entregue a leoi@terra.com.br porque o endere\xc3\xa7o n\xc3\xa3o foi encontrado.
+Sua mensagem n\xc3\xa3o foi entregue a contato.antigo@terra.com.br porque o endere\xc3\xa7o n\xc3\xa3o foi encontrado.
 
 --XYZ
 Content-Type: message/delivery-status
 
 Reporting-MTA: dns; googlemail.com
 
-Final-Recipient: rfc822; leoi@terra.com.br
+Final-Recipient: rfc822; contato.antigo@terra.com.br
 Action: failed
 Status: 5.1.1
-Diagnostic-Code: smtp; 550 5.1.1 <leoi@terra.com.br>: Recipient address rejected: User unknown
+Diagnostic-Code: smtp; 550 5.1.1 <contato.antigo@terra.com.br>: Recipient address rejected: User unknown
 
 --XYZ
 Content-Type: text/rfc822-headers
 
-From: Maria <maria@mscertificados.com.br>
-To: leoi@terra.com.br
-Subject: Parceria MS Certificacao Digital + Lohn Contabilidade
+From: Vendas <vendas.teste@mscertificados.com.br>
+To: contato.antigo@terra.com.br
+Subject: Parceria MS Certificacao Digital + Sol Contabilidade
 Message-ID: <enviado-123@mscertificados.com.br>
 
 --XYZ--
@@ -49,7 +49,7 @@ Message-ID: <enviado-123@mscertificados.com.br>
 DEVOLUCAO_SO_TEXTO = (
     "From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\n"
     "Subject: Endereço não encontrado\nContent-Type: text/plain; charset=utf-8\n\n"
-    "A mensagem não foi entregue para jaci@jacicontabilpe.com.br porque o domínio jacicontabilpe.com.br "
+    "A mensagem não foi entregue para contato@contabil-fechada-teste.com.br porque o domínio contabil-fechada-teste.com.br "
     "não foi encontrado.\n").encode("utf-8")
 
 CAIXA_CHEIA = b"""From: postmaster@outlook.com
@@ -76,7 +76,7 @@ def test_le_devolucao_do_gmail():
     msg = email.message_from_bytes(DEVOLUCAO_GMAIL)
     assert email_validacao.parece_devolucao(msg["From"], msg["Subject"], msg["Content-Type"])
     d = email_validacao.analisar_devolucao(msg)
-    assert d["destinatarios"] == ["leoi@terra.com.br"]
+    assert d["destinatarios"] == ["contato.antigo@terra.com.br"]
     assert d["permanente"] is True
     assert "<enviado-123@mscertificados.com.br>" in d["ids_originais"]
 
@@ -85,7 +85,7 @@ def test_le_devolucao_so_texto_em_portugues():
     msg = email.message_from_bytes(DEVOLUCAO_SO_TEXTO)
     assert email_validacao.parece_devolucao(msg["From"], "Endereço não encontrado")
     d = email_validacao.analisar_devolucao(msg)
-    assert "jaci@jacicontabilpe.com.br" in d["destinatarios"]
+    assert "contato@contabil-fechada-teste.com.br" in d["destinatarios"]
     assert d["permanente"] is True and "domínio" in d["motivo"]
 
 
@@ -161,7 +161,7 @@ def test_dominio_inexistente_cancela_toques_e_volta_ao_corrigir(cliente, monkeyp
 
 
 def test_devolucao_na_caixa_marca_o_lead(cliente, monkeypatch):
-    lead_id, tarefa_id = _lead_com_toque("leoi@terra.com.br")
+    lead_id, tarefa_id = _lead_com_toque("contato.antigo@terra.com.br")
     analise = email_validacao.analisar_devolucao(email.message_from_bytes(DEVOLUCAO_GMAIL))
     analise["message_id"] = "<devolucao-1@mx.google.com>"
     monkeypatch.setattr(email_imap, "ler_devolucoes", lambda desde, conta=None: [analise])
@@ -193,14 +193,14 @@ def _campanha_com_email_devolvido(status_campanha="ativa"):
         camp = Campanha(nome=f"Teste devolução {status_campanha}", categorias="contabil", cidade="Recife", estado="PE",
                         quantidade=1, canais="email", status=status_campanha, usuario_id=admin.id,
                         aprovado_em=agora())
-        lead = Lead(empresa=f"Lohn Contabilidade {status_campanha}", email=f"leoi.{status_campanha}@terra.com.br",
+        lead = Lead(empresa=f"Sol Contabilidade {status_campanha}", email=f"contato.antigo.{status_campanha}@terra.com.br",
                     cidade="Recife")
         db.add_all([camp, lead])
         db.flush()
         lead.chave_email = lead.email
         hoje = date.today()
         enviado = Tarefa(lead_id=lead.id, campanha_id=camp.id, canal="email", data=hoje - timedelta(days=10),
-                         status="feita", concluida_em=agora(), assunto="Parceria MS", mensagem="Olá, Lohn",
+                         status="feita", concluida_em=agora(), assunto="Parceria MS", mensagem="Olá, Sol",
                          angulo="apresentacao")
         seguinte = Tarefa(lead_id=lead.id, campanha_id=camp.id, canal="email", data=hoje - timedelta(days=3),
                           status="pendente", assunto="Retomando", mensagem="Oi de novo",
@@ -225,18 +225,18 @@ def test_lista_corrige_e_volta_ao_cronograma(cliente, monkeypatch):
     assert "E-mails que não existem: 1 empresa" in pagina.text and "Salvar e reenviar" in pagina.text
 
     r = cliente.post(f"/campanhas/{cid}/corrigir-email", data={"csrf": csrf_de(pagina.text), "lead_id": lead_id,
-                                                               "email": "contato@lohn.com.br"})
+                                                               "email": "contato@solcontabil-teste.com.br"})
     assert r.status_code in (200, 303)
     with sessao() as db:
         lead = db.get(Lead, lead_id)
-        assert lead.email == "contato@lohn.com.br" and not lead.email_invalido
+        assert lead.email == "contato@solcontabil-teste.com.br" and not lead.email_invalido
         seguinte, ultimo = db.get(Tarefa, seguinte_id), db.get(Tarefa, ultimo_id)
         assert seguinte.status == ultimo.status == "pendente"
         assert seguinte.data == date.today()                       # o atrasado vai para hoje
         assert seguinte.atrasado_desde is None  # o dia novo é da correção do time, não "remarcado pelo sistema"
         assert ultimo.data == date.today() + timedelta(days=7)     # o intervalo de 7 dias continua
         reenvio = db.execute(select(Tarefa).where(Tarefa.lead_id == lead_id, Tarefa.acao.like("Reenvio%"))).scalars().all()
-        assert len(reenvio) == 1 and reenvio[0].mensagem == "Olá, Lohn" and reenvio[0].data == date.today()
+        assert len(reenvio) == 1 and reenvio[0].mensagem == "Olá, Sol" and reenvio[0].data == date.today()
     assert "E-mails que não existem" not in cliente.get(f"/campanhas/{cid}").text
 
 
@@ -264,7 +264,7 @@ DEVOLUCAO_COM_RESPOSTA_A = DEVOLUCAO_GMAIL.replace(
     b"Message-ID: <devolucao-2@mx.google.com>\nIn-Reply-To: <enviado-123@mscertificados.com.br>\n"
     b"References: <enviado-123@mscertificados.com.br>")
 RESPOSTA_DE_VERDADE = (
-    "From: Leo <leoi@terra.com.br>\nSubject: Re: Parceria\nMessage-ID: <resposta-1@terra.com.br>\n"
+    "From: Contato <contato.antigo@terra.com.br>\nSubject: Re: Parceria\nMessage-ID: <resposta-1@terra.com.br>\n"
     "In-Reply-To: <enviado-123@mscertificados.com.br>\nContent-Type: text/plain; charset=utf-8\n\n"
     "Tenho interesse, me liga amanhã.\n").encode("utf-8")
 
@@ -302,7 +302,7 @@ def test_devolucao_nao_vira_resposta_do_lead(monkeypatch):
     respostas tratava isso como resposta do lead, respondia "Obrigado pelo retorno!" e vinha outra devolução."""
     monkeypatch.setattr(email_imap, "_acesso", lambda conta=None: ("imap.teste", 993, "u", "s"))
     monkeypatch.setattr(email_imap.imaplib, "IMAP4_SSL", _CaixaFalsa([DEVOLUCAO_COM_RESPOSTA_A, RESPOSTA_DE_VERDADE]))
-    achados = email_imap.ler_respostas({"leoi@terra.com.br"}, {"<enviado-123@mscertificados.com.br>"}, set(),
+    achados = email_imap.ler_respostas({"contato.antigo@terra.com.br"}, {"<enviado-123@mscertificados.com.br>"}, set(),
                                        desde=None)
     assert [a["message_id"] for a in achados] == ["<resposta-1@terra.com.br>"]  # só a resposta de verdade
     assert email_validacao.texto_de_devolucao("** Endereço não encontrado **\n\nSua mensagem não foi entregue a x@y.com")
@@ -312,12 +312,12 @@ def test_devolucao_nao_vira_resposta_do_lead(monkeypatch):
 def test_devolucao_que_escapar_nao_e_processada_nem_respondida(cliente, monkeypatch):
     from app import sdr
 
-    lead_id, _ = _lead_com_toque("leoi@terra.com.br")
+    lead_id, _ = _lead_com_toque("contato.antigo@terra.com.br")
     chamadas = []
     monkeypatch.setattr(sdr, "processar_resposta", lambda *a, **k: chamadas.append(a) or {})
     monkeypatch.setattr(email_imap, "ler_respostas", lambda *a, **k: [{
         "de": "mailer-daemon@googlemail.com", "assunto": "Delivery Status Notification (Failure)",
-        "texto": "** Endereço não encontrado **\n\nSua mensagem não foi entregue a leoi@terra.com.br porque o endereço "
+        "texto": "** Endereço não encontrado **\n\nSua mensagem não foi entregue a contato.antigo@terra.com.br porque o endereço "
                  "não foi encontrado.", "message_id": "<devolucao-3@mx.google.com>", "responde_a": ["<enviado-9@ms>"]}])
     rotinas._ler_caixa(None, set(), {"<enviado-9@ms>": lead_id}, set(), None)
     assert chamadas == []  # não virou "resposta" do lead

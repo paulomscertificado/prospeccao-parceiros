@@ -4,10 +4,10 @@ Duas defesas, para a campanha não insistir em endereço morto (o que também pr
 @mscertificados.com.br nos provedores):
 
 1. ANTES de enviar: formato do endereço e se o domínio recebe e-mail (registro MX no DNS, pelo dns.google).
-   Ex.: "jaci@jacicontabilpe.com.br" com domínio inexistente é barrado sem gastar envio.
+   Ex.: "contato@contabil-fechada.exemplo.com.br" com domínio inexistente é barrado sem gastar envio.
 2. DEPOIS de enviar: as mensagens de devolução que chegam na caixa (Gmail "Endereço não encontrado",
    Outlook "Undeliverable", "Mail delivery failed"...) são lidas e o e-mail do lead é marcado como inválido.
-   Ex.: "leoi@terra.com.br" (domínio existe, a caixa não).
+   Ex.: "fulano@exemplo.com.br" (domínio existe, a caixa não).
 
 Lead com e-mail inválido: os toques de e-mail pendentes são cancelados, o e-mail deixa de contar como canal da
 campanha e a ficha do lead mostra o aviso. Se corrigirem o endereço na ficha, a marca sai sozinha.

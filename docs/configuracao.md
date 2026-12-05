@@ -226,8 +226,8 @@ e `outlook.office365.com`; Hostinger: `smtp.hostinger.com:465` e `imap.hostinger
    `importar_receita.bat`. Leva uns 3 minutos (base de out/2026: 121 mil escritórios em 2,6 min).
    Depois os .zip podem ser apagados.
 
-Como a Receita não informa o site, a busca testa o domínio do e-mail do escritório (ex.: `fiscal@wcont.com.br` →
-`www.wcont.com.br`) e só aceita o site se ele responder **e** o nome do domínio combinar com o nome do escritório
+Como a Receita não informa o site, a busca testa o domínio do e-mail do escritório (ex.: `fiscal@escritorio.exemplo.com.br` →
+`www.escritorio.exemplo.com.br`) e só aceita o site se ele responder **e** o nome do domínio combinar com o nome do escritório
 (ou a página mostrar o CNPJ). E-mails de Gmail, Hotmail, provedores etc. nunca viram site.
 Dos sócios, o sistema guarda **só o nome e o cargo de uma pessoa** por empresa (sócio-administrador; na falta,
 administrador, titular, empresário, sócio-gerente, presidente, diretor ou responsável, sempre pessoa física) e a

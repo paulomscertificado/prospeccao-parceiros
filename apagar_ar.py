@@ -4,6 +4,9 @@ Só funciona depois de exportar os dados dela HOJE (exportar_ar.py) e de digitar
 outras ARs nem no que é da plataforma. A AR MS (dona da plataforma) nunca é apagada por aqui.
 
 Uso: python apagar_ar.py <apelido da AR> [--nuvem]   (sem --nuvem: o banco de TESTE)
+--nuvem = o sistema no ar (04/12/2026): entra no servidor e apaga lá (servidor/dados_da_marca.sh), depois de exportar
+no servidor no mesmo dia (exportar_ar.py --nuvem). Até 04/12/2026 o --nuvem usava o dados/supabase.txt, o Supabase
+antigo de reserva: dizia que tinha apagado e o sistema no ar continuava com tudo.
 """
 from __future__ import annotations
 
@@ -24,9 +27,11 @@ def main(args: list[str], perguntar=input) -> int:
     if slug in PROTEGIDAS:
         print("A AR MS é a dona da plataforma e não é apagada por aqui. Nada foi feito.")
         return 1
+    if "--nuvem" in args and "--aqui" not in args:  # o servidor confere a exportação de hoje e pergunta lá
+        return exportar_ar.no_servidor("apagar", slug)
     if not exportar_ar.arquivo_de(slug).exists():
         print(f"Antes de apagar, exporte os dados dela hoje: python exportar_ar.py {slug}"
-              + (" --nuvem" if "--nuvem" in args else "") + ". Nada foi feito.")
+              + (" --nuvem (exportar_ar.bat, opção 2)" if "--nuvem" in args else "") + ". Nada foi feito.")
         return 1
     url = exportar_ar._banco(args)
     if not url:

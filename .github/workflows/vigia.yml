@@ -1,13 +1,17 @@
 # Vigia de fora do servidor (plano Hostinger, 18/11/2026): o GitHub confere se o sistema responde. Se o servidor inteiro
 # cair, este teste falha e o GitHub manda e-mail para a conta dona do repositório (avisos de "workflow falhou").
 # Os avisos de dentro do sistema (app/alertas.py) continuam cuidando do resto (fila parada, cópia que falhou...).
-# Custo: cerca de 1.150 minutos de Actions por mês, dentro dos 2.000 grátis do repositório privado.
+# É uma reserva: o aviso de fora principal é o Apps Script do Google, a cada 5 minutos (docs/manutencao-servidor.md).
+# O GitHub roda os agendamentos quando consegue: atrasa e descarta rodadas quando está cheio (desde 22/11/2026, de 1 a
+# 5 rodadas por dia, não as 38 marcadas). Os minutos quebrados (7, 37 e 23) fogem dos minutos cheios, os mais disputados.
+# O repositório é público: Actions sem custo, mas o GitHub desliga este agendamento depois de 60 dias sem mudança no
+# repositório. Desligou: Actions > Vigia do sistema > Enable workflow (docs/manutencao-servidor.md).
 name: Vigia do sistema
 
 on:
   schedule:
-    - cron: "*/30 10-23 * * *"   # das 07:00 às 20:59 de Brasília: a cada 30 minutos
-    - cron: "15 0-9 * * *"        # de madrugada: 1 vez por hora
+    - cron: "7,37 10-23 * * *"   # das 07:00 às 20:59 de Brasília: a cada 30 minutos, quando o GitHub consegue
+    - cron: "23 0-9 * * *"        # de madrugada: 1 vez por hora
   workflow_dispatch: {}
 
 permissions: {}

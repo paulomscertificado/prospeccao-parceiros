@@ -9,7 +9,7 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
 )
-rem Importa a lista de empresas da CNPJa (.xlsx) no banco da nuvem. Pode arrastar o arquivo em cima deste .bat.
+rem Lista de empresas da CNPJa (.xlsx): no sistema na internet ela entra pela tela (ate 50 MB). Este .bat explica isso.
 ".venv\Scripts\python.exe" -W ignore importar_lista.py %1
 echo.
 pause

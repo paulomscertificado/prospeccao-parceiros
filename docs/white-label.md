@@ -2,7 +2,7 @@
 
 Plano completo (diagnóstico, arquitetura, regras de acesso, fluxo de navegação e as 7 fases com portão): documento
 "Plataforma White Label – Diagnóstico e Arquitetura" (https://claude.ai/artifact/5hJjyDGvMam8aEADVQpNKq).
-O dono da plataforma e Admin Master é o Paulo Marinho (`Usuario.master`).
+O dono da plataforma e Admin Master é `<dono do sistema>` (`Usuario.master`).
 
 | Fase | O quê | Portão (só segue quando) | Situação |
 |---|---|---|---|

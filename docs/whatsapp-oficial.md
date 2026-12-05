@@ -11,7 +11,7 @@ app WhatsApp Business: provavelmente coexistência, o app continua no celular), 
 `1425129957352130`, limite **2.000** conversas iniciadas pela empresa por 24 h (sobe para 10.000 com 1.000 clientes
 únicos em 7 dias com alta qualidade). Cobrança da conta em USD. Esse número não está no WhatsApp Leads.
 
-**17/11/2026:** a conta do Facebook do Paulo Marinho, única administradora do portfólio da MS, tem restrição definitiva
+**17/11/2026:** a conta do Facebook de `<dono do sistema>`, única administradora do portfólio da MS, tem restrição definitiva
 de publicidade e não liga app nem adiciona pessoas. Decisão da Maria: a API vai para um **portfólio novo no Facebook de
 Carol, com um número novo** (no modelo novo de contas da Meta, número não muda de portfólio). Em 18/11/2026 a Maria
 começou a montar o portfólio pela conta de Carol (passo a passo abaixo); nada salvo ainda no sistema.

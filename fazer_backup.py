@@ -1,8 +1,10 @@
-"""Cópia de segurança do banco da NUVEM (Supabase), criptografada, neste computador e fora dele.
+"""Cópia de segurança do banco do sistema, criptografada.
 
-O Supabase grátis não tem backup. Este script copia tudo (leads, histórico, campanhas, parceiros, vendas,
-usuários, configurações), menos a base da Receita (que se importa de novo dos .zip), e grava a cópia
-CRIPTOGRAFADA (AES-256, compactada) em dados/backups/nuvem_AAAA-MM-DD.db.cripto. Guarda os últimos 14 dias.
+Roda NO SERVIDOR (desde 18/11/2026): o prospeccao-copia.service, todo dia às 06:10, com as configurações do site
+(/etc/prospeccao/ambiente). Copia tudo (leads, histórico, campanhas, parceiros, vendas, usuários, configurações),
+menos a base da Receita (que se importa de novo dos .zip), e grava a cópia CRIPTOGRAFADA (AES-256, compactada) em
+dados/backups/nuvem_AAAA-MM-DD.db.cripto. Guarda os últimos 14 dias. O computador que publica baixa as cópias e manda
+para o Google Drive (servidor/pc/baixar_copias.py; docs/migracao-hostinger.md, "Cópias fora do servidor").
 
 Auditoria de 11/11/2026 (P0.5): antes eram 14 cópias abertas no mesmo computador. Agora:
 - a senha fica em dados/senha_backup.txt (criada na primeira vez). GUARDE UMA CÓPIA DELA FORA DO COMPUTADOR:
@@ -12,8 +14,10 @@ Auditoria de 11/11/2026 (P0.5): antes eram 14 cópias abertas no mesmo computado
   estiver instalado, "G:\\Meu Drive\\Backups Prospeccao MS" (o Google Drive sobe sozinho para a nuvem);
 - o sistema da nuvem fica sabendo do último backup e avisa por e-mail se ficar mais de 3 dias sem.
 
-Uso: dois cliques em fazer_backup.bat. O agendador do Windows (dados/chamar_cron.ps1) também roda sozinho,
-1 vez por dia, com --automatico (sem perguntas). Para voltar uma cópia: restaurar_backup.bat.
+Uso: o serviço do servidor roda com --automatico (sem perguntas). Cópia na hora: no servidor,
+systemctl start prospeccao-copia. Num computador não há o banco do sistema: o fazer_backup.bat só explica isso (até
+04/12/2026 ele copiava o banco do dados/supabase.txt, o Supabase antigo de reserva, com a data de hoje e o mesmo nome
+das cópias do servidor). Para voltar uma cópia: restaurar_backup.bat (opção 1: entra no servidor e volta lá).
 """
 
 import os
@@ -36,7 +40,10 @@ from app import config
 from enviar_para_nuvem import copiar, endereco_postgres
 
 PASTA = config.PASTA_DADOS / "backups"
-ARQUIVO_SUPABASE = config.PASTA_DADOS / "supabase.txt"
+ARQUIVO_SUPABASE = config.PASTA_DADOS / "supabase.txt"  # o Supabase antigo (reserva desde 17/11/2026): nunca é lido aqui
+SEM_BANCO = ("Este computador não tem o banco do sistema: a cópia de segurança é feita no servidor, todo dia às 06:10, "
+             "e este computador baixa as cópias. Para uma cópia na hora, avise quem cuida do sistema (no servidor: "
+             "systemctl start prospeccao-copia). Nada foi feito.")
 ARQUIVO_SENHA = config.PASTA_DADOS / "senha_backup.txt"
 TENTATIVA = PASTA / "ultima_tentativa.txt"
 FICAM = 14  # dias guardados (aqui e fora do computador)
@@ -60,14 +67,10 @@ class SenhaErrada(Exception):
 # ---------------------------------------------------------------- Banco da nuvem
 
 def endereco_da_nuvem() -> str:
-    """O banco do sistema: o do dados/supabase.txt (computador da MS) ou, no servidor da Hostinger (onde esse arquivo
-    não existe), o DATABASE_URL das configurações do servidor. Só endereço PostgreSQL: nunca o SQLite local."""
-    try:
-        for linha in ARQUIVO_SUPABASE.read_text(encoding="utf-8-sig").splitlines():
-            if linha.startswith("DATABASE_URL="):
-                return endereco_postgres(linha.split("=", 1)[1])
-    except OSError:
-        pass
+    """O banco do sistema: o DATABASE_URL das configurações do site, que só existem no servidor (o systemd carrega
+    /etc/prospeccao/ambiente). Só endereço PostgreSQL: nunca o SQLite local. Nunca o dados/supabase.txt: desde
+    17/11/2026 ele é o Supabase antigo, de reserva. Até 04/12/2026 ele vinha primeiro, e no computador da MS a cópia
+    "na hora", a restauração e a importação de listas mexiam nesse banco congelado achando que era o sistema."""
     do_ambiente = endereco_postgres(os.environ.get("DATABASE_URL", ""))
     return do_ambiente if do_ambiente.startswith("postgresql+psycopg://") else ""
 
@@ -189,7 +192,7 @@ def fazer(avisar=print) -> dict:
     """Faz a cópia de hoje (criptografada e conferida), põe uma cópia fora do computador e devolve o resumo."""
     endereco = endereco_da_nuvem()
     if not endereco:
-        raise RuntimeError(f"Não encontrei o endereço do banco da nuvem em {ARQUIVO_SUPABASE}.")
+        raise RuntimeError(SEM_BANCO)
     PASTA.mkdir(parents=True, exist_ok=True)
     TENTATIVA.write_text(datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
     senha = senha_do_backup()
@@ -234,7 +237,10 @@ def fazer(avisar=print) -> dict:
 def main() -> int:
     automatico = "--automatico" in sys.argv
     if not automatico:
-        print("Cópia de segurança do banco da nuvem (criptografada, sem a base da Receita)\n")
+        print("Cópia de segurança do banco do sistema (criptografada, sem a base da Receita)\n")
+    if not endereco_da_nuvem():  # num computador: explica onde a cópia é feita, sem o "confira a internet"
+        print(SEM_BANCO)
+        return 1
     inicio = time.time()
     try:
         r = fazer(avisar=(lambda _texto: None) if automatico else print)

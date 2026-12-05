@@ -26,8 +26,10 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
 - `app/templates/` e `app/static/`: telas Jinja2, CSS e JS.
 - `testes/`: pytest (cerca de 110 arquivos); `conftest.py` cria um banco SQLite temporário.
 - `servidor/`: instalação e rotinas do servidor (`instalar_servidor.sh`, `instalar_sistema.sh`, unidades systemd,
-  `Caddyfile.modelo`, `ms_manutencao.py`, `aviso_google.gs`); `servidor/pc/`: scripts que rodam no computador,
-  como o `enviar_codigo.sh` da publicação (Git Bash) e o `baixar_copias.py` das cópias.
+  `Caddyfile.modelo`, `ms_manutencao.py`, `aviso_google.gs`) e os roteiros que o computador chama por `ssh -t`
+  (`redefinir_senha.sh`, `restaurar_backup.sh`, `dados_da_marca.sh`; os dois últimos pelo `com_configuracoes.py`);
+  `servidor/pc/`: scripts que rodam no computador, como o `enviar_codigo.sh` da publicação (Git Bash), o
+  `baixar_copias.py` das cópias e o `entrar_no_servidor.py` (`ssh -t` e `scp` dos `.bat` acima).
 - `docs/`: `migracao-hostinger.md` (servidor e publicação), `manutencao-servidor.md`, `arquitetura.md`,
   `white-label.md`, `ia-sdr.md`, `renovacao.md`, `whatsapp-oficial.md`, `permissoes.md`.
 - Raiz: `.bat`/`.py` de uso no computador (instalar, iniciar, testar, backup, importar...); `api/index.py` e
@@ -74,10 +76,16 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   O Supabase antigo ficou de reserva.
 - Rotinas (systemd, `servidor/*.timer`): relógio a cada minuto; cópias às 06:10 (Prospecção) e 06:30 (WhatsApp
   Leads); manutenção semanal no domingo às 03:00 (cópias, atualizações, limpeza, reinício se precisar); conferência
-  diária às 07:15 e 3 min depois de ligar (`docs/manutencao-servidor.md`).
+  diária às 07:15 e 3 min depois de ligar (`docs/manutencao-servidor.md`). Atualizações de segurança todo dia às 05:00
+  (até 05:30), fora da janela das cópias: reiniciam na hora o banco e os sistemas quando muda uma biblioteca deles.
 - Avisos: `app/alertas.py` (e-mail aos administradores: filas paradas, cópia que falhou, manutenção, API de licenças do
-  Assinador); `.github/workflows/vigia.yml` confere `/api/saude` a cada 30 min; um Apps Script do Google
-  (`servidor/aviso_google.gs`) avisa se o servidor inteiro cair.
+  Assinador); de fora do servidor, o Apps Script do Google (`servidor/aviso_google.gs`, a cada 5 min, o principal) e,
+  de reserva, o `.github/workflows/vigia.yml`, que confere `/api/saude` quando o GitHub consegue rodar (de 1 a 5 vezes
+  por dia desde 22/11/2026, não a cada 30 min) e se desliga depois de 60 dias sem mudança no repositório.
+- Voltar uma cópia (`restaurar_backup.bat`, opção 1) e exportar ou apagar os dados de uma marca (`exportar_ar.bat` e
+  `apagar_ar.bat`, opção 2) rodam no servidor, por `ssh -t` (`servidor/restaurar_backup.sh`, `servidor/dados_da_marca.sh`).
+  Cópia na hora: `systemctl start prospeccao-copia` no servidor. O `dados/supabase.txt` (Supabase antigo) nunca é o banco
+  do sistema: `fazer_backup`, `restaurar_backup`, `importar_lista` e os da LGPD não o usam mais (04/12/2026).
 - Cópias fora do servidor: desde 02/12/2026 é o computador que publica (o da MS quebrou) que baixa as cópias de todo
   dia (Prospecção, WhatsApp Leads e licenças do Assinador) para `dados/backups` e para o Google Drive
   (`Meu Drive\Backup Sistema MS`): tarefa do Windows `SDR MS\Copias do servidor`, de hora em hora a partir das 08:15,
@@ -85,7 +93,9 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   servidor"). O relógio de reserva do computador ficou desligado (sem `CRON_SECRET` em `dados/agendador.txt`).
 - Publicar: testes → commit → push na `main` → num computador com a chave SSH do servidor (`~/.ssh/ms_servidor`):
   `bash servidor/pc/enviar_codigo.sh <IP>` e depois, no servidor, `instalar_sistema.sh sistema.mscertificados.com.br
-  srv2170631.hstgr.cloud` (os dois endereços; comandos exatos em `docs/migracao-hostinger.md`, "Publicar"). O push NÃO
+  <nome do servidor na Hostinger>` (os dois endereços; os valores de verdade e os comandos prontos estão na ficha da
+  pasta pai, fora do git; passo a passo em `docs/migracao-hostinger.md`, "Publicar"). Se o site não voltar, o
+  `instalar_sistema.sh` termina com erro e mostra o comando para voltar a versão anterior. O push NÃO
   publica sozinho. `enviar_codigo.sh` manda a `main` do GitHub (o que não teve push não vai), mostra o que entra no ar,
   marca a versão em `/opt/prospeccao/VERSAO` e guarda a anterior em `/root/prospeccao-anterior`; o WhatsApp Leads só
   vai se a pasta `whatsapp-leads` estiver ao lado.
@@ -101,6 +111,9 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
 
 ## Cuidados
 - Repositório público: nada de senhas, chaves, IPs, e-mails ou dados de clientes. `dados/` e `.env` ficam fora do git.
+  Nos documentos, use marcadores (`<responsável>`, `<dono do sistema>`, `<IP do servidor>`, `<nome do servidor na
+  Hostinger>`) e deixe os valores na ficha da pasta pai, fora do git. E-mail só de exemplo (`exemplo.com.br`):
+  `testes/test_revisao_sdr_d1.py` recusa os outros fora de `testes/`.
 - Não importe o app fora do pytest (ex.: `python -c "import app..."`) na pasta do projeto: ele cria `dados/` com banco e
   chaves novos.
 - Hora de Brasília (`config.py` fixa UTC-3): `date.today()` e `banco.agora()` são a hora local. Nos testes, o "agora" é
@@ -110,7 +123,7 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
 - O planejador de vagas conta pelo ritmo (6 por hora no horário de envio), não pelos limites por dia do número (total e
   contatos frios) nem pelo da campanha, que a fila respeita: o que passa disso sobra para o dia seguinte.
 - No servidor, não liste processos com `ps`: a linha do relógio mostra um segredo.
-- Assinador MS: projeto separado (pasta `assinador-ms`, fora deste repositório e do GitHub), no mesmo servidor (API de
+- Assinador MS: projeto separado, com repositório privado próprio (`assinador-ms`), no mesmo servidor (API de
   licenças e validação online em `/assinaturas`). O SDR MS só confere se ele está no ar e baixa as cópias das licenças;
   o Caddy deste projeto importa a configuração que o instalador do Assinador põe.
 - Commits em português: título "Área: resumo", depois o pedido com a data e a lista do que mudou.
