@@ -49,9 +49,10 @@ TEMPO_LICENCAS = 10              # segundos esperando o /ready responder
 ULTIMA_RODADA = relogio.ULTIMA_RODADA  # "alertas_ultima_rodada"
 # Marca que o computador que baixa as cópias para o Google Drive grava no servidor quando o Drive fica com as mais novas
 # (servidor/pc/baixar_copias.py), ao lado do arquivo da manutenção; a conferência diária (servidor/ms_manutencao.py)
-# trata como problema a marca com mais de 48 h. Aqui só aparece em Configurações > Integrações.
+# trata como problema a marca com mais de 84 h (3 dias e meio: o computador fica desligado no fim de semana, como no
+# BACKUP_ATRASADO). Aqui só aparece em Configurações > Integrações.
 COPIAS_FORA = "copias_fora.ok"
-COPIAS_FORA_ATRASADAS = timedelta(hours=48)
+COPIAS_FORA_ATRASADAS = timedelta(hours=84)
 REPETIR = timedelta(hours=12)    # lembrete enquanto o problema durar
 ESPERA_PONTE = timedelta(minutes=15)
 ESPERA_NUMERO = timedelta(minutes=15)

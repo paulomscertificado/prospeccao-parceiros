@@ -175,6 +175,8 @@ def test_restaurar_pela_metade_avisa_o_roteiro_do_servidor(tmp_path, monkeypatch
     monkeypatch.setattr(restaurar_backup, "banco_daqui", lambda: "banco")
 
     def falha(*args, **kwargs):
+        if erro:
+            kwargs["antes_de_apagar"]()  # o banco começou a ser apagado
         raise erro or restaurar_backup.SenhaErrada("A senha das cópias não confere.")
 
     monkeypatch.setattr(restaurar_backup, "restaurar", falha)
@@ -183,11 +185,12 @@ def test_restaurar_pela_metade_avisa_o_roteiro_do_servidor(tmp_path, monkeypatch
     assert restaurar_backup.PELA_METADE == 3
 
 
-@pytest.mark.parametrize("como, codigo, sobra", [("inteira", 0, False), ("sem-sim", 0, False), ("senha", 1, False),
+@pytest.mark.parametrize("como, codigo, sobra", [("inteira", 0, True), ("sem-sim", 0, False), ("senha", 1, False),
                                                  ("pela-metade", 3, True), ("ctrl-c-no-meio", None, True)])
 def test_restaurar_no_servidor_marca_quando_comeca_a_apagar(tmp_path, monkeypatch, como, codigo, sobra):
     """A marca (PP_MARCA_RESTAURACAO, do restaurar_backup.sh) existe antes de o banco começar a ser apagado e só sai
-    quando a cópia voltou inteira ou nada mudou: se sobrar, o roteiro deixa o relógio desligado."""
+    quando nada mudou: se sobrar, o roteiro deixa o relógio desligado. Desde 05/12/2026 ela fica também quando a cópia
+    voltou inteira, com "inteira" e a hora da cópia (o relógio religado mandaria de novo o que já tinha saído)."""
     import restaurar_backup
 
     (tmp_path / "nuvem_2026-12-01.db").write_bytes(b"copia antiga aberta")
@@ -199,9 +202,11 @@ def test_restaurar_no_servidor_marca_quando_comeca_a_apagar(tmp_path, monkeypatc
     vista = []
 
     def voltar(*args, **kwargs):
-        vista.append(marca.exists())
-        if como == "senha":
+        if como == "senha":  # conferida antes de apagar qualquer coisa
+            vista.append(marca.exists())
             raise restaurar_backup.SenhaErrada("A senha das cópias não confere.")
+        kwargs["antes_de_apagar"]()
+        vista.append(marca.exists())
         if como == "pela-metade":
             raise RuntimeError("caiu no meio")
         if como == "ctrl-c-no-meio":
@@ -215,8 +220,10 @@ def test_restaurar_no_servidor_marca_quando_comeca_a_apagar(tmp_path, monkeypatc
             restaurar_backup.main(["--aqui"])
     else:
         assert restaurar_backup.main(["--aqui"]) == codigo
-    assert vista == ([] if como == "sem-sim" else [True])
+    assert vista == {"sem-sim": [], "senha": [False]}.get(como, [True])
     assert marca.exists() is sobra
+    if como == "inteira":
+        assert marca.read_text(encoding="utf-8").splitlines()[0] == "inteira"
 
 
 def test_roteiro_de_restauracao_no_servidor():
@@ -232,17 +239,18 @@ def test_roteiro_de_restauracao_no_servidor():
     assert "restaurar_backup" in (SERVIDOR / "ms_manutencao.py").read_text(encoding="utf-8")
 
 
-ESPERADOS = ["ms-manutencao-conferir.timer", "ms-manutencao.timer", "prospeccao-relogio.timer", "whatsapp-leads.service",
-             "prospeccao.service"]
+ESPERADOS = ["ms-manutencao-conferir.timer", "ms-manutencao.timer", "prospeccao-copia.timer", "prospeccao-relogio.timer",
+             "whatsapp-leads.service", "prospeccao.service"]
 
 
 @pytest.mark.parametrize("como, codigo, relogio_volta", [
-    ("inteira", 0, True), ("sem-sim", 0, True), ("ctrl-c-na-pergunta", 130, True),
+    ("inteira", 0, False), ("sem-sim", 0, True), ("ctrl-c-na-pergunta", 130, True), ("falhou-antes", 1, True),
     ("pela-metade", 3, False), ("conexao-caiu-no-meio", 130, False)])
 def test_restaurar_no_servidor_religa_tudo_e_so_o_relogio_fica_se_parou_no_meio(tmp_path, como, codigo, relogio_volta):
     """Roda o restaurar_backup.sh com o systemctl e o runuser de mentira. Para também as conferências automáticas (a das
     07:15 religaria tudo no meio). Se a cópia começou a voltar e não terminou, o relógio fica desabilitado: nem a
-    conferência nem um reinício do servidor o religam (até 04/12/2026, a conferência das 07:15 o religava)."""
+    conferência nem um reinício do servidor o religam (até 04/12/2026, a conferência das 07:15 o religava). Desde
+    05/12/2026, também quando a cópia voltou inteira (as tarefas voltam pendentes) e a cópia automática fica parada."""
     roteiro = (SERVIDOR / "restaurar_backup.sh").read_text(encoding="utf-8")
     assert roteiro.count("P=/opt/prospeccao\n") == 1 and roteiro.count("if [ ! -t 0 ]; then") == 1
     de_mentira = r"""
@@ -252,8 +260,9 @@ runuser() {
     for a in "$@"; do case "$a" in PP_MARCA_RESTAURACAO=*) marca=${a#PP_MARCA_RESTAURACAO=};; esac; done
     echo "runuser $marca" >> "$PASTA_TESTE/chamadas.txt"
     case "$COMO" in
-        inteira) : > "$marca"; rm -f "$marca"; return 0;;
+        inteira) printf 'inteira\n04/12/2026 às 06:11\n' > "$marca"; return 0;;
         sem-sim) return 0;;
+        falhou-antes) return 1;;
         ctrl-c-na-pergunta) kill -INT $$; return 130;;
         pela-metade) : > "$marca"; return 3;;
         conexao-caiu-no-meio) : > "$marca"; kill -HUP $$; return 129;;
@@ -280,6 +289,7 @@ runuser() {
         assert religados == [u for u in ESPERADOS[::-1] if u != "prospeccao-relogio.timer"]
         assert "systemctl disable --quiet prospeccao-relogio.timer" in chamadas
         assert "ficou DESLIGADO" in r.stdout and "systemctl enable --now prospeccao-relogio.timer" in r.stdout
+        assert ("de propósito" in r.stdout and "04/12/2026 às 06:11" in r.stdout) is (como == "inteira")
     assert not (tmp_path / "dados" / "restaurando.txt").exists()
 
 

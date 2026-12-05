@@ -55,7 +55,8 @@ para o domingo seguinte. Nunca roda fora de hora (por exemplo logo depois de lig
   `assinador-validacao`, `fail2ban` e `ufw`. Parado e habilitado: reinicia uma vez. Desabilitado: foi de propósito, não
   mexe (só anota).
 - **Agendamentos** habilitados que pararam: liga de novo. Por isso o `servidor/restaurar_backup.sh` (voltar uma cópia)
-  para a conferência enquanto a cópia volta e, se ela parar no meio, deixa o relógio desabilitado (e não só parado).
+  para a conferência enquanto a cópia volta e, se o banco começou a ser apagado (cópia inteira ou não, desde
+  05/12/2026), deixa o relógio desabilitado (e não só parado): a conferência diária avisa disso até alguém religá-lo.
 - **Unidades com falha** (`systemctl --failed`), menos o relógio, que roda a cada minuto e se resolve sozinho (o
   relógio tem item próprio, abaixo: desabilitado ou sem rodada boa em 10 min).
 - **Endereços**: `/login`, `/api/saude` e `/assinador/api/v1/ready` precisam responder 200 (3 tentativas).
@@ -71,7 +72,8 @@ para o domingo seguinte. Nunca roda fora de hora (por exemplo logo depois de lig
   falha com o 503.
 - **Cópias fora do servidor** (desde 05/12/2026; de 28/11 a 02/12 elas pararam e ninguém soube): o computador que
   baixa as cópias para o Google Drive (`servidor/pc/baixar_copias.py`) grava `/var/lib/ms-manutencao/copias_fora.ok`
-  a cada rodada sem erro (o Drive ficou com as mais novas de cada sistema). Marca com mais de 48 horas, ou sem marca, é
+  a cada rodada sem erro (o Drive ficou com as mais novas de cada sistema). Marca com mais de 84 horas (3 dias e
+  meio, para o fim de semana com o computador desligado não avisar; eram 48 h até 05/12/2026), ou sem marca, é
   problema. O modo `instalar` (em toda publicação) cria a marca que faltar, para a conta começar dali, e não renova a
   que existe. Em Configurações > Integrações, a linha da cópia mostra a última vez que ela foi para o Google Drive.
 

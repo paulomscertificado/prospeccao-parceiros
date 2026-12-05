@@ -132,7 +132,7 @@ def test_quadro_mostra_a_copia_e_o_relogio_do_servidor(cliente, monkeypatch, tmp
     monkeypatch.setattr(alertas.config, "MANUTENCAO_SITUACAO", str(tmp_path / "ultima.json"))
     marca = tmp_path / alertas.COPIAS_FORA
     marca.write_text("", encoding="utf-8")
-    velha = time.time() - 60 * 3600
+    velha = time.time() - 85 * 3600  # mais de 84 h (alertas.COPIAS_FORA_ATRASADAS)
     os.utime(marca, (velha, velha))
     with sessao() as db:
         db.execute(delete(Configuracao).where(Configuracao.chave == relogio.CHAVE))  # nada do tempo da Vercel
@@ -147,12 +147,12 @@ def test_quadro_mostra_a_copia_e_o_relogio_do_servidor(cliente, monkeypatch, tmp
     for antes in ("instale o Google Drive", "Agendador do Windows", "só no computador da plataforma", *DE_ANTES):
         assert antes not in texto, antes
     assert "o servidor faz todo dia às 06:10" in texto and "fora do servidor (Google Drive)" in texto
-    assert "parada há mais de 2 dias" in texto and "agendamento prospeccao-relogio" in texto and "rodando" in texto
+    assert "parada há mais de 3 dias e meio" in texto and "agendamento prospeccao-relogio" in texto and "rodando" in texto
     os.utime(marca, None)  # o computador acabou de levar as cópias para o Drive
     with sessao() as db:
         gravar_config(db, relogio.ULTIMA_RODADA, _ha(timedelta(hours=2)))
     texto = quadro()
-    assert "em dia" in texto and "parada há mais de 2 dias" not in texto and "parado há mais de 30 min" in texto
+    assert "em dia" in texto and "parada há mais de 3 dias e meio" not in texto and "parado há mais de 30 min" in texto
     marca.unlink()  # o computador nunca confirmou (ou fora do servidor)
     assert '(Google Drive): <span class="selo selo-alerta">sem registro</span>' in quadro()
 
@@ -210,8 +210,8 @@ def test_conferencia_explica_o_503_do_api_saude_sem_repetir_o_relogio(manut):
 def test_conferencia_avisa_quando_as_copias_param_de_ir_para_o_google_drive(manut):
     srv = ServidorDeMentira(manut)
     assert "fora do servidor" not in _problemas(manut, srv)  # 20 h: em dia
-    srv.idade_copias_fora = timedelta(hours=50)
-    assert "não vão para fora do servidor (Google Drive) desde 27/11 às 01:00" in _problemas(manut, srv)
+    srv.idade_copias_fora = timedelta(hours=85)  # mais de 84 h (COPIAS_FORA_HORAS)
+    assert "não vão para fora do servidor (Google Drive) desde 25/11 às 14:00" in _problemas(manut, srv)
     srv.idade_copias_fora = None
     assert "Falta a marca das cópias levadas para fora do servidor" in _problemas(manut, srv, consertar=False)
 
@@ -252,7 +252,7 @@ def test_servidor_de_verdade_le_a_marca_das_copias_fora(manut):
 
 
 def test_instalar_cria_a_marca_que_falta_sem_recomecar_a_conta(manut, monkeypatch):
-    """A cada publicação o instalar_sistema.sh roda o modo "instalar": a marca nasce na 1ª vez (a conta das 48 h começa
+    """A cada publicação o instalar_sistema.sh roda o modo "instalar": a marca nasce na 1ª vez (a conta das 84 h começa
     ali) e as publicações seguintes não a renovam (senão escondiam as cópias paradas)."""
     @contextmanager
     def trava_de_mentira():  # a de verdade usa o fcntl, que só existe no Linux
@@ -343,7 +343,7 @@ def test_download_cortado_nao_fica_com_o_nome_final_e_e_baixado_de_novo(copias, 
     assert baixar.main([]) == 1  # erro: a tarefa do Windows tenta de novo em 2 horas
     assert "não terminou em 10 minutos" in capsys.readouterr().out
     assert not (local / NOME).exists() and not (drive / NOME).exists() and not _pedacos(local, drive)
-    assert servidor.marcas == 0  # com erro, a marca no servidor não é renovada (a conferência avisa com 48 h)
+    assert servidor.marcas == 0  # com erro, a marca no servidor não é renovada (a conferência avisa com 84 h)
 
     servidor.cortadas.clear()  # 2 horas depois
     assert baixar.main([]) == 0

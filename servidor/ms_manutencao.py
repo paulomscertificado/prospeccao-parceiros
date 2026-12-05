@@ -17,7 +17,7 @@ Agenda (temporizadores do systemd, instalados pelo servidor/instalar_sistema.sh)
   agendamentos, endereços do site, cadeado (certificado), disco e cópias de segurança. Serviço parado é reiniciado uma
   vez (--consertar); serviço desligado de propósito (desabilitado) fica como está. Desde 05/12/2026 também: o relógio
   da Prospecção desabilitado ou sem nenhuma rodada boa nos últimos 10 minutos, e as cópias que não vão para fora do
-  servidor há mais de 48 h (a marca copias_fora.ok, que o computador grava ao baixá-las: servidor/pc/baixar_copias.py;
+  servidor há mais de 84 h (a marca copias_fora.ok, que o computador grava ao baixá-las: servidor/pc/baixar_copias.py;
   o modo "instalar" cria a marca que faltar, para a conta começar dali).
 
 O que aconteceu fica em /var/log/ms-manutencao.log; a situação da última manutenção e da última conferência fica em
@@ -75,10 +75,11 @@ FALHAS_QUE_SOMEM = {"prospeccao-relogio.service", "ms-manutencao-conferir.servic
 RELOGIO_TIMER, RELOGIO_SERVICO = "prospeccao-relogio.timer", "prospeccao-relogio.service"
 RELOGIO_FALHANDO_MIN = 10
 # Marca que o computador que baixa as cópias para o Google Drive grava aqui pelo ssh (servidor/pc/baixar_copias.py)
-# quando o Drive fica com as mais novas de cada sistema. Mais velha que 48 h = as cópias fora do servidor pararam (de
-# 28/11 a 02/12/2026 elas pararam e ninguém soube).
+# quando o Drive fica com as mais novas de cada sistema. Mais velha que 84 h = as cópias fora do servidor pararam (de
+# 28/11 a 02/12/2026 elas pararam e ninguém soube). 84 h = 3 dias e meio: o computador costuma ficar desligado de
+# sexta à tarde a segunda de manhã, e com 48 h vinha um aviso falso todo fim de semana.
 NOME_COPIAS_FORA = "copias_fora.ok"
-COPIAS_FORA_HORAS = 48
+COPIAS_FORA_HORAS = 84
 # (pasta, arquivos, horas sem cópia nova que viram problema, nome)
 PASTAS_DAS_COPIAS = [("/opt/prospeccao/dados/backups", "nuvem_*.db.cripto", 30, "da Prospecção"),
                      ("/opt/whatsapp-leads/dados/backups", "whatsapp_*.db.cripto", 30, "do WhatsApp Leads"),
@@ -761,7 +762,7 @@ def main(argumentos: list[str] | None = None, srv=None) -> int:
             dados.setdefault("instalada_em", srv.agora().isoformat())
             gravar_situacao(dados)
             marca = PASTA / NOME_COPIAS_FORA
-            if not marca.exists():  # a conta das 48 h sem cópia fora do servidor começa aqui (a conferência avisa)
+            if not marca.exists():  # a conta das 84 h sem cópia fora do servidor começa aqui (a conferência avisa)
                 marca.touch()
             print(f"Manutenção programada pronta (situação em {SITUACAO}).")
         elif modo == "semanal":

@@ -23,7 +23,7 @@ Revisão de 05/12/2026:
   o tamanho que tem no servidor. Antes, um download cortado (internet lenta, computador desligado no meio) ficava com
   o nome final e ia para o Drive como se estivesse inteiro; o que tiver o tamanho errado é baixado de novo;
 - rodada sem erro grava a marca /var/lib/ms-manutencao/copias_fora.ok no servidor: a conferência diária do servidor
-  (servidor/ms_manutencao.py) avisa por e-mail quando ela passa de 48 h (as cópias pararam de sair do servidor).
+  (servidor/ms_manutencao.py) avisa por e-mail quando ela passa de 84 h (as cópias pararam de sair do servidor).
 """
 from __future__ import annotations
 

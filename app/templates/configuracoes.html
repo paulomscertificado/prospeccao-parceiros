@@ -360,7 +360,7 @@
     criptografada e conferida{% else %}<span class="selo selo-alerta">ainda sem registro</span>{% endif %}
     <span class="pequeno suave">(o servidor faz todo dia às 06:10)</span> ·
     fora do servidor (Google Drive): {% if fora %}<b>{{ fora.em.strftime('%d/%m às %H:%M') }}</b>
-    {% if fora.atrasada %}<span class="selo selo-erro">parada há mais de 2 dias</span>{% else %}<span class="selo selo-ok">em dia</span>{% endif %}
+    {% if fora.atrasada %}<span class="selo selo-erro">parada há mais de 3 dias e meio</span>{% else %}<span class="selo selo-ok">em dia</span>{% endif %}
     {% else %}<span class="selo selo-alerta">sem registro</span>{% endif %}
     <span class="pequeno suave">(o computador que guarda as cópias baixa todo dia depois das 8h)</span></p>
   {% set rl = painel_avisos.relogio %}

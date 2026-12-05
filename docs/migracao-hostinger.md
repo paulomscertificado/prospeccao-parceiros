@@ -15,7 +15,7 @@ Tudo que roda está em `servidor/` (testes em `testes/test_servidor_hostinger.py
 | `migrar_banco.sh <arquivo>` | servidor (root) | Copia o Supabase inteiro (pg_dump/pg_restore, só lê o Supabase) e confere as linhas tabela por tabela (`conferir_contagens.py`). Recusa se o servidor já for o sistema em uso |
 | `modo_ensaio.sh ligar/desligar` | servidor (root) | Bloqueia a saída de e-mail (SMTP/IMAP) enquanto o oficial ainda é a Vercel |
 | `redefinir_senha.sh [--conferir]` | servidor (root, com terminal) | Senha nova (provisória) para um usuário do sistema no ar: o `redefinir_senha.py` como o usuário `prospeccao`, com as configurações do site. É o que a opção 1 do `redefinir_senha.bat` roda por `ssh -t` (26/11/2026). `--conferir` só abre o banco |
-| `restaurar_backup.sh [--conferir]` | servidor (root, com terminal) | Volta uma cópia de segurança no banco do sistema no ar: para o relógio, o WhatsApp Leads, o site e as conferências automáticas, roda o `restaurar_backup.py --aqui` como o usuário `prospeccao`, com as configurações do site, e religa o que estava ligado (se a cópia parou no meio, o relógio fica desabilitado). É o que a opção 1 do `restaurar_backup.bat` roda por `ssh -t` (04/12/2026). `--conferir` só abre o banco e conta as cópias |
+| `restaurar_backup.sh [--conferir]` | servidor (root, com terminal) | Volta uma cópia de segurança no banco do sistema no ar: para o relógio, o WhatsApp Leads, o site, a cópia automática das 06:10 e as conferências automáticas, roda o `restaurar_backup.py --aqui` como o usuário `prospeccao`, com as configurações do site, e religa o que estava ligado, menos o relógio, que fica desabilitado se o banco começou a ser apagado (cópia inteira ou não: confira a Minha fila antes de religar; 05/12/2026). É o que a opção 1 do `restaurar_backup.bat` roda por `ssh -t` (04/12/2026). `--conferir` só abre o banco e conta as cópias |
 | `dados_da_marca.sh exportar\|apagar <apelido>` | servidor (root, com terminal) | LGPD: exporta ou apaga os dados de uma marca (AR) no banco do sistema no ar (`exportar_ar.py`/`apagar_ar.py`, como o usuário `prospeccao`). É o que a opção 2 do `exportar_ar.bat` e do `apagar_ar.bat` roda por `ssh -t` (04/12/2026) |
 | `com_configuracoes.py` | servidor (usuário `prospeccao`) | Carrega as configurações do site (`/etc/prospeccao/ambiente`) antes de rodar `restaurar_backup.py`, `exportar_ar.py` ou `apagar_ar.py`: sem elas o programa abriria outro banco |
 | `prospeccao*.service/.timer`, `whatsapp-leads-copia.*`, `Caddyfile.modelo` | servidor | Site (uvicorn em 127.0.0.1:8001, `api.index:app`), relógio a cada minuto (`/api/cron`), cópias diárias 06:10 e 06:30 |
@@ -178,16 +178,21 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
   sistema (até 04/12/2026 ele copiava o Supabase antigo, de reserva, e a cópia baixada do dia podia ficar para trás).
 - **Voltar uma cópia** (dados apagados por engano, banco estragado; APAGA o que está no banco hoje): dois cliques no
   `restaurar_backup.bat`, opção 1, num computador com a chave do servidor. Ele entra no servidor por `ssh -t` e roda o
-  `servidor/restaurar_backup.sh`: para o relógio, o WhatsApp Leads, o site e as conferências automáticas (nada grava
-  no banco no meio, e a das 07:15 não religa nada), lista as cópias do servidor, pede o número e SIM, volta a cópia
-  e religa o que estava ligado, mesmo com erro ou Ctrl+C. Se a cópia começou a voltar e não terminou (erro, Ctrl+C
-  ou a conexão caiu), o relógio fica desabilitado até voltar uma cópia inteira (nem a conferência das 07:15 nem um
-  reinício do servidor o religam). Depois: `systemctl enable --now prospeccao-relogio.timer`.
-  Cuidado com mensagem repetida: o que foi mandado depois da cópia (e-mails e WhatsApps) não está nela, as tarefas
-  voltam como pendentes e o relógio religado mandaria de novo. Antes de voltar a cópia, desligar o relógio
-  (`ssh -i ~/.ssh/ms_servidor root@IP "systemctl disable --now prospeccao-relogio.timer"`; o script só religa o que
-  estava ligado); depois, cancelar na Fila o que já tinha saído (os WhatsApps aparecem nas Conversas, que não vão na
-  cópia; os e-mails, na caixa de enviados) e só então `systemctl enable --now prospeccao-relogio.timer`.
+  `servidor/restaurar_backup.sh`: para o relógio, o WhatsApp Leads, o site, a cópia automática das 06:10
+  (`prospeccao-copia.timer`) e as conferências automáticas (nada grava no banco no meio, nenhuma cópia do banco pela
+  metade toma o lugar das boas, e a das 07:15 não religa nada), lista as cópias do servidor, pede o número e SIM,
+  volta a cópia e religa o que estava ligado, mesmo com erro ou Ctrl+C. Menos o relógio (revisão de 05/12/2026):
+  se o banco começou a ser apagado, ele fica **desabilitado**, com a cópia inteira ou não (nem a conferência das
+  07:15 nem um reinício do servidor o religam).
+  - Cópia inteira: o que foi mandado depois da cópia (e-mails e WhatsApps) não está nela, as tarefas voltam como
+    pendentes e o relógio religado mandaria de novo para os leads. A tela final diz a hora da cópia. Antes de religar,
+    cancelar na Minha fila (ou em Envios, nos próximos) o que já tinha saído depois dessa hora (os WhatsApps aparecem
+    nas Conversas, que não vão na cópia; os e-mails, na caixa de enviados) e só então, no servidor:
+    `systemctl enable --now prospeccao-relogio.timer`.
+  - Parou no meio (erro, Ctrl+C ou a conexão caiu depois de começar a apagar): o banco pode ter ficado pela metade.
+    Voltar uma cópia inteira e seguir o item acima.
+  - Parou antes de apagar (senha errada, disco cheio ao abrir a cópia, Ctrl+C na pergunta): a tela diz que nada foi
+    mudado no banco, e tudo volta como estava, o relógio também.
   Direto no servidor: `ssh -t -i ~/.ssh/ms_servidor root@IP "bash /opt/prospeccao/servidor/restaurar_backup.sh"`
   (`--conferir` só abre o banco e conta as cópias). Cópia que só existe no computador ou no Drive: mandar antes para
   `/opt/prospeccao/dados/backups` (`scp`, depois `chown prospeccao:prospeccao`). A senha das cópias é a do
@@ -219,8 +224,8 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
   Revisão de 05/12/2026: cada cópia é baixada (e copiada para o Drive) com o nome terminado em `.parcial` e só ganha
   o nome final inteira, com o tamanho que tem no servidor (antes, um download cortado ficava com o nome final e ia
   para o Drive como se estivesse inteiro; a que estiver com o tamanho errado é baixada de novo). Rodada sem erro grava
-  a marca `/var/lib/ms-manutencao/copias_fora.ok` no servidor: com ela mais velha que 48 horas, a conferência diária
-  do servidor avisa por e-mail ([manutencao-servidor.md](manutencao-servidor.md)). Sem o `.venv`, a tarefa registra
+  a marca `/var/lib/ms-manutencao/copias_fora.ok` no servidor: com ela mais velha que 84 horas (3 dias e meio, para
+  o fim de semana com o computador desligado não avisar), a conferência diária do servidor avisa por e-mail ([manutencao-servidor.md](manutencao-servidor.md)). Sem o `.venv`, a tarefa registra
   o erro no `dados/agendador.log` (antes pulava sem registrar nada).
   O relógio de reserva ficou desligado (sem `CRON_SECRET` no `dados/agendador.txt`): o servidor já chama o relógio a
   cada minuto (a conferência diária religa o agendamento se ele parar e avisa se estiver desabilitado ou sem rodada
