@@ -113,8 +113,10 @@ async def acoes_em_lote(request: Request, usuario: Usuario = Depends(exige("lead
                         "pessoas)." if marcados else "Marque pelo menos um lead na lista.", "alerta")
         return voltar(voltar_para)
     if len(leads) < len(marcados):
-        avisar(request, f"{len(marcados) - len(leads)} dos leads marcados ficaram de fora: você pode vê-los, mas não "
-                        "mexer neles (são de outras pessoas).", "alerta")
+        fora = len(marcados) - len(leads)
+        avisar(request, "1 dos leads marcados ficou de fora: você pode vê-lo, mas não mexer nele (é de outra pessoa)."
+               if fora == 1 else f"{fora} dos leads marcados ficaram de fora: você pode vê-los, mas não mexer neles "
+                                 "(são de outras pessoas).", "alerta")
     if acao == "cadencia":
         cad = db.get(Cadencia, util.para_int(form.get("cadencia_id")) or 0)
         if not cad:

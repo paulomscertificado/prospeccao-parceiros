@@ -145,12 +145,14 @@ def gerar_xlsx(titulo: str, colunas: list[str], linhas: list[list]) -> bytes:
     for celula in aba[1]:
         celula.font = Font(bold=True, color="FFFFFF")
         celula.fill = PatternFill("solid", fgColor="0F3A64")
-    for linha in linhas:
+    for numero, linha in enumerate(linhas, start=2):  # a linha 1 é o cabeçalho
         aba.append([v if isinstance(v, (int, float, date, datetime)) and not isinstance(v, bool) else _texto(v)
                     for v in linha])
-        for valor, celula in zip(linha, aba[aba.max_row]):
+        for coluna, valor in enumerate(linha, start=1):
             if _parece_formula(valor):  # o openpyxl grava como fórmula o texto que começa com "=": fica texto
-                celula.data_type = "s"
+                # aba.cell, não aba[aba.max_row]: o max_row percorre a planilha toda a cada linha, e 5 mil linhas
+                # levavam quase meio minuto para sair
+                aba.cell(row=numero, column=coluna).data_type = "s"
     for i, coluna in enumerate(colunas, start=1):
         largura = max([len(coluna)] + [len(_texto(l[i - 1])) for l in linhas[:200]])
         aba.column_dimensions[aba.cell(row=1, column=i).column_letter].width = min(max(10, largura + 2), 50)

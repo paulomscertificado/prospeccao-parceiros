@@ -129,7 +129,7 @@ def test_funcionario_ve_o_lead_do_vendedor_mas_nao_mexe(cenario):
     assert fun.post(f"/api/leads/{lead_fun}/status", json={"status": "Contatado"}, headers=json_csrf).status_code == 200
     r = fun.post("/leads/acoes", data={"csrf": csrf, "ids": [str(lead_fun), str(lead_ven)], "acao": "status",
                                        "status": "Aguardando resposta"})
-    assert "1 dos leads marcados ficaram de fora" in _texto(r)
+    assert "1 dos leads marcados ficou de fora: você pode vê-lo, mas não mexer nele" in _texto(r)
     with sessao() as db:
         assert db.get(Lead, lead_fun).status == "Aguardando resposta"
         assert db.get(Lead, lead_ven).status == "Novo"
