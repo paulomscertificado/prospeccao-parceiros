@@ -63,6 +63,11 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
   outro número que você vê: clique no nome do número para abrir a conversa de lá. Quando o cliente conversou pelo
   **número oficial (API da Meta)**, como nos avisos da Renovação, o **Ver conversa** abre a tela **API Oficial**, onde
   essa conversa fica, e a tela Conversas também avisa no alto, com o link para lá (desde 27/11/2026).
+  Quando o número por onde o contato conversou foi **removido** do sistema (WhatsApp > Remover o número), a conversa
+  continua guardada: o **Ver conversa** abre esse histórico, só para ler, com o aviso no alto e o link para responder
+  por um dos seus números (desde 07/12/2026). Veem esse histórico quem era o dono do número e o administrador, só na
+  marca deles; a conversa aberta por outro número também avisa e leva a ele. A lista da esquerda mostra só os números
+  que estão no sistema.
   Nas mensagens que saíram, como no WhatsApp: **✓** saiu, **✓✓** o contato recebeu, **✓✓ azul** o contato leu.
   Clique numa mensagem que saiu para ver os **Dados da mensagem**: a hora em que foi **Entregue** e em que foi
   **Lida** ("-" enquanto não aconteceu; quem desligou a confirmação de leitura no WhatsApp nunca aparece como lida). O
@@ -1150,7 +1155,7 @@ Sem e-mail ou número, os disparos dela esperam e ela recebe um aviso para cadas
 para quem não vê as Configurações), cada um conecta o próprio número pelo
 QR code. A IA SDR manda os WhatsApps dos leads de cada pessoa pelo número dela (ou por um compartilhado com ela);
 sem número, as mensagens esperam e a pessoa recebe um aviso para conectar. Em **Conversas**, cada um vê só as conversas do
-próprio número e dos números compartilhados com ele. O número oficial da API da Meta aparece na mesma tela, no quadro
+próprio número e dos números compartilhados com ele (o histórico de um número removido: o dono dele e o administrador). O número oficial da API da Meta aparece na mesma tela, no quadro
 **Número oficial (API da Meta)**, e não precisa ser compartilhado (ver "Quem vê as conversas do número oficial").
 **Compartilhar um número:** no cartão do número, **Compartilhar este número** → "Toda a equipe" ou escolha as
 pessoas. O dono do número, o administrador e o gestor escolhem com quem compartilhar; só o dono e o administrador

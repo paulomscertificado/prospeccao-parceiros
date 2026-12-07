@@ -27,6 +27,10 @@ conversa tira do sistema, para toda a equipe, as mensagens com o contato por aqu
 arquivos (/conversas/api/apagar-conversa, permissão conversas.apagar). O WhatsApp Leads apaga a cópia de lá também
 (comando "apagar_conversa"), para a conversa não voltar. No WhatsApp do contato e no celular do número nada muda; o
 contato, o nome escolhido, a ficha do lead e o SAIR continuam, e a mensagem que ainda está saindo fica.
+
+Número removido (07/12/2026, pedido da Maria: o "Ver conversa" abria em branco): a conversa de um número que saiu do
+sistema (WhatsApp > Remover o número) continua na cópia e abre só para ler, para o dono e o administrador
+(conexoes.pode_ver_removido), com o aviso e o link para responder por um número ligado. Por ele nada sai.
 """
 
 import hashlib
@@ -46,8 +50,8 @@ from .. import autorizacao, config, conexoes, sdr, util
 from ..banco import agora, gravar_config, ler_config, obter_db
 from ..integracoes import whatsapp_leads
 from ..leads_servico import historico, pode_ver
-from ..modelos import (AnexoWhatsApp, ArquivoEnvio, ComandoWhatsApp, ContatoWhatsApp, MensagemOficial, MensagemWhatsApp,
-                       PonteWhatsApp, Usuario)
+from ..modelos import (AnexoWhatsApp, ArquivoEnvio, ComandoWhatsApp, ConexaoWhatsApp, ContatoWhatsApp, MensagemOficial,
+                       MensagemWhatsApp, PonteWhatsApp, Usuario)
 from ..seguranca import exige, registrar_log, verificar_csrf
 from ..web import tela
 
@@ -174,6 +178,52 @@ def _outros_numeros(db: Session, chave: str, numeros: list[str], aberto: str) ->
                            .order_by(func.max(MensagemWhatsApp.criado_em).desc())).scalars())
 
 
+# Número removido (WhatsApp > Remover o número): a cópia das conversas dele fica, mas a tela só abria os números que
+# existem, e o "Ver conversa" dos Leads esfriando abria vazio (pedido da Maria em 07/12/2026: a conversa tinha sido pelo
+# número de uma pessoa removido em 11/11; naquele dia, 5 números removidos guardavam 167 mil mensagens). O histórico
+# abre só para ler, para o dono e o administrador (conexoes.pode_ver_removido); por ele nada sai.
+def _numero_existe(db: Session, numero: str) -> bool:
+    """O número ainda está no sistema, em qualquer marca (removido = não)."""
+    return bool(numero) and db.execute(select(ConexaoWhatsApp.id).where(ConexaoWhatsApp.id == numero)
+                                       .execution_options(sem_filtro_de_ar=True)).first() is not None
+
+
+def _removidos_da_conversa(db: Session, usuario: Usuario, chave: str) -> list[str]:
+    """Os números removidos que conversaram com este contato e cujo histórico a pessoa vê, o mais recente primeiro (só
+    as mensagens da marca da pessoa, pelo filtro da AR)."""
+    if not chave:
+        return []
+    por_numero = list(db.execute(select(MensagemWhatsApp.conexao).where(MensagemWhatsApp.telefone == chave)
+                                 .group_by(MensagemWhatsApp.conexao)
+                                 .order_by(func.max(MensagemWhatsApp.criado_em).desc())).scalars())
+    if not por_numero:
+        return []
+    existem = set(db.execute(select(ConexaoWhatsApp.id).where(ConexaoWhatsApp.id.in_(por_numero))
+                             .execution_options(sem_filtro_de_ar=True)).scalars())
+    return [n for n in por_numero if n not in existem and conexoes.pode_ver_removido(usuario, n)]
+
+
+def _nome_do_removido(db: Session, numero: str) -> str:
+    """Como o número removido aparece na tela: "WhatsApp de <dono> (removido)" (o id é "u<id do dono>")."""
+    dono = db.get(Usuario, int(numero[1:])) if re.fullmatch(r"u\d+", numero or "") else None
+    return f"WhatsApp de {dono.nome} (removido)" if dono else "Número removido"
+
+
+def _pode_ver_numero(db: Session, usuario: Usuario, numero: str) -> bool:
+    """As conversas deste número aparecem para a pessoa: um dos números dela ou um removido cujo histórico ela vê."""
+    return numero in _numeros(db, usuario) or (
+        bool(numero) and conexoes.pode_ver_removido(usuario, numero) and not _numero_existe(db, numero))
+
+
+def _sem_numero_para_enviar(db: Session, numero: str) -> str:
+    """Por que não dá para mandar por este número (o envio e o 📎)."""
+    if numero and not _numero_existe(db, numero):
+        return ("Este número foi removido do sistema e por ele não sai mais nada. Para responder, abra a conversa por "
+                "um dos seus números.")
+    return ("Você ainda não tem número de WhatsApp. Conecte em WhatsApp > Meu WhatsApp (ou peça ao administrador para "
+            "compartilhar um número).")
+
+
 def _tela_vista(db: Session) -> None:
     whatsapp_leads.marcar_tela(db, TELA_ABERTA)
 
@@ -234,7 +284,8 @@ def tela_conversas(request: Request, telefone: str = "", numero: str = "",
     numeros = [{"id": c.id, "nome": c.nome, "minha": c.dono_id == usuario.id,
                 "conectado": bool(conexoes.situacao(c.id, base).get("conectado"))} for c in conexoes.acessiveis(db, usuario)]
     chave = _chave(telefone) if telefone else ""
-    ids = [n["id"] for n in numeros]
+    # os números da pessoa e os removidos com histórico deste contato (só para ler, 07/12/2026)
+    ids = [n["id"] for n in numeros] + _removidos_da_conversa(db, usuario, chave)
     # Sem o número (o "Ver conversa" das Oportunidades) ou com um que a pessoa não vê: abre pelo número em que a
     # conversa com o contato está (a mensagem mais recente); sem conversa, pelo número padrão
     inicial = numero if numero in ids else (_numero_da_conversa(db, chave, ids) or _numero_padrao(db, usuario))
@@ -349,12 +400,16 @@ def conversa(telefone: str, numero: str = "", marca: str = "", usuario: Usuario 
              db: Session = Depends(obter_db)):
     _tela_vista(db)
     chave = _chave(telefone)
-    numeros = _numeros(db, usuario)
+    removidos = _removidos_da_conversa(db, usuario, chave)  # só o histórico (07/12/2026)
+    numeros = _numeros(db, usuario) + removidos
     # sem número (ou com um que a pessoa não vê): o da conversa com o contato, senão o padrão
     numero = numero if numero in numeros else (_numero_da_conversa(db, chave, numeros) or _numero_padrao(db, usuario))
     if not numero:
         return JSONResponse({"erro": "Você ainda não tem número de WhatsApp. Conecte em WhatsApp > Meu WhatsApp."},
                             status_code=403)
+    removido = numero in removidos
+    situacao = ({"disponivel": True, "conectado": False, "erro": "", "sem_numero": False, "removido": True}
+                if removido else _situacao(db, numero))
     da_conversa = (MensagemWhatsApp.telefone == chave, MensagemWhatsApp.conexao == numero)
     # Primeiro só o que muda: as 30 mensagens mais novas (id e status, sem o texto) e o que está saindo agora. A conversa
     # inteira (até 300 mensagens, com o texto) só vai quando algo mudou: numa conversa longa eram ~60 KB a cada 5 s.
@@ -374,7 +429,7 @@ def conversa(telefone: str, numero: str = "", marca: str = "", usuario: Usuario 
     if not igual or any(r.direcao == "entrada" and not r.lida for r in recentes):
         _marcar_lidas(db, da_conversa)
     if igual:
-        return JSONResponse({"igual": True, "marca": atual, "situacao": _situacao(db, numero)})
+        return JSONResponse({"igual": True, "marca": atual, "situacao": situacao})
     mensagens = list(db.execute(select(MensagemWhatsApp.id, MensagemWhatsApp.id_wl, MensagemWhatsApp.direcao,
                                        MensagemWhatsApp.texto, MensagemWhatsApp.status, MensagemWhatsApp.erro,
                                        MensagemWhatsApp.origem, MensagemWhatsApp.nome, MensagemWhatsApp.criado_em,
@@ -387,8 +442,9 @@ def conversa(telefone: str, numero: str = "", marca: str = "", usuario: Usuario 
     escolhido = db.get(ContatoWhatsApp, chave)
     nome = (escolhido.nome if escolhido and escolhido.nome else "") \
         or next((m.nome for m in reversed(mensagens) if m.nome), "") or (lead.responsavel or lead.empresa if lead else "")
-    # "Apagar para todos" (24/11/2026): quem responde pelas Conversas, nas mensagens que ainda dá para apagar
-    pode_apagar = autorizacao.pode(usuario, "conversas.enviar") and config.WHATSAPP_PONTE
+    # "Apagar para todos" (24/11/2026): quem responde pelas Conversas, nas mensagens que ainda dá para apagar (pelo
+    # número removido nada sai, nem o pedido para apagar)
+    pode_apagar = autorizacao.pode(usuario, "conversas.enviar") and config.WHATSAPP_PONTE and not removido
     ids_apagaram = {m.apagada_por_id for m in mensagens if m.apagada_por_id}
     quem_apagou = dict(db.execute(select(Usuario.id, Usuario.nome).where(Usuario.id.in_(ids_apagaram))).all()) \
         if ids_apagaram else {}
@@ -422,7 +478,11 @@ def conversa(telefone: str, numero: str = "", marca: str = "", usuario: Usuario 
         # e pelo número oficial (API da Meta), cuja conversa fica na tela API Oficial (27/11/2026, pedido da Maria: o
         # "Ver conversa" de um "Quero renovar" abria aqui, vazio)
         "no_oficial": _conversou_pelo_oficial(db, usuario, chave),
-        "situacao": _situacao(db, numero),
+        # número removido do sistema (07/12/2026): só o histórico; a tela avisa e leva ao número para responder
+        "removido": removido,
+        "nomes_removidos": {n: _nome_do_removido(db, n) for n in removidos},
+        "responder_pelo": _numero_padrao(db, usuario) if removido else "",
+        "situacao": situacao,
         "marca": atual,
     })
 
@@ -444,8 +504,7 @@ async def enviar(request: Request, usuario: Usuario = Depends(exige("conversas.e
     nome = str(dados.get("nome", "")).strip()[:200] or (lead.responsavel or lead.empresa if lead else "")
     numero = str(dados.get("numero") or "") or _numero_padrao(db, usuario)
     if numero not in _numeros(db, usuario):
-        return JSONResponse({"erro": "Você ainda não tem número de WhatsApp. Conecte em WhatsApp > Meu WhatsApp "
-                                     "(ou peça ao administrador para compartilhar um número)."}, status_code=403)
+        return JSONResponse({"erro": _sem_numero_para_enviar(db, numero)}, status_code=403)
     try:
         whatsapp_leads.enviar("55" + chave, nome, texto, db=db, manual=True, usuario_id=usuario.id, conexao=numero)
     except whatsapp_leads.ErroWhatsAppLeads as erro:
@@ -502,9 +561,9 @@ def anexo_da_mensagem(mid: int, request: Request, usuario: Usuario = Depends(exi
                       db: Session = Depends(obter_db)):
     """A foto (ou figurinha), o áudio e o arquivo mandado pela tela (24/11/2026): dentro da conversa e, com um clique,
     inteiro numa aba nova (o PDF abre; Word, planilha e outros são baixados). Só nos números cujas conversas a pessoa
-    vê (como a conversa)."""
+    vê (como a conversa), também no histórico de um número removido (07/12/2026)."""
     m = db.execute(select(MensagemWhatsApp).where(MensagemWhatsApp.id == mid)).scalars().first()
-    if m is None or not m.anexo or m.conexao not in _numeros(db, usuario):
+    if m is None or not m.anexo or not _pode_ver_numero(db, usuario, m.conexao):
         return JSONResponse({"erro": "Arquivo não encontrado."}, status_code=404)
     anexo = db.execute(select(AnexoWhatsApp).where(AnexoWhatsApp.id_wl == m.id_wl)
                        .options(undefer(AnexoWhatsApp.dados))).scalars().first()
@@ -552,8 +611,7 @@ async def enviar_arquivo(request: Request, usuario: Usuario = Depends(exige("con
     contato = digitado[:200] or (lead.responsavel or lead.empresa if lead else "")
     numero = str(form.get("numero") or "") or _numero_padrao(db, usuario)
     if numero not in _numeros(db, usuario):
-        return JSONResponse({"erro": "Você ainda não tem número de WhatsApp. Conecte em WhatsApp > Meu WhatsApp "
-                                     "(ou peça ao administrador para compartilhar um número)."}, status_code=403)
+        return JSONResponse({"erro": _sem_numero_para_enviar(db, numero)}, status_code=403)
     guardado = ArquivoEnvio(nome=nome, tipo=tipo, dados=dados, tamanho=len(dados), usuario_id=usuario.id,
                             hash=hashlib.sha256(dados).hexdigest())
     db.add(guardado)

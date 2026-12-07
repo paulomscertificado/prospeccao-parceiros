@@ -75,6 +75,13 @@ def pode_usar(usuario: Usuario, c: ConexaoWhatsApp) -> bool:
     return pode_gerenciar(usuario, c) or c.compartilhada_todos or usuario.id in compartilhada_com(c)
 
 
+def pode_ver_removido(usuario: Usuario, id_conexao: str) -> bool:
+    """Ver o histórico de um número que saiu do sistema (WhatsApp > Remover o número): a conversa continua na cópia
+    (mensagens_whatsapp), só para ler. Veem quem cuidava dele: o dono (o id é "u<id do dono>") e o administrador. Com
+    quem ele estava compartilhado não fica guardado depois de removido (07/12/2026)."""
+    return id_conexao == id_do_usuario(usuario.id) or autorizacao.pode(usuario, "whatsapp.gerenciar_todos")
+
+
 def pode_disparar(quem: Usuario, c: ConexaoWhatsApp) -> bool:
     """Os disparos de `quem` (campanhas, filas, Minha fila) podem sair por este número: é dele ou foi compartilhado com
     ele. Regra da Maria (13/11/2026): "cada usuário tem seu disparo, nunca misture os disparos de um usuário com outro
