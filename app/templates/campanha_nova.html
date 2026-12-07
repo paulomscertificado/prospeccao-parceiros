@@ -337,11 +337,13 @@ base.addEventListener('change', () => {
 });
 // Pergunta escrita à mão: marca a opção "Escrever a minha" ao clicar na caixa ou digitar, e conta os caracteres
 const ctaMinha = document.getElementById('cta-minha'), ctaLivre = document.getElementById('cta-livre');
-const contarCta = () => { document.getElementById('cta-conta').textContent = ctaLivre.value.length + ' de ' + ctaLivre.maxLength + ' caracteres'; };
-ctaLivre.addEventListener('input', () => { if (ctaLivre.value.trim()) ctaMinha.checked = true; contarCta(); });
+const contarCta = () => { document.getElementById('cta-conta').textContent = ctaLivre.value.length.toLocaleString('pt-BR') + ' de ' + ctaLivre.maxLength.toLocaleString('pt-BR') + ' caracteres'; };
+// a caixa cresce com o texto (até 60% da altura da janela; depois, rola): texto longo fica fácil de ler e editar
+const crescerCta = () => { ctaLivre.style.height = 'auto'; ctaLivre.style.height = Math.min(ctaLivre.scrollHeight + 2, Math.max(160, innerHeight * 0.6)) + 'px'; };
+ctaLivre.addEventListener('input', () => { if (ctaLivre.value.trim()) ctaMinha.checked = true; contarCta(); crescerCta(); });
 ctaLivre.addEventListener('click', () => { ctaMinha.checked = true; });
 ctaMinha.addEventListener('change', () => { if (ctaMinha.checked) ctaLivre.focus(); });
-contarCta();
+contarCta(); crescerCta();
 // As regras da pergunta escrita (as mesmas de sdr.texto_seguro): a tela avisa antes de enviar e nada se perde
 const REGRAS_CTA = {{ regras_cta|tojson }};
 const ctaProibida = t => REGRAS_CTA.frases.some(f => t.toLowerCase().includes(f)) || new RegExp(REGRAS_CTA.regex, 'i').test(t);

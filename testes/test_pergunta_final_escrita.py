@@ -5,7 +5,9 @@ campanha que foi criada", e "aumente o tamanho da área de texto para caber mais
 A pergunta era gravada, mas nas cadências que não começam pela apresentação ela ia para o 2º toque ("Pergunta
 primeiro") ou não aparecia em toque nenhum ("Convite por e-mail"), e a página da campanha não mostrava qual pergunta
 ficou gravada. Agora ela fecha o 1º toque de qualquer cadência, a página mostra a pergunta e a caixa é grande, com
-contador, até 500 caracteres."""
+contador. Limite: 500 caracteres em 04/12/2026 e 5.000 desde 07/12/2026 (pedido, para um texto de explicação
+com lista), com as quebras de linha contadas como na tela (a caixa manda \\r\\n, e o fim de um texto no limite se
+perdia no corte)."""
 
 import html as html_lib
 from datetime import date
@@ -23,10 +25,20 @@ from app.rotas.sdr import _cadencias_da_ia
 from conftest import csrf_de
 
 PERGUNTA = "Vocês atendem empresas que estão abrindo agora?"
-# mais de 200 caracteres (o limite antigo), como uma pergunta mais explicada
-LONGA = ("Vocês atendem empresas que estão abrindo agora, aqui em Camaragibe e na região? Pergunto porque muitas delas "
-         "precisam do certificado digital logo na abertura, para emitir a primeira nota, e a gente quer facilitar isso "
-         "para os clientes de vocês. Faz sentido conversarmos?")
+# mais de 500 caracteres (o limite de 04/12/2026) e com lista, como o texto de explicação pedido em 07/12/2026
+LONGA = ("Vocês atendem empresas que estão abrindo agora, aqui em Camaragibe e na região? Muitas delas precisam do "
+         "certificado digital logo na abertura, para emitir a primeira nota.\n"
+         "Funciona assim:\n"
+         "- O escritório indica os clientes que precisam emitir ou renovar o certificado digital;\n"
+         "- Nossa equipe entra em contato com o cliente e conduz todo o processo;\n"
+         "- Ao finalizar, avisamos o escritório e o cliente já fica pronto para emitir as notas.\n"
+         "A gente quer facilitar isso para os clientes de vocês, sem trabalho a mais para o escritório. Faz sentido "
+         "conversarmos uns minutos esta semana?")
+
+
+def _como_a_caixa_manda(texto: str) -> str:
+    """O navegador manda cada quebra de linha da caixa de texto como \\r\\n."""
+    return texto.replace("\n", "\r\n")
 
 
 @pytest.fixture(autouse=True)
@@ -52,8 +64,9 @@ def _lead(db, nome: str) -> Lead:
 
 def test_caixa_grande_com_contador_e_as_regras_na_tela(cliente):
     pagina = cliente.get("/campanhas/nova").text
-    assert len(LONGA) > 200 and len(LONGA) <= config.CTA_MAXIMO == 500
+    assert len(LONGA) > 500 and len(LONGA) <= config.CTA_MAXIMO == 5000
     assert f'<textarea name="cta_livre" id="cta-livre" rows="4" maxlength="{config.CTA_MAXIMO}"' in pagina
+    assert "crescerCta" in pagina and "toLocaleString('pt-BR')" in pagina  # cresce com o texto; "1.234 de 5.000"
     assert 'id="cta-conta"' in pagina and 'name="cta_livre" maxlength="200"' not in pagina  # o campo de uma linha saiu
     # as regras de sdr.texto_seguro vão para a tela, que avisa antes de enviar (sem perder o que foi preenchido)
     assert "const REGRAS_CTA = {" in pagina and "excelente oportunidade" in pagina and "bdesconto" in pagina
@@ -73,24 +86,48 @@ def test_pergunta_longa_e_gravada_fecha_o_primeiro_contato_e_aparece_na_campanha
     r = cliente.post("/campanhas/nova", data={
         "csrf": csrf_de(pagina), "nome": "Pergunta escrita", "base": "receita", "cidade": "Camaragibe", "estado": "PE",
         "quantidade": "5", "categorias": ["contabil"], "canais": ["whatsapp", "email"], "tom": "consultivo",
-        "cadencia_id": str(cadencia_id), "cta": "__minha__", "cta_livre": LONGA, "envio_html": "texto",
+        "cadencia_id": str(cadencia_id), "cta": "__minha__", "cta_livre": _como_a_caixa_manda(LONGA), "envio_html": "texto",
         "inicio": date.today().isoformat(), "objetivo": "Encontrar parceiros"}, follow_redirects=False)
     cid = int(r.headers["location"].rsplit("/", 1)[1])
     try:
         with sessao() as db:
             camp = db.get(Campanha, cid)
             assert camp.status == "aguardando_aprovacao", camp.erro
-            assert camp.cta == LONGA  # inteira: antes parava em 200 caracteres
+            assert camp.cta == LONGA  # inteira, com as quebras de linha (antes parava em 200 e depois em 500)
             tarefas = db.execute(select(Tarefa).where(Tarefa.campanha_id == cid)).scalars().all()
             primeiros = [t for t in tarefas if t.angulo == "apresentacao"]
             assert primeiros and {t.canal for t in primeiros} == {"whatsapp", "email"}
             assert all(LONGA in t.mensagem for t in primeiros)
             assert not [t for t in tarefas if t.angulo != "apresentacao" and LONGA in (t.mensagem or "")]
-        # a página da campanha mostra a pergunta gravada
-        assert f"Pergunta final do 1º contato: <b>“{LONGA}”</b>" in html_lib.unescape(cliente.get(f"/campanhas/{cid}").text)
+        # a página da campanha mostra a pergunta gravada, com as quebras de linha
+        assert (f'Pergunta final do 1º contato: <b style="white-space: pre-line">“{LONGA}”</b>'
+                in html_lib.unescape(cliente.get(f"/campanhas/{cid}").text))
     finally:
         with sessao() as db:
             db.get(Campanha, cid).status = "cancelada"  # sai do caminho dos outros testes
+
+
+def test_texto_no_limite_com_quebras_de_linha_e_gravado_inteiro(cliente, monkeypatch):
+    """A tela conta a quebra de linha como 1 caractere e a caixa a manda como 2 (\\r\\n): um texto de 5.000 na tela
+    chegava com mais e o corte do limite levava o fim dele."""
+    monkeypatch.setattr(campanhas, "gerar_em_segundo_plano", lambda *a, **k: None)  # só a gravação interessa aqui
+    final = "Faz sentido conversarmos?"
+    linha = "Funciona assim: o escritório indica e a nossa equipe cuida do certificado do cliente.\n"
+    texto = (linha * (config.CTA_MAXIMO // len(linha) + 1))[:config.CTA_MAXIMO - len(final)] + final
+    assert len(texto) == config.CTA_MAXIMO and texto.count("\n") > 50
+    pagina = cliente.get("/campanhas/nova").text
+    r = cliente.post("/campanhas/nova", data={
+        "csrf": csrf_de(pagina), "nome": "Texto no limite", "base": "receita", "cidade": "Recife", "estado": "PE",
+        "quantidade": "5", "categorias": ["contabil"], "canais": ["whatsapp"], "tom": "consultivo",
+        "cta": "__minha__", "cta_livre": _como_a_caixa_manda(texto), "envio_html": "texto",
+        "inicio": date.today().isoformat(), "objetivo": "Encontrar parceiros"}, follow_redirects=False)
+    cid = int(r.headers["location"].rsplit("/", 1)[1])
+    try:
+        with sessao() as db:
+            assert db.get(Campanha, cid).cta == texto  # inteiro, terminando na pergunta
+    finally:
+        with sessao() as db:
+            db.get(Campanha, cid).status = "cancelada"
 
 
 def test_a_pergunta_fecha_o_primeiro_toque_de_qualquer_cadencia(cliente):
@@ -176,8 +213,11 @@ def test_ia_que_muda_a_pergunta_escolhida_volta_para_a_versao_das_regras(cliente
 def test_coluna_de_texto_que_cresceu_cresce_no_banco():
     coluna = Campanha.__table__.c.cta
     assert coluna.type.length == config.CTA_MAXIMO
-    assert banco.maior_no_codigo(coluna, {"type": VARCHAR(200)})  # o PostgreSQL de antes: aumenta
-    assert not banco.maior_no_codigo(coluna, {"type": VARCHAR(500)}) and not banco.maior_no_codigo(coluna, {"type": VARCHAR(800)})
+    # o PostgreSQL de antes (200) e o de 04/12/2026 (500): aumenta
+    assert banco.maior_no_codigo(coluna, {"type": VARCHAR(200)}) and banco.maior_no_codigo(coluna, {"type": VARCHAR(500)})
+    # do mesmo tamanho ou maior no banco: fica como está (nunca diminui)
+    assert not banco.maior_no_codigo(coluna, {"type": VARCHAR(config.CTA_MAXIMO)})
+    assert not banco.maior_no_codigo(coluna, {"type": VARCHAR(config.CTA_MAXIMO + 3000)})
     assert not banco.maior_no_codigo(coluna, {"type": Text()}) and not banco.maior_no_codigo(Column("x", Text()), {"type": VARCHAR(200)})
     # o tamanho entra na versão do esquema: a nuvem prepara o banco de novo na publicação
     antes = banco._versao_do_esquema()

@@ -709,7 +709,10 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         avisar(request, "Informe a região (cidade e estado) e pelo menos um segmento.", "erro")
         return voltar(de_volta)
     canais = [c for c in form.getlist("canais") if c in ("whatsapp", "email", "linkedin")] or ["whatsapp", "email"]
-    escolha_cta, cta_livre = str(form.get("cta") or ""), str(form.get("cta_livre") or "").strip()
+    # a caixa manda cada quebra de linha como \r\n (2 caracteres, e a tela conta 1): sem trocar por \n, um texto no
+    # limite e com várias linhas perdia o fim no corte de CTA_MAXIMO (07/12/2026)
+    escolha_cta = str(form.get("cta") or "")
+    cta_livre = str(form.get("cta_livre") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     cta = cta_livre if escolha_cta in ("", "__minha__") and cta_livre else ("" if escolha_cta == "__minha__" else escolha_cta)
     cta = cta.strip()
     if cta and cta != config.CTA_VARIAR and not sdr.texto_seguro(cta):

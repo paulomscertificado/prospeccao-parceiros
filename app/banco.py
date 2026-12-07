@@ -269,7 +269,7 @@ def maior_no_codigo(coluna, no_banco: dict) -> bool:
 
 def migrar_colunas() -> list[str]:
     """Acrescenta nas tabelas existentes as colunas novas do código (atualização de versão sem perder dados). No
-    PostgreSQL, a coluna de texto que cresceu no código cresce no banco também (04/12/2026: campanhas.cta, 200 -> 500)."""
+    PostgreSQL, a coluna de texto que cresceu no código cresce no banco também (campanhas.cta: 200 -> 500 em 04/12/2026, 500 -> 5000 em 07/12/2026)."""
     from sqlalchemy import inspect, text
 
     inspetor = inspect(motor)

@@ -787,10 +787,13 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
   toque fora da apresentação (`sdr.toque_da_pergunta`), as mensagens saem como sem pergunta escolhida e o 1º toque é
   refeito por `tons.primeiro_toque` (`PERGUNTA_COM_CTA` na pergunta rápida; `_com_cta` nos outros, e no convite antes
   do "Se quiser conversar"). Com a IA ligada, ela recebe a pergunta "palavra por palavra"; se mudar, vale a versão das
-  regras. Tela: caixa de texto com contador (`config.CTA_MAXIMO` = 500, era 200; `campanhas.cta` cresce no PostgreSQL
-  por `banco.migrar_colunas` + `maior_no_codigo`, e o tamanho das colunas entra em `_versao_do_esquema`), as regras de
-  `texto_seguro` também na tela (`regras_cta`, avisa sem perder o formulário) e a pergunta de qual vale quando há texto
-  na caixa e outra opção marcada. A página da campanha mostra a pergunta gravada (Canais e cadência).
+  regras. Tela: caixa de texto com contador (`config.CTA_MAXIMO`: 200, 500 em 04/12/2026 e 5000 desde 07/12/2026;
+  `campanhas.cta` cresce no PostgreSQL por `banco.migrar_colunas` + `maior_no_codigo`, e o tamanho das colunas entra em
+  `_versao_do_esquema`), as regras de `texto_seguro` também na tela (`regras_cta`, avisa sem perder o formulário) e a
+  pergunta de qual vale quando há texto na caixa e outra opção marcada. A página da campanha mostra a pergunta gravada
+  (Canais e cadência, com as quebras de linha). Desde 07/12/2026 a caixa cresce com o texto (`crescerCta`) e
+  `criar_campanha` troca o `\r\n` que o navegador manda por `\n` antes do corte em `CTA_MAXIMO`: a tela conta a quebra
+  de linha como 1 caractere, e um texto no limite perdia o fim.
 - Testes: `testes/test_tons_cadencias.py` e `testes/test_pergunta_final_escrita.py`.
 
 ## Corrigir e montar de novo (24/11/2026)
