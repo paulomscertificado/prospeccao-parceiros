@@ -268,9 +268,12 @@ entra no fim da 1ª mensagem, depois da apresentação: no WhatsApp, mensagem mu
 empresa parece propaganda e faz o número ser mais bloqueado. A pergunta escolhida vale em todos os tons e fecha o **1º toque de qualquer
 cadência**: na "Pergunta primeiro" ela é a pergunta do 1º toque e no "Convite por e-mail" ela vem antes do "Se quiser
 conversar" (até 04/12/2026, nessas duas ela ia para o 2º toque ou não aparecia). A página da campanha mostra, em
-**Canais e cadência**, a pergunta que ficou gravada. A pergunta escrita à mão não pode ter valores, porcentagem,
-desconto, exclusividade, contrato nem frase de propaganda: a tela avisa antes de enviar, sem perder o que foi
-preenchido. Escreveu a sua e marcou outra opção? Ao clicar em **Pesquisar empresas**, a tela pergunta qual vale.
+**Canais e cadência**, a pergunta que ficou gravada. A pergunta escrita à mão pode ter porcentagem (por exemplo,
+"20% de comissão", desde 14/12/2026), mas não pode ter valores em R$, desconto, exclusividade, contrato nem frase de
+propaganda: a tela avisa antes de enviar, sem perder o que foi preenchido. A porcentagem vale só dentro da pergunta,
+no toque que ela fecha: no resto das mensagens (e nos assuntos dos e-mails), a IA continua sem citar números de
+comissão. Ao editar esse toque na página da campanha, a porcentagem passa só dentro da pergunta do jeito que ela foi
+escrita. Escreveu a sua e marcou outra opção? Ao clicar em **Pesquisar empresas**, a tela pergunta qual vale.
 
 O tom muda as mensagens de verdade, mesmo sem a IA ligada: cada tom tem os próprios textos. Para o convite por e-mail
 levar o botão do WhatsApp, cadastre o número da empresa em **Configurações > Geral > WhatsApp > "WhatsApp dos convites

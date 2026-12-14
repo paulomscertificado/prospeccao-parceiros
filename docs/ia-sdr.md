@@ -94,6 +94,16 @@ A migração é automática ao abrir o sistema (colunas novas e status antigos �
   trecho citado aparecer literalmente no texto; nomes de responsáveis só se estiverem no site.
 - **Não negociar:** o prompt proíbe preço, comissão em números, desconto, exclusividade, contrato e fechamento,
   e o sistema confere depois (`sdr.texto_seguro`). Se a IA sair da regra, a mensagem é trocada pela versão segura.
+  Exceção (14/12/2026, pedido de `<responsável>`: "Liberar porcentagem"): a pergunta final escrita na campanha pode
+  ter porcentagem (`sdr.pergunta_segura`, regra `RE_PERGUNTA` = `RE_NEGOCIACAO` sem o `%`). Nas mensagens,
+  `texto_seguro(texto, pergunta)` confere o texto todo pelas frases e por `RE_PERGUNTA` e só aceita o `%` que fica
+  inteiro dentro de uma ocorrência da pergunta (nada que atravesse a borda dela). A pergunta só é passada no toque que
+  ela fecha (o alvo em `gerar_mensagens`, a apresentação em `mensagens_por_regras`, o 1º toque em
+  `_fechar_com_a_pergunta`); o assunto escrito pela IA também passa por `texto_seguro` (sem a exceção) e, se não
+  passar, fica o das regras. Na edição de um toque, `perguntas_do_toque` dá a exceção só ao toque que já leva a
+  pergunta (do jeito escrito ou como `marca.aplicar` deixou na montagem, com o responsável pelo lead: o do toque, o
+  vendedor do lead ou o dono da campanha). A IA recebe a pergunta para copiar como está
+  e continua proibida de citar percentuais fora dela.
 - Mensagem nunca genérica para todos: cada empresa recebe texto com os fatos dela; sem fatos, a abordagem
   genérica pede o responsável por parcerias (como definido pela MS).
 - Opt-out é detectado por regras antes da IA (não depende dela).
@@ -777,7 +787,8 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
   de mercado (4 a 7 toques no e-mail, 1 lembrete no WhatsApp frio, conversa de parceiro, pedido pequeno).
 - Pergunta final (CTA): `config.CTAS_GRUPOS` (14 perguntas em 5 tipos; `config.CTAS` é a lista plana e `CTAS[0]`
   continua a padrão), `CTA_VARIAR` (`sdr.cta_do_lead`: uma de cada tipo pelo número da empresa) e "Escrever a minha"
-  (`__minha__` + `cta_livre`, recusada se não passar em `texto_seguro`). Antes a pergunta escolhida era ignorada pelos
+  (`__minha__` + `cta_livre`, recusada se não passar em `pergunta_segura`; até 14/12/2026, `texto_seguro`, que barrava
+  a porcentagem). Antes a pergunta escolhida era ignorada pelos
   modelos do segmento (consultivo) e pelos tons pergunta/formal; agora, com pergunta escolhida, o 1º contato termina
   nela em qualquer tom (`_usar_modelos_do_segmento(manter={"apresentacao"})`, `tons.PRIMEIRA_COM_CTA`).
 - Pergunta escrita à mão e cadência que não começa pela apresentação (04/12/2026, pedido de `<responsável>`: "não salvaram a
@@ -789,7 +800,7 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
   do "Se quiser conversar"). Com a IA ligada, ela recebe a pergunta "palavra por palavra"; se mudar, vale a versão das
   regras. Tela: caixa de texto com contador (`config.CTA_MAXIMO`: 200, 500 em 04/12/2026 e 5000 desde 07/12/2026;
   `campanhas.cta` cresce no PostgreSQL por `banco.migrar_colunas` + `maior_no_codigo`, e o tamanho das colunas entra em
-  `_versao_do_esquema`), as regras de `texto_seguro` também na tela (`regras_cta`, avisa sem perder o formulário) e a
+  `_versao_do_esquema`), as regras de `pergunta_segura` também na tela (`regras_cta`, avisa sem perder o formulário) e a
   pergunta de qual vale quando há texto na caixa e outra opção marcada. A página da campanha mostra a pergunta gravada
   (Canais e cadência, com as quebras de linha). Desde 07/12/2026 a caixa cresce com o texto (`crescerCta`) e
   `criar_campanha` troca o `\r\n` que o navegador manda por `\n` antes do corte em `CTA_MAXIMO`: a tela conta a quebra

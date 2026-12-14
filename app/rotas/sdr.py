@@ -611,8 +611,9 @@ def _contexto_da_tela_nova(db: Session, usuario: Usuario, dono: Usuario, base: s
         "vagas": vagas.para_tela(db, dono),  # as vagas de WhatsApp do número de quem é a campanha (23/11/2026)
         "vagas_email": vagas_email.para_tela(db, dono),  # e as de e-mail da marca, com a conta dele (25/11/2026)
         "corrigir": None, "cta_marcada": "", "cta_livre": "",
-        # as mesmas regras de sdr.texto_seguro, para a tela avisar antes de enviar (sem perder o que foi preenchido)
-        "regras_cta": {"regex": sdr.RE_NEGOCIACAO.pattern, "frases": sdr.FRASES_PROIBIDAS},
+        # as mesmas regras de sdr.pergunta_segura (porcentagem pode desde 14/12/2026), para a tela avisar antes de
+        # enviar (sem perder o que foi preenchido)
+        "regras_cta": {"regex": sdr.RE_PERGUNTA.pattern, "frases": sdr.FRASES_PROIBIDAS},
     }
 
 
@@ -715,9 +716,9 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
     cta_livre = str(form.get("cta_livre") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     cta = cta_livre if escolha_cta in ("", "__minha__") and cta_livre else ("" if escolha_cta == "__minha__" else escolha_cta)
     cta = cta.strip()
-    if cta and cta != config.CTA_VARIAR and not sdr.texto_seguro(cta):
-        avisar(request, "A pergunta final não pode ter valores, porcentagem, desconto, exclusividade, contrato nem "
-                        "frase de propaganda. Escreva de outro jeito.", "erro")
+    if cta and cta != config.CTA_VARIAR and not sdr.pergunta_segura(cta):  # porcentagem pode (14/12/2026)
+        avisar(request, "A pergunta final não pode ter valores em R$, desconto, exclusividade, contrato nem frase "
+                        "de propaganda. Escreva de outro jeito.", "erro")
         return voltar(de_volta)
     if "envio_html" in form:  # "Como enviar a campanha" (23/11/2026): texto ou HTML, com o modelo deste envio
         escolha = visual.escolha_do_envio(db, form, "sdr")
@@ -1004,10 +1005,17 @@ def _acao_campanha(request: Request, cid: int, acao: str, usuario: Usuario, db: 
         t = db.get(Tarefa, util.para_int(form.get("tarefa_id")) or 0)
         if t and t.campanha_id == cid and t.status in ("rascunho", "pendente"):
             novo = str(form.get("mensagem", "")).strip()
-            regra = sdr.texto_sem_spam if camp.tipo in ("empresas_novas", "renovacao") else sdr.texto_seguro
+            # a pergunta final escrita na campanha pode ter porcentagem (14/12/2026), só no toque que ela fecha (o que já
+            # leva a pergunta); fora dela, a regra de sempre
+            # a marca do texto é a de quem era responsável pelo lead na montagem: o do toque, o vendedor do lead ou o dono
+            ids = {camp.usuario_id, t.usuario_id, t.lead.vendedor_id if t.lead else None} - {None}
+            pessoas = [p for p in (db.get(Usuario, i) for i in ids) if p]
+            perguntas = sdr.perguntas_do_toque(camp.cta, pessoas, t.mensagem, t.mensagem_whatsapp, t.mensagem_email)
+            regra = (sdr.texto_sem_spam if camp.tipo in ("empresas_novas", "renovacao")
+                     else lambda texto: sdr.texto_seguro(texto, perguntas))
             if not regra(novo):
-                avisar(request, "A mensagem tem termos que a SDR não pode usar (valores, %, desconto, exclusividade, "
-                                "contrato ou frases de spam). Ajuste o texto.", "erro")
+                avisar(request, "A mensagem tem termos que a SDR não pode usar (valores, % fora da pergunta final da "
+                                "campanha, desconto, exclusividade, contrato ou frases de spam). Ajuste o texto.", "erro")
             else:
                 t.mensagem, t.assunto = novo, str(form.get("assunto", t.assunto))[:200]
                 outro = str(form.get("outro_modelo", "")).strip()

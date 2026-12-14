@@ -28,7 +28,13 @@ log = logging.getLogger(__name__)
 FRASES_PROIBIDAS = ["gostaria de apresentar nossa empresa", "excelente oportunidade", "líderes de mercado",
                     "lideres de mercado", "oportunidade imperdível", "oportunidade unica", "oportunidade única",
                     "promoção", "não perca", "nao perca"]
-RE_NEGOCIACAO = re.compile(r"R\$\s*\d|\d+\s*%|\bdesconto|\bexclusiv|\bcontrato\b|\bgarant[oi]mos\b", re.I)
+# Negociação: valores em R$, porcentagem, desconto, exclusividade, contrato e "garantimos" (texto_seguro). A pergunta
+# final escrita na campanha ("Escrever a minha") pode ter porcentagem (pedido da Maria em 14/12/2026, "20% de
+# comissão"): RE_PERGUNTA é a mesma regra sem ela (pergunta_segura).
+_VALORES, _PORCENTAGEM = r"R\$\s*\d", r"\d+\s*%"
+_TERMOS = r"\bdesconto|\bexclusiv|\bcontrato\b|\bgarant[oi]mos\b"
+RE_NEGOCIACAO = re.compile(f"{_VALORES}|{_PORCENTAGEM}|{_TERMOS}", re.I)
+RE_PERGUNTA = re.compile(f"{_VALORES}|{_TERMOS}", re.I)
 RODAPE_OPT_OUT = "(Se não fizer sentido para vocês, é só me avisar que não envio mais mensagens.)"
 ASSUNTOS = {
     "apresentacao": "Possível parceria — MS Certificação Digital + {empresa}",
@@ -141,7 +147,7 @@ def _fechar_com_a_pergunta(db, lead: Lead, usuario, resultado: dict, angulo: str
     tom = tom if tom in config.TONS else "consultivo"
     v = _valores(db, lead, usuario)
     feito = tons.primeiro_toque(db, lead, usuario, v, tom, angulo, pergunta, ramo_confirmado(lead))
-    if feito is None or not texto_seguro(feito[0]):
+    if feito is None or not texto_seguro(feito[0], pergunta):
         return
     texto, assunto = feito
     resultado[angulo] = {"whatsapp": texto, "assunto": assunto, "email": texto + _assinatura(v, tom),
@@ -196,7 +202,7 @@ def mensagens_por_regras(db, lead: Lead, usuario, cta: str = "", tom: str = "con
     for angulo, (texto, assunto) in tons.textos(db, lead, usuario, v, tom, cta, not generico, escolhida).items():
         if tom == "consultivo" and angulo in resultado:
             continue  # consultivo: os textos de sempre (e os modelos do segmento, logo abaixo)
-        if texto_seguro(texto):
+        if texto_seguro(texto, pergunta if angulo == "apresentacao" else ""):  # a pergunta fecha só o 1º contato
             resultado[angulo] = {"whatsapp": texto, "assunto": assunto, "email": texto + assinatura,
                                  "fonte": f"tom {config.TONS[tom].lower()}"}
     if not generico and lead.categoria and tom == "consultivo":
@@ -248,9 +254,64 @@ def texto_sem_spam(texto: str) -> bool:
     return bool(texto) and not any(f in t for f in FRASES_PROIBIDAS)
 
 
-def texto_seguro(texto: str) -> bool:
+def pergunta_segura(texto: str) -> bool:
+    """A pergunta final escrita na campanha ("Escrever a minha"): as regras de texto_seguro, menos a da porcentagem
+    (pedido da Maria em 14/12/2026). Valores em R$, desconto, exclusividade, contrato, "garantimos" e as frases de
+    propaganda continuam barrados."""
     t = (texto or "").lower()
-    return bool(texto) and not any(f in t for f in FRASES_PROIBIDAS) and not RE_NEGOCIACAO.search(texto or "")
+    return bool(texto) and not any(f in t for f in FRASES_PROIBIDAS) and not RE_PERGUNTA.search(texto or "")
+
+
+def _quebras(texto: str) -> str:
+    """Quebras de linha num jeito só: a caixa de texto da tela manda \\r\\n."""
+    return (texto or "").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _trechos_da_pergunta(texto: str, perguntas) -> list[tuple[int, int]]:
+    """Onde a pergunta final da campanha aparece no texto (início e fim de cada vez). Pergunta que não passa na regra
+    dela (pergunta_segura) não conta."""
+    trechos = []
+    for p in perguntas:
+        p = _quebras(p).strip()
+        if not p or not pergunta_segura(p):
+            continue
+        i = texto.find(p)
+        while i >= 0:
+            trechos.append((i, i + len(p)))
+            i = texto.find(p, i + 1)
+    return trechos
+
+
+def perguntas_do_toque(cta: str, usuarios, *textos: str) -> tuple[str, ...]:
+    """A pergunta final escrita na campanha nos jeitos em que ela pode estar num toque já montado: como foi escrita e
+    como a marca deixou (marca.aplicar, que a montagem passa com o responsável pelo lead: o vendedor dele ou o dono da
+    campanha; `usuarios` = as pessoas que podem ter sido). Vazio quando o toque não leva a pergunta: a exceção da
+    porcentagem vale só no toque que ela fecha (14/12/2026)."""
+    from . import marca
+
+    if not cta or cta == config.CTA_VARIAR:
+        return ()
+    lidos = [_quebras(x) for x in textos if x]
+    jeitos = {cta} | {marca.aplicar(cta, u) for u in usuarios}
+    return tuple(p for p in jeitos if _quebras(p).strip() and any(_quebras(p).strip() in x for x in lidos))
+
+
+def texto_seguro(texto: str, pergunta: str | tuple = "") -> bool:
+    """Texto que a SDR pode mandar: sem frase de propaganda e sem negociação (RE_NEGOCIACAO). `pergunta` = a pergunta
+    final escrita na campanha (ou os jeitos em que ela pode estar no texto), só no toque que ela fecha: ela pode ter
+    porcentagem (pergunta_segura, 14/12/2026), então a porcentagem que fica inteira dentro dela passa. A porcentagem no
+    resto do texto continua barrada, e as outras regras valem para o texto todo, a pergunta junto."""
+    perguntas = [pergunta] if isinstance(pergunta, str) else list(pergunta or ())
+    if not any(perguntas):
+        t = (texto or "").lower()
+        return bool(texto) and not any(f in t for f in FRASES_PROIBIDAS) and not RE_NEGOCIACAO.search(texto or "")
+    if not texto:
+        return False
+    texto = _quebras(texto)
+    if any(f in texto.lower() for f in FRASES_PROIBIDAS) or RE_PERGUNTA.search(texto):
+        return False
+    trechos = _trechos_da_pergunta(texto, perguntas)
+    return all(any(a <= m.start() and m.end() <= b for a, b in trechos) for m in re.finditer(_PORCENTAGEM, texto))
 
 
 def gerar_mensagens(db, lead: Lead, usuario, cta: str = "", tom: str = "consultivo",
@@ -266,6 +327,10 @@ def gerar_mensagens(db, lead: Lead, usuario, cta: str = "", tom: str = "consulti
     pergunta_pedida = (f"A mensagem apresentacao termina com esta pergunta, palavra por palavra: \"{cta}\". "
                        "Nas outras, a pergunta mais natural." if cta and alvo == "apresentacao"
                        else "CTA preferido: escolha o mais natural.")
+    if cta and alvo == "apresentacao" and re.search(_PORCENTAGEM, cta):
+        # a pergunta escrita na campanha pode ter porcentagem (14/12/2026): a IA copia como está e não põe outras
+        pergunta_pedida += (" A porcentagem dessa pergunta foi escrita pela equipe: copie como está. Fora dela, "
+                            "continua proibido citar percentuais.")
     perfil = json.loads(lead.perfil) if lead.perfil else {}
     fatos = {k: perfil.get(k) for k in ("segmento", "publico", "produtos", "servicos", "clientes_estimados",
                                         "perfil_clientes", "programa_parceiros", "integracoes", "diferenciais",
@@ -301,9 +366,13 @@ def gerar_mensagens(db, lead: Lead, usuario, cta: str = "", tom: str = "consulti
     for angulo in config.ANGULOS:
         m = dados.get(angulo) or {}
         m = {k: (marca.aplicar(v, usuario) if isinstance(v, str) else v) for k, v in m.items()}
-        if texto_seguro(m.get("whatsapp")) and texto_seguro(m.get("email")):
-            resultado[angulo] = {"whatsapp": m["whatsapp"].strip(), "assunto": m.get("assunto", "").strip()
-                                 or base[angulo]["assunto"], "email": m["email"].strip(), "fonte": "ia"}
+        pergunta = cta if angulo == alvo else ""  # a porcentagem da pergunta só vale no toque que ela fecha
+        if texto_seguro(m.get("whatsapp"), pergunta) and texto_seguro(m.get("email"), pergunta):
+            assunto = (m.get("assunto") or "").strip()
+            if not texto_seguro(assunto):  # o assunto também segue a regra (sem a exceção da pergunta)
+                assunto = base[angulo]["assunto"]
+            resultado[angulo] = {"whatsapp": m["whatsapp"].strip(), "assunto": assunto, "email": m["email"].strip(),
+                                 "fonte": "ia"}
         else:
             resultado[angulo] = base[angulo]  # a IA saiu das regras: usa a versão segura
     for angulo, m in base.items():
