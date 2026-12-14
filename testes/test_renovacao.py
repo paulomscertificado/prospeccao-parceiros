@@ -752,8 +752,11 @@ def test_dias_dos_avisos_e_horario_vem_da_tela(cliente):
         assert renovacao.nomes_dos_avisos(renovacao.dias_aviso(db))["renov_ultimo"] == "Último aviso (1 dia antes)"
         from app import cadencias
 
+        # um dia útil sempre no futuro: com a data fixa de 07/12/2026, hora_natural devolvia None depois que ela
+        # passou (dia que já passou não tem horário) e o teste quebrava (14/12/2026)
+        segunda = date.today() + timedelta(days=7 - date.today().weekday())  # a próxima segunda-feira
         for _ in range(30):  # horário natural sempre a partir das 10h
-            assert cadencias.hora_natural(db, date(2026, 12, 7), minimo="10:00") >= "10:00"
+            assert cadencias.hora_natural(db, segunda, minimo="10:00") >= "10:00"
         from app.banco import gravar_config
 
         gravar_config(db, "renov_dias", "40,abc")  # inválido: volta ao padrão
@@ -927,11 +930,15 @@ def test_renovacao_so_envia_de_segunda_a_sexta_das_10_as_18(cliente):
         for dia in (14, 15):  # sábado e domingo, em qualquer horário
             motivo = renovacao.fora_do_horario(db, datetime(2026, 11, dia, 11, 0))
             assert motivo == "A Renovação só envia de segunda a sexta, fora os feriados, das 10:00 às 18:00"
-        # os horários marcados nas campanhas também ficam dentro (com folga de 20 minutos no fim)
+        # os horários marcados nas campanhas também ficam dentro (com folga de 20 minutos no fim). Sábado e segunda
+        # sempre no futuro: com as datas fixas de 05 e 07/12/2026, hora_natural devolvia None depois que elas
+        # passaram (dia que já passou não tem horário) e o teste quebrava (14/12/2026)
+        sabado = date.today() + timedelta(days=(5 - date.today().weekday()) % 7 + 7)  # o sábado da outra semana
+        segunda = sabado + timedelta(days=2)
         for _ in range(40):
-            hora = cadencias.hora_natural(db, date(2026, 12, 7), minimo="10:00", maximo="16:00")
+            hora = cadencias.hora_natural(db, segunda, minimo="10:00", maximo="16:00")
             assert "10:00" <= hora <= "15:44"
-        assert cadencias.dia_e_hora_futuros(db, date(2026, 12, 5), True, "10:00", "18:00")[0] == date(2026, 12, 7)
+        assert cadencias.dia_e_hora_futuros(db, sabado, True, "10:00", "18:00")[0] == segunda  # pula o fim de semana
         _desfazer(db, antes)
 
 
