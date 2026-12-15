@@ -590,6 +590,9 @@ def _versao_do_esquema() -> str:
     from .modelos import CADENCIAS_SDR_EXTRAS
 
     partes += [f"cadencia:{nome}" for nome, _, _ in CADENCIAS_SDR_EXTRAS]  # cadência nova: a nuvem cria na publicação
+    from .textos_prontos import CADENCIA_NOME
+
+    partes += [f"cadencia:{CADENCIA_NOME}"]  # o ritmo humanizado do Grupo Certy (15/12/2026): idem
     return hashlib.sha256("|".join(partes).encode()).hexdigest()[:16]
 
 

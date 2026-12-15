@@ -1036,6 +1036,11 @@ def enviar_whatsapp_conectado(db, texto: str, usuario: Usuario | None, lead: Lea
     if not texto:
         raise EnvioRecusado("A mensagem está vazia.")
     texto = marca.aplicar(texto, usuario or (lead.vendedor if lead is not None else None))
+    from . import textos_prontos
+
+    if textos_prontos.do_ritmo(tarefa):  # ritmo humanizado: "Olá, bom dia/boa tarde/boa noite!" pela hora em que o
+        # WhatsApp Leads manda (fora do horário dele, a mensagem espera a manhã)
+        texto = textos_prontos.com_a_saudacao_da_hora(texto, textos_prontos.hora_do_whatsapp())
     if lead is not None:
         if tarefa is not None and tarefa.campanha_id and not (lead.whatsapp or "").strip():
             # pedido da Maria: toque de campanha só sai com o campo WhatsApp preenchido (nada de usar o fixo)
@@ -1047,6 +1052,10 @@ def enviar_whatsapp_conectado(db, texto: str, usuario: Usuario | None, lead: Lea
     bloqueio = mensagens.bloqueio_de_envio(db, lead, "whatsapp", tarefa.campanha_id if tarefa else None)
     if bloqueio:
         raise EnvioRecusado(bloqueio)
+    if textos_prontos.do_ritmo(tarefa):  # nos últimos 10 min do WhatsApp Leads, ele pode só mandar de manhã
+        perto_do_fim = textos_prontos.perto_do_fim_do_whatsapp()
+        if perto_do_fim:
+            raise EnvioRecusado(perto_do_fim)
     if not conexao:
         try:
             quem = conexoes.responsavel(db, lead, usuario, tarefa)  # de quem é o disparo (nunca o número de outro)
@@ -1083,7 +1092,8 @@ def enviar_whatsapp_conectado(db, texto: str, usuario: Usuario | None, lead: Lea
         tarefa.status, tarefa.concluida_em, tarefa.resultado = "feita", agora(), "Enviada pelo WhatsApp conectado"
     if lead is not None:
         registrar_contato(db, lead, "whatsapp", "Mensagem enviada pelo WhatsApp conectado"
-                          + (f" ({config.ANGULOS.get(tarefa.angulo, tarefa.acao)})" if tarefa else "") + ".", usuario)
+                          + (f" ({textos_prontos.nome_do_toque(tarefa.angulo, tarefa.acao)})" if tarefa else "") + ".",
+                          usuario)
     return msg
 
 

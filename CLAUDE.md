@@ -16,7 +16,10 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   (API oficial), `empresas_novas`, `renovacao`, `leads`, `agenda`, `comercial`, `painel` (dashboard), `admin`
   (configurações), `master` (Admin Master), `permissoes`, `auth`, `api` (`/api/cron`, `/api/saude`), `portal`, `visuais`.
 - `app/campanhas.py`: montar e aprovar campanhas, filas automáticas de e-mail e WhatsApp, janela de envio, regras de atraso.
-- `app/cadencias.py` (toques e horários); `app/vagas.py` e `app/vagas_email.py` (vagas por número e por marca).
+- `app/cadencias.py` (toques e horários; `ativas_da_marca`: as cadências da plataforma e as da marca);
+  `app/vagas.py` e `app/vagas_email.py` (vagas por número e por marca).
+- `app/textos_prontos.py`: ritmo humanizado do Grupo Certy (3 toques com os textos da equipe, sem IA; nome de quem envia
+  e saudação pela hora do envio). Ângulos `humano_*`; a cadência é só da marca (`tenant_id`).
 - `app/rotinas.py`: o relógio (rodada a cada minuto e rotina de hora). `app/trabalhos.py`: tarefas longas em etapas.
 - `app/sdr.py` (IA SDR e envio de WhatsApp), `app/ia.py` (Anthropic), `app/mensagens.py` (limites e registro de envios).
 - `app/empresas_novas.py` (busca na CNPJá), `app/renovacao.py`, `app/feriados.py`, `app/whatsapp_oficial.py` (Meta),

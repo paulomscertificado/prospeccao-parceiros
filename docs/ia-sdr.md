@@ -811,6 +811,59 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
 - Cadências novas (`modelos.CADENCIAS_SDR_EXTRAS`, criadas por `dados_iniciais`; o nome entra em `_versao_do_esquema`
   para a nuvem criar na publicação): Curta e segura (D1, D6), Leve (D1, D5, D12), Pergunta primeiro (D1, D4, D10),
   Relacionamento (D1, D4, D10, D18, D30) e Convite por e-mail (D1, D5, D11, canal e-mail).
+- Ritmo humanizado, com textos prontos (15/12/2026, pedido de `<responsável>`: "crie um ritmo dos contatos com 3 toques
+  em 15 dias com as seguintes frases mantendo a mesma sequencia, pois queremos deixar o sistema mais humanizado"):
+  `app/textos_prontos.py`. A cadência "Humanizada – 3 toques em 15 dias (D1, D8, D15)" é só da marca Grupo Certy
+  (`tenant_id` na cadência e nos passos, criada por `garantir_cadencia` em `dados_iniciais`; o nome entra em
+  `_versao_do_esquema`). Ângulos próprios (`humano_abordagem`, `humano_parceria`, `humano_validacao`; fora de
+  `config.ANGULOS`, até 20 letras): `cadencias.aplicar` monta o toque por `textos_prontos.mensagem` (WhatsApp, e-mail com
+  a assinatura e assunto), sem IA, tons, modelos do segmento, pergunta final nem `texto_seguro` (que barraria a comissão
+  de 30%). A montagem pula a fase das mensagens únicas (`campanhas` fase "mensagens", `e_de_textos_prontos`).
+  - Nome: "Meu nome é ..." com `nome_de_apresentacao` (o 1º nome e o seguinte do cadastro; partícula leva a palavra
+    seguinte; inicial de uma letra fica de fora; `_maiuscula` só arruma a palavra toda em minúscula ou maiúscula, e
+    "Dall'Agnol" ou "McAllister" ficam como foram escritos) de quem envia (`quem_se_apresenta`, como
+    `mensagens.valores_variaveis`); sem nome, "Sou do Grupo Certy". `campanhas.assumir_empresas` troca "Meu nome é" e
+    a assinatura pelo nome de quem assumiu.
+  - Assinatura do e-mail: o nome e `empresa_da_assinatura` (a marca Grupo Certy, `marca.da_ar`, com o site), não a
+    marca de quem envia: o Admin Master fala pela MS e quem tem "empresa que representa" fala por ela, e o texto diz
+    "sou do Grupo Certy". O `marca.aplicar` da montagem e do envio não muda nada nesses textos.
+  - Saudação: o texto fica com "Olá, boa tarde!" e `com_a_saudacao_da_hora` troca a do começo no envio (bom dia até
+    11:59, boa tarde até 17:59, boa noite depois; `textos_prontos.agora`, hora de Brasília). Só a saudação do começo
+    (`_RE_SAUDACAO`: no início, depois de um símbolo ou emoji, de "Olá"/"Oi" e de até 3 palavras de nome terminadas em
+    vírgula, exclamação ou ponto: "Olá, Carla! Boa tarde!", "*Olá, boa tarde!*"); "Tenha um bom dia!" no meio fica.
+    Onde: `sdr.enviar_whatsapp_conectado` (fila, Enviar agora, Disparar, Agenda), `campanhas._enviar_email_da_tarefa`,
+    `campanhas.enviar_teste` e o filtro `como_sai_agora` do texto da Agenda (Copiar / Abrir no WhatsApp; só nos
+    pendentes: as Concluídas mostram o que foi guardado). Só nos toques com esses ângulos (`do_ritmo`). No WhatsApp, a
+    hora é a de `hora_do_whatsapp`: o WhatsApp Leads só manda as mensagens de campanha (origem "sdr") dentro do horário
+    dele (`horario`, "08:00–20:00", no sinal de cada troca: `wl_status`); posta na fila fora dele, a mensagem espera a
+    abertura, e a saudação é a dessa hora (de manhã: "bom dia"). Sem o horário (sem sinal), vale agora. Nos últimos
+    `MARGEM_DO_WHATSAPP` (10) minutos do horário de lá, `perto_do_fim_do_whatsapp` recusa o toque
+    (`EnvioRecusado`, depois do opt-out e da frequência): a ponte leva a fila de 1 em 1 min (de 5 em 5 à noite, com as
+    telas fechadas) e a mensagem chegaria lá depois do fim, saindo de manhã com "boa noite" (como
+    `renovacao.MARGEM_WHATSAPP_MINUTOS`). A fila automática pula o toque (fica pendente), o Disparar conta
+    "fim do horário do WhatsApp" (`campanhas.motivo_curto`) e a Agenda e a Minha fila mostram o aviso. Não cobre a
+    espera por número desconectado, pelo limite do dia de lá nem as pausas de 30 a 90 s entre as mensagens de um
+    Disparar grande.
+  - Nova campanha: `_cadencias_da_ia(db, dono, campanha)` mostra só as da plataforma e as da marca da campanha
+    (`cadencias.marca_da_campanha`: a da campanha corrigida, senão a da sessão, senão a do dono, senão a AR MS do Admin
+    Master; `cadencias.ativas_da_marca`), e `criar_campanha` recusa a cadência fora dessa lista. Com o ritmo: `cta`
+    vazio (a pergunta escrita não é conferida), `personalizar_ia` desligado, tela com o selo "Textos prontos", tom e
+    pergunta final apagados (`sem-efeito`) e a prévia de cada ritmo pronto com os passos gravados nele
+    (`textos_prontos.previa(db, dono, cadencia)`).
+  - Leads (lista, ficha do lead e resultado da busca): as cadências são `cadencias.ativas_da_marca` (na ficha, a marca
+    do lead; no resultado da busca, a da busca, `Busca.tenant_id`), e `acoes_em_lote` só aplica a cadência de uma marca
+    nas empresas dela (as outras ficam de fora, com aviso). Antes o Admin Master na plataforma via o ritmo e o aplicava
+    em empresas da MS.
+  - `garantir_cadencia` cria uma vez só: não cria se já houver a cadência com o nome ou algum passo com esses ângulos
+    (renomeada, desligada ou com os dias mudados, em qualquer marca).
+  - Edição do toque na página da campanha: `sdr.texto_sem_spam` (a comissão de 30% passa), como Empresas novas e
+    Renovação. `campanhas.etapa_personalizar` não troca esses toques.
+  - Tela Cadências: `_passo.html` leva o ângulo escondido e `rotas/agenda.salvar_cadencia` o grava (antes, salvar uma
+    cadência da IA SDR apagava os ângulos e ela sumia da Nova campanha). Nomes dos ângulos nas telas:
+    `web.nome_do_angulo` (Envios: também os das Empresas novas e da Renovação) e `metricas.inteligencia`; nos toques
+    (página da campanha, WhatsApp de hoje, Minha fila, próximos envios, rótulo do Testar e histórico do lead),
+    `textos_prontos.nome_do_toque(angulo, acao)`: a cópia do outro canal (`canal_extra`, ação "Contato por email")
+    aparece com o nome do toque. Nas Empresas novas e na Renovação continua a ação.
 - Base da escolha: dados da auditoria (e-mail 1,8% de resposta, WhatsApp 34%, risco de bloqueio no frio) e pesquisa
   de mercado (4 a 7 toques no e-mail, 1 lembrete no WhatsApp frio, conversa de parceiro, pedido pequeno).
 - Pergunta final (CTA): `config.CTAS_GRUPOS` (14 perguntas em 5 tipos; `config.CTAS` é a lista plana e `CTAS[0]`

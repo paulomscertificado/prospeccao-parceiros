@@ -3,7 +3,7 @@
 import random
 from datetime import date, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from . import autorizacao, mensagens
@@ -111,6 +111,29 @@ def depois_de(db: Session, dia: date, hora: str, minutos: int = INTERVALO_DEPOIS
     return dia, hhmm
 
 
+def marca_da_campanha(db: Session, dono: Usuario | None = None, campanha=None) -> int | None:
+    """A marca (AR) de uma campanha nova ou corrigida: a da própria campanha (na correção), a que a tela está vendo
+    (o Admin Master dentro de uma marca) ou a de quem é a campanha; a do Admin Master na plataforma é a AR MS
+    (ars.PADRAO: as campanhas dele são da MS)."""
+    from . import ars, isolamento
+
+    if campanha is not None and getattr(campanha, "tenant_id", None):
+        return campanha.tenant_id
+    ar = isolamento.ar_da_sessao(db)
+    if ar and ar > 0:
+        return ar
+    return getattr(dono, "tenant_id", None) or isolamento._id_da_ar(db, ars.AR_MS)
+
+
+def ativas_da_marca(db: Session, ar: int | None) -> list[Cadencia]:
+    """As cadências ligadas que valem para a marca `ar`: as da plataforma (sem marca) e as dela. Quem é de uma marca
+    já só enxerga essas; o Admin Master enxerga todas e não pode levar a cadência de uma marca (o ritmo humanizado é
+    só do Grupo Certy) para as empresas de outra (15/12/2026)."""
+    return db.execute(select(Cadencia).where(Cadencia.ativa.is_(True), or_(Cadencia.tenant_id.is_(None),
+                                                                           Cadencia.tenant_id == ar))
+                      .order_by(Cadencia.id)).scalars().all()
+
+
 def angulo_do_primeiro_toque(cadencia: Cadencia | None) -> str:
     """O ângulo do 1º toque da cadência: é ele que termina na pergunta final escolhida na campanha."""
     passos = cadencia.passos if cadencia is not None else []
@@ -130,7 +153,7 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
     deixa tudo esperando a aprovação da campanha."""
     # Campanha da IA SDR: só e-mail e WhatsApp (ligação é o usuário quem faz, por conta própria)
     da_ia = bool(campanha_id) and mensagens_sdr is not None
-    from . import sdr, visual
+    from . import sdr, textos_prontos, visual
     from .modelos import Campanha
 
     campanha = db.get(Campanha, campanha_id) if campanha_id else None
@@ -195,11 +218,15 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
                     if "whatsapp" not in (canais or ["whatsapp"]):
                         continue  # campanha só de e-mail e empresa sem e-mail: não entra
                     canal = "whatsapp"  # só fixo: WhatsApp a pesquisar (o time acha o número e cadastra na campanha)
-                if lead.id not in mensagens_sdr:
-                    mensagens_sdr[lead.id] = sdr.mensagens_por_regras(db, lead, responsavel, cta, tom, primeiro)
-                msg = mensagens_sdr[lead.id].get(passo.angulo or "apresentacao") or {}
-                if not msg:  # toque que a IA não escreveu (ex.: pergunta rápida): sai das regras do tom
-                    msg = sdr.mensagens_por_regras(db, lead, responsavel, cta, tom, primeiro).get(passo.angulo) or {}
+                if passo.angulo in textos_prontos.ANGULOS:
+                    # ritmo humanizado (15/12/2026): o texto pronto da equipe, sem IA, tom nem pergunta final
+                    msg = textos_prontos.mensagem(db, lead, responsavel, passo.angulo)
+                else:
+                    if lead.id not in mensagens_sdr:
+                        mensagens_sdr[lead.id] = sdr.mensagens_por_regras(db, lead, responsavel, cta, tom, primeiro)
+                    msg = mensagens_sdr[lead.id].get(passo.angulo or "apresentacao") or {}
+                    if not msg:  # toque que a IA não escreveu (ex.: pergunta rápida): sai das regras do tom
+                        msg = sdr.mensagens_por_regras(db, lead, responsavel, cta, tom, primeiro).get(passo.angulo) or {}
                 assunto = msg.get("assunto", "") if canal == "email" else ""
                 corpo = msg.get("email", "") if canal == "email" else msg.get("whatsapp", "")
                 modelos = {"mensagem_whatsapp": msg.get("whatsapp", ""), "mensagem_email": msg.get("email", ""),

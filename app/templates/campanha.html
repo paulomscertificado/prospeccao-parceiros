@@ -158,7 +158,7 @@
   <div style="border-top:1px solid var(--borda);padding:10px 0">
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
       <div><a href="/leads/{{ t.lead.id }}"><b>{{ t.lead.empresa }}</b></a>
-        <span class="pequeno suave">{{ t.lead.responsavel or '' }} · {{ (t.lead.whatsapp or t.lead.telefone)|telefone }} · {{ config.ANGULOS.get(t.angulo, t.acao) }}</span></div>
+        <span class="pequeno suave">{{ t.lead.responsavel or '' }} · {{ (t.lead.whatsapp or t.lead.telefone)|telefone }} · {{ nome_do_toque(t.angulo, t.acao) }}</span></div>
       {% if not sem_numero and (t.lead.whatsapp or t.lead.telefone) %}
       <form class="inline" method="post" action="/agenda/{{ t.id }}/enviar-whatsapp"><input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="voltar_para" value="/campanhas/{{ c.id }}#whatsapp-hoje">
@@ -183,8 +183,13 @@
   <div class="cartao"><h2>Segmentos</h2><table>{% for nome, n in resumo.por_categoria.items() %}<tr><td>{{ nome }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</table></div>
   <div class="cartao"><h2>Canais e cadência</h2>
     <p>Canais permitidos: {{ c.canais.replace(',', ', ') }} (a IA usa a ordem de prioridade de Configurações).</p>
+    {% if de_textos_prontos(c.cadencia) %}
+    <p>Cadência: {{ c.cadencia.nome }}. Textos prontos da equipe, na mesma ordem e sem a IA; depois do último sem resposta o lead vira "Sem resposta".</p>
+    <p>A saudação dos toques (“Olá, boa tarde!”) muda sozinha na hora do envio: bom dia até 11h59, boa tarde até 17h59 e boa noite depois.</p>
+    {% else %}
     <p>Cadência: {{ c.cadencia.nome if c.cadencia else 'IA SDR' }}. Cada toque tem um ângulo diferente; depois do último sem resposta o lead vira "Sem resposta".</p>
     {% if c.tipo == 'parceiros' %}<p>Pergunta final do 1º contato: {% if c.cta == config.CTA_VARIAR %}<b>Variar</b> (uma de cada tipo, por empresa){% elif c.cta %}<b style="white-space: pre-line">“{{ c.cta }}”</b>{% else %}<b>Automática</b>{% endif %}</p>{% endif %}
+    {% endif %}
     <p class="pequeno suave">Limites: por contato, por dia, por hora, por campanha e por domínio (Configurações).</p>
     {% if vagas or vagas_email %}<div class="vagas-lado-a-lado">
       {% if vagas %}{{ quadro_vagas(vagas) }}{% endif %}
@@ -286,7 +291,7 @@
     <tr {% if l.removida %}style="opacity:.55"{% endif %}><td><a href="/leads/{{ l.lead.id }}">{% if l.removida %}<s>{{ l.lead.empresa }}</s>{% else %}{{ l.lead.empresa }}{% endif %}</a>
       <div class="pequeno suave">{% if l.removida %}<span class="selo selo-erro">tirada da campanha · não recebe nada</span>{% if l.motivo %} <span class="pequeno">Motivo: {{ l.motivo }}</span>{% endif %}{% else %}{{ l.lead.status }}{% endif %}</div></td>
       <td>{% for t in l.toques %}{% set cls = {'enviado': 'selo-ok', 'na_fila': 'selo-azul', 'programado': 'selo-azul', 'falhou': 'selo-erro'}.get(t.situacao, '') %}
-        <span class="selo {{ cls }}" title="{{ config.ANGULOS.get(t.angulo, '') }} · {{ t.situacao }} · {{ (t.quando.strftime('%d/%m %H:%M') if t.quando else t.data|data) }}{{ ' · ' ~ t.erro if t.erro }}">{{ '✉' if t.canal == 'email' else ('💬' if t.canal == 'whatsapp' else '•') }} {{ t.data.strftime('%d/%m') }}{% if t.hora %} {{ t.hora }}{% endif %}</span>
+        <span class="selo {{ cls }}" title="{{ nome_do_toque(t.angulo) }} · {{ t.situacao }} · {{ (t.quando.strftime('%d/%m %H:%M') if t.quando else t.data|data) }}{{ ' · ' ~ t.erro if t.erro }}">{{ '✉' if t.canal == 'email' else ('💬' if t.canal == 'whatsapp' else '•') }} {{ t.data.strftime('%d/%m') }}{% if t.hora %} {{ t.hora }}{% endif %}</span>
       {% endfor %}</td>
       <td>{% if l.respondeu %}<span class="selo selo-alerta">Respondeu ✓</span>{% else %}<span class="suave">—</span>{% endif %}</td></tr>
     {% endfor %}
@@ -313,7 +318,7 @@
       {% if t.lead.motivo_potencial %}<p class="pequeno suave">Motivo: {{ t.lead.motivo_potencial }}</p>{% endif %}
     {% endif %}
     {% set h = html_dos_toques.get(t.id) %}
-    <details {{ 'open' if loop.first }}><summary>{{ t.data|data }}{% if t.hora %} às {{ t.hora }}{% endif %} · {{ CANAIS.get(t.canal, t.canal) }} · {{ config.ANGULOS.get(t.angulo, t.acao) }} <span class="selo">{{ t.status }}</span>{% if h %} {% if h.tipo == 'texto' %}<span class="selo">só texto</span>{% else %}<span class="selo selo-azul">🎨 HTML{{ ': ' ~ h.nome if h.tipo == 'arte' else ' com a marca' }}</span>{% endif %}{% endif %}</summary>
+    <details {{ 'open' if loop.first }}><summary>{{ t.data|data }}{% if t.hora %} às {{ t.hora }}{% endif %} · {{ CANAIS.get(t.canal, t.canal) }} · {{ nome_do_toque(t.angulo, t.acao) }} <span class="selo">{{ t.status }}</span>{% if h %} {% if h.tipo == 'texto' %}<span class="selo">só texto</span>{% else %}<span class="selo selo-azul">🎨 HTML{{ ': ' ~ h.nome if h.tipo == 'arte' else ' com a marca' }}</span>{% endif %}{% endif %}</summary>
       <form method="post" action="/campanhas/{{ c.id }}/editar-mensagem" style="margin:6px 0 10px">
         <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tarefa_id" value="{{ t.id }}">
         {% set tem_outro = t.mensagem_email if t.canal == 'whatsapp' else t.mensagem_whatsapp %}

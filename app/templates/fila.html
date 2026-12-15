@@ -166,7 +166,7 @@
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="canal" value="{{ c }}">
           <input type="hidden" name="voltar_para" value="/fila{{ '?' ~ request.url.query if request.url.query }}">
           <h3>{{ '✉️ E-mail' if c == 'email' else '💬 WhatsApp' }} · {{ l.empresa if l else '' }}</h3>
-          <p class="pequeno suave">{{ config.ANGULOS.get(t.angulo, t.acao) }} · {{ 'saiu por este canal em ' ~ (m.criado_em|datahora) if c == m.canal else 'versão reserva (ainda não enviada por este canal)' }}</p>
+          <p class="pequeno suave">{{ nome_do_toque(t.angulo, t.acao) }} · {{ 'saiu por este canal em ' ~ (m.criado_em|datahora) if c == m.canal else 'versão reserva (ainda não enviada por este canal)' }}</p>
           {% if c == 'email' %}<label>Assunto</label><input type="text" name="assunto" value="{{ at[0] }}" maxlength="200">{% endif %}
           <label>Mensagem</label>
           <textarea name="texto" rows="12" required>{{ at[1] }}</textarea>

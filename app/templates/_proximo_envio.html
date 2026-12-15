@@ -80,7 +80,7 @@
   <div class="quando {{ 'atrasado' if p.atrasado }}">{% if p.atrasado %}<span class="hora-grande">{{ p.atrasado_desde.strftime('%H:%M') }}</span><br>{{ p.atrasado_desde.strftime('%d/%m/%Y') }}
     <br>{{ p.atraso }}{% else %}<span class="hora-grande">{{ t.hora or '09:00' }}</span><br>{{ t.data.strftime('%d/%m/%Y') }}{% endif %}</div>
   <div>{% if t.lead %}{{ link_do_aviso(t.campanha_id, t.lead.id, t.lead.empresa, True) }}{% else %}—{% endif %}
-    <div class="pequeno suave">{{ link_da_campanha(t.campanha_id, t.lead_id, nomes_camp.get(t.campanha_id, '')) }} · {{ config.ANGULOS.get(t.angulo, t.acao) }}</div></div>
+    <div class="pequeno suave">{{ link_da_campanha(t.campanha_id, t.lead_id, nomes_camp.get(t.campanha_id, '')) }} · {{ nome_do_toque(t.angulo, t.acao) }}</div></div>
   <div class="canais-toque">{% for c in canais_t %}{% set at = texto_do_canal(t, c) %}
     <button type="button" class="selo selo-botao {{ 'selo-azul' if c == t.canal else '' }}" onclick="document.getElementById('msg-{{ t.id }}-{{ c }}').showModal()"
             title="Ver e editar a mensagem de {{ CANAIS.get(c) }}">{{ '✉️ E-mail' if c == 'email' else '💬 WhatsApp' }}</button>
@@ -89,7 +89,7 @@
         <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="canal" value="{{ c }}">
         <input type="hidden" name="voltar_para" value="{{ voltar }}">
         <h3>{{ '✉️ E-mail' if c == 'email' else '💬 WhatsApp' }} · {{ t.lead.empresa if t.lead else '' }}</h3>
-        <p class="pequeno suave">{{ config.ANGULOS.get(t.angulo, t.acao) }} · {{ t.data.strftime('%d/%m/%Y') }} às {{ t.hora or '09:00' }}{{ ' · canal marcado' if c == t.canal else ' · versão reserva' }}</p>
+        <p class="pequeno suave">{{ nome_do_toque(t.angulo, t.acao) }} · {{ t.data.strftime('%d/%m/%Y') }} às {{ t.hora or '09:00' }}{{ ' · canal marcado' if c == t.canal else ' · versão reserva' }}</p>
         {% if c == 'email' %}<label>Assunto</label><input type="text" name="assunto" value="{{ at[0] }}" maxlength="200">{% endif %}
         <label>Mensagem</label>
         <textarea name="texto" rows="12" required>{{ at[1] }}</textarea>

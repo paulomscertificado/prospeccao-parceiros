@@ -96,7 +96,8 @@ def lista(request: Request, q: str = "", status: str = "", potencial: str = "", 
                     "vendedor": vendedor, "origem": origem, "ordem": ordem},
         "origens": origens, "vendedores": _vendedores(db), "potenciais": score.NOMES_POTENCIAL,
         "vendedores_filtro": autorizacao.pessoas_visiveis(usuario, "leads.ver", _vendedores(db)),
-        "cadencias": db.execute(select(Cadencia).where(Cadencia.ativa.is_(True))).scalars().all(),
+        # as da plataforma e as da marca (o Admin Master na plataforma: as da MS, como na Nova campanha; 15/12/2026)
+        "cadencias": cadencias.ativas_da_marca(db, cadencias.marca_da_campanha(db, usuario)),
     })
 
 
@@ -122,6 +123,16 @@ async def acoes_em_lote(request: Request, usuario: Usuario = Depends(exige("lead
         if not cad:
             avisar(request, "Escolha uma cadência.", "alerta")
             return voltar(voltar_para)
+        if cad.tenant_id:  # cadência de uma marca (o ritmo humanizado é só do Grupo Certy): só nas empresas dela
+            de_fora = sum(1 for l in leads if l.tenant_id != cad.tenant_id)
+            leads = [l for l in leads if l.tenant_id == cad.tenant_id]
+            if de_fora:
+                avisar(request, f"A cadência \"{cad.nome}\" é só de uma marca: "
+                       + ("nenhum dos leads marcados é dela, e nada foi feito." if not leads else
+                          f"{de_fora} {'lead ficou' if de_fora == 1 else 'leads ficaram'} de fora (de outra marca)."),
+                       "alerta")
+            if not leads:
+                return voltar(voltar_para)
         campanha = Campanha(nome=form.get("campanha") or f"{cad.nome} – {date.today():%d/%m/%Y}",
                             cadencia_id=cad.id, usuario_id=usuario.id,
                             busca_id=util.para_int(form.get("busca_id")),
@@ -243,7 +254,7 @@ def _contexto_lead(db: Session, lead: Lead, usuario: Usuario) -> dict:
         "qualificacao": json.loads(lead.qualificacao) if lead.qualificacao else None,
         "vendedores": _vendedores(db), "bloqueio_whatsapp": mensagens.bloqueio_de_envio(db, lead, "whatsapp"),
         "bloqueio_email": mensagens.bloqueio_de_envio(db, lead, "email"),
-        "cadencias": db.execute(select(Cadencia).where(Cadencia.ativa.is_(True))).scalars().all(),
+        "cadencias": cadencias.ativas_da_marca(db, lead.tenant_id or cadencias.marca_da_campanha(db, usuario)),
         "ia_ligada": ia.disponivel(), "whatsapp_api": whatsapp_cloud.configurado(), "email_api": email_smtp.configurado(),
         "enviadas": db.execute(select(Mensagem).where(Mensagem.lead_id == lead.id).order_by(Mensagem.criado_em.desc()).limit(20)).scalars().all(),
         "perfil": score.perfil_de(lead),
@@ -685,7 +696,8 @@ def prospeccao_resultado(request: Request, busca_id: int, potencial: str = "", u
         leads = [l for l in leads if l.potencial == potencial]
     return tela(request, "busca.html", {
         "busca": busca, "leads": leads[: busca.quantidade], "potencial": potencial,
-        "cadencias": db.execute(select(Cadencia).where(Cadencia.ativa.is_(True))).scalars().all(),
+        # as da plataforma e as da marca da busca (as empresas dela são dessa marca), como na ficha do lead
+        "cadencias": cadencias.ativas_da_marca(db, busca.tenant_id or cadencias.marca_da_campanha(db, usuario)),
         "potenciais": score.NOMES_POTENCIAL, "ia_ligada": ia.disponivel(),
         "rodando": busca.status in ("na fila", "buscando", "enriquecendo"),
     })

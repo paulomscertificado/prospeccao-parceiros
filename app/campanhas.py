@@ -17,6 +17,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import aliased
 
 from . import base_receita, bases_importadas, cadencias, config, contas_email, email_validacao, reservas, ia, mensagens, prospeccao, sdr, trabalhos, util
+from . import textos_prontos
 from .banco import (agora, algum_valor, config_da_ar, gravar_config, ler_config, ler_config_int, ler_config_json,
                     sessao, usar_config_da_ar)
 from .leads_servico import criar_lead, historico, limpar_campos, mudar_status, preencher, registrar_contato
@@ -342,18 +343,22 @@ def etapa_gerar(campanha_id: int, _usuario_id, estado: dict, prazo: float) -> bo
         with sessao() as db:
             camp = db.get(Campanha, campanha_id)
             cta, tom, usuario_id = camp.cta, camp.tom, camp.usuario_id
+            cad = db.get(Cadencia, camp.cadencia_id) if camp.cadencia_id else cadencia_sdr(db)
             # a pergunta final escolhida fecha o 1º toque da cadência, seja ele qual for (04/12/2026)
-            primeiro = cadencias.angulo_do_primeiro_toque(
-                db.get(Cadencia, camp.cadencia_id) if camp.cadencia_id else cadencia_sdr(db))
+            primeiro = cadencias.angulo_do_primeiro_toque(cad)
+            prontos = textos_prontos.e_de_textos_prontos(cad)
         escolhidos, textos = estado["escolhidos"], estado["textos"]
-        _anotar(campanha_id, f"Escrevendo mensagens únicas para {len(escolhidos)} empresas...")
-        with ThreadPoolExecutor(max_workers=4) as grupo:
-            for lote, _ in trabalhos.em_lotes(escolhidos, len(textos), 4, prazo):
-                for lead_id, msgs in grupo.map(lambda i: _mensagens(i, usuario_id, cta, tom, primeiro), lote):
-                    textos[str(lead_id)] = msgs
-                _anotar(campanha_id, f"Escrevendo mensagens: {len(textos)} de {len(escolhidos)}...")
-        if len(textos) < len(escolhidos):
-            return False
+        if prontos:  # ritmo humanizado (15/12/2026): os textos prontos entram na montagem (cadencias.aplicar), sem IA
+            _anotar(campanha_id, f"Montando os toques de {len(escolhidos)} empresas com os textos prontos...")
+        else:
+            _anotar(campanha_id, f"Escrevendo mensagens únicas para {len(escolhidos)} empresas...")
+            with ThreadPoolExecutor(max_workers=4) as grupo:
+                for lote, _ in trabalhos.em_lotes(escolhidos, len(textos), 4, prazo):
+                    for lead_id, msgs in grupo.map(lambda i: _mensagens(i, usuario_id, cta, tom, primeiro), lote):
+                        textos[str(lead_id)] = msgs
+                    _anotar(campanha_id, f"Escrevendo mensagens: {len(textos)} de {len(escolhidos)}...")
+            if len(textos) < len(escolhidos):
+                return False
         estado["fase"] = "montar"
     from . import renovacao
 
@@ -504,7 +509,8 @@ def etapa_personalizar(campanha_id: int, usuario_id: int, estado: dict, prazo: f
             campanha = db.get(Campanha, campanha_id)
             usuario = db.get(Usuario, usuario_id)
             tarefa = db.get(Tarefa, lote[0])
-            if tarefa and tarefa.lead and tarefa.canal in ("whatsapp", "email"):
+            # o texto pronto do ritmo humanizado não é trocado pela IA (15/12/2026)
+            if tarefa and tarefa.lead and tarefa.canal in ("whatsapp", "email") and not textos_prontos.do_ritmo(tarefa):
                 try:
                     r = ia.gerar_abordagem(db, tarefa.lead, usuario)
                 except ia.ErroDaIA as erro:
@@ -798,8 +804,10 @@ def enviar_teste(db, camp: Campanha, usuario: Usuario, canal: str, destino: str,
             return feito
     for t in escolhidas:
         empresa = t.lead.empresa if t.lead else "empresa"
-        rotulo = f"[TESTE · {empresa} · {config.ANGULOS.get(t.angulo, t.acao)}]"
+        rotulo = f"[TESTE · {empresa} · {textos_prontos.nome_do_toque(t.angulo, t.acao)}]"
         assunto, texto = _texto_do_canal(t, canal)
+        if textos_prontos.do_ritmo(t):
+            texto = textos_prontos.com_a_saudacao_da_hora(texto)  # como no envio de verdade
         try:
             from . import visual
 
@@ -1093,6 +1101,8 @@ def _enviar_email_da_tarefa(db, t: Tarefa, usuario: Usuario | None, resultado: s
 
     quem = conexoes.responsavel(db, lead, usuario, t)
     t.assunto, t.mensagem = marca.aplicar(t.assunto, quem), marca.aplicar(t.mensagem, quem)
+    if textos_prontos.do_ritmo(t):  # ritmo humanizado: "Olá, bom dia/boa tarde/boa noite!" pela hora do envio
+        t.mensagem = textos_prontos.com_a_saudacao_da_hora(t.mensagem)
     html = visual.html_do_email(db, t, lead, quem, t.mensagem, email_smtp.link_descadastro(lead.id))
     corpo = visual.texto_que_vai(db, t, t.mensagem, html)  # do 2º toque em diante, só o HTML (23/11/2026)
     imagens = {}
@@ -1127,7 +1137,7 @@ def _enviar_email_da_tarefa(db, t: Tarefa, usuario: Usuario | None, resultado: s
 
     alertas.caixa_voltou(db, saiu.conexao)  # a caixa voltou a mandar: some o aviso "E-mails da fila não estão saindo"
     t.status, t.concluida_em, t.resultado = "feita", agora(), resultado
-    registrar_contato(db, lead, "email", f"E-mail enviado pela IA SDR ({config.ANGULOS.get(t.angulo, t.acao)}).",
+    registrar_contato(db, lead, "email", f"E-mail enviado pela IA SDR ({textos_prontos.nome_do_toque(t.angulo, t.acao)}).",
                       usuario)
     return ""
 
@@ -1368,6 +1378,8 @@ def motivo_curto(texto: str) -> str:
         return "número marcado como inválido"
     if "contatos frios" in t and "pausad" in t:
         return "número pausado hoje: pedidos para sair"
+    if "ritmo humanizado" in t and "manhã" in t:
+        return "fim do horário do WhatsApp: o ritmo humanizado sai no próximo horário"
     if "contatos frios" in t:
         return "número chegou ao teto de contatos frios do dia"
     return (texto or "motivo desconhecido").strip().rstrip(".")
@@ -2016,7 +2028,8 @@ def responsaveis_diferentes(db, camp: Campanha) -> list[dict]:
 def _trocar_assinatura(texto: str, velho: str, novo: str) -> str:
     if not texto or not velho or velho == novo:
         return texto
-    texto = re.sub(rf"\n\n{re.escape(velho)}\n(?=[^\n]+$)", f"\n\n{novo}\n", texto)
+    texto = re.sub(rf"\n\n{re.escape(velho)}\n(?=[^\n]+$)", lambda m: f"\n\n{novo}\n", texto)
+    texto = re.sub(rf"\bMeu nome é {re.escape(velho)}(?=,)", lambda m: f"Meu nome é {novo}", texto)  # ritmo humanizado
     return re.sub(rf"\bSou {re.escape(velho)}(,| da| e)", lambda m: f"Sou {novo}{m.group(1)}", texto)
 
 
@@ -2037,9 +2050,13 @@ def assumir_empresas(db, camp: Campanha, usuario: Usuario | None) -> dict:
         for t in db.execute(select(Tarefa).where(Tarefa.campanha_id == camp.id, Tarefa.lead_id == lead.id,
                                                  Tarefa.status.in_(["rascunho", "pendente"]))).scalars():
             antes = (t.mensagem, t.mensagem_email, t.mensagem_whatsapp)
-            t.mensagem = _trocar_assinatura(t.mensagem, velho, novo)
-            t.mensagem_email = _trocar_assinatura(t.mensagem_email, velho, novo)
-            t.mensagem_whatsapp = _trocar_assinatura(t.mensagem_whatsapp, velho, novo)
+            de, para = velho, novo
+            if textos_prontos.do_ritmo(t):  # ritmo humanizado: nome e sobrenome ("Meu nome é ..." e a assinatura)
+                para = textos_prontos.quem_se_apresenta(db, lead, dono)
+                de = textos_prontos.quem_se_apresenta(db, lead, antigo) if antigo and para else ""  # sem nome: fica
+            t.mensagem = _trocar_assinatura(t.mensagem, de, para)
+            t.mensagem_email = _trocar_assinatura(t.mensagem_email, de, para)
+            t.mensagem_whatsapp = _trocar_assinatura(t.mensagem_whatsapp, de, para)
             if t.usuario_id == lead.vendedor_id:
                 t.usuario_id = dono.id
             if (t.mensagem, t.mensagem_email, t.mensagem_whatsapp) != antes:

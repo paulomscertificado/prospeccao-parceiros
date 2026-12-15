@@ -530,7 +530,9 @@ def inteligencia(db: Session, usuario: Usuario, p: Periodo) -> dict:
 
     nomes_camp = {c.id: c.nome for c in db.execute(select(Campanha)).scalars()}
     por_canal = agrupar_msgs("canal", config.CANAIS)
-    por_angulo = agrupar_msgs("angulo", config.ANGULOS)
+    from . import textos_prontos
+
+    por_angulo = agrupar_msgs("angulo", {**config.ANGULOS, **textos_prontos.ANGULOS})  # e os do ritmo humanizado
     por_campanha = agrupar_msgs("campanha_id", nomes_camp)
 
     com_amostra = [s for s in segmentos if s["contatados"] >= MINIMO_AMOSTRA]

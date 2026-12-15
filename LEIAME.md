@@ -226,6 +226,7 @@ ritmo dos contatos:
 | Pergunta primeiro – 3 toques | Dia 1 só uma pergunta, dia 4 explica a parceria, dia 10 encerra |
 | Relacionamento – 5 toques em 30 dias | Dia 1, 4, 10 (dica útil), 18 e 30. Para quem decide devagar |
 | Convite por e-mail – 3 e-mails | Só e-mail, sem WhatsApp frio: convida para conversar. Quem chamar no WhatsApp vira conversa |
+| Humanizada – 3 toques em 15 dias (só no Grupo Certy) | Dia 1 abordagem inicial, dia 8 convite para explicar a parceria, dia 15 validação sem videoconferência. Textos prontos da equipe, sem a IA |
 
 **Visual das campanhas (e-mail em HTML e imagem no WhatsApp):** em **Campanhas > 🎨 Visuais** você cadastra cada
 visual: o **HTML do e-mail** (cole o código; escreva `{{mensagem}}` onde entra o texto do toque, e use `{{nome}}`,
@@ -270,7 +271,7 @@ traz mais resposta) ou **Escrever a minha**: uma caixa grande, que cresce com o 
 contador embaixo; as quebras de linha ficam como foram escritas, e clicar na caixa ou digitar já marca a opção. O texto
 entra no fim da 1ª mensagem, depois da apresentação: no WhatsApp, mensagem muito longa para quem ainda não conhece a
 empresa parece propaganda e faz o número ser mais bloqueado. A pergunta escolhida vale em todos os tons e fecha o **1º toque de qualquer
-cadência**: na "Pergunta primeiro" ela é a pergunta do 1º toque e no "Convite por e-mail" ela vem antes do "Se quiser
+cadência** (menos no ritmo humanizado, que tem os textos prontos): na "Pergunta primeiro" ela é a pergunta do 1º toque e no "Convite por e-mail" ela vem antes do "Se quiser
 conversar" (até 04/12/2026, nessas duas ela ia para o 2º toque ou não aparecia). A página da campanha mostra, em
 **Canais e cadência**, a pergunta que ficou gravada. A pergunta escrita à mão pode ter porcentagem (por exemplo,
 "20% de comissão", desde 14/12/2026), mas não pode ter valores em R$, desconto, exclusividade, contrato nem frase de
@@ -290,6 +291,48 @@ Minha fila na hora da mudança (já entregue ao WhatsApp Leads): essas mensagens
 receber continua podendo responder **SAIR** (ou escrever que não quer mais
 mensagens): o sistema tira o contato das campanhas sozinho. Os e-mails continuam com o descadastro embaixo, e as
 frases do SAIR da Renovação e das Empresas novas não mudaram.
+
+**Ritmo humanizado, com os textos prontos da equipe (desde 15/12/2026, pedido de `<responsável>`, só no Grupo
+Certy):** na **Nova campanha** do Grupo Certy, o ritmo **Humanizada – 3 toques em 15 dias** (selo **Textos prontos**)
+manda os 3 textos da equipe, sempre na mesma ordem e sem a IA: no dia 1, a abordagem inicial (Grupo Certy, Autoridade
+Certificadora credenciada junto ao SERPRO, como funciona a parceria e a comissão de 30%); no dia 8, "Posso te explicar
+rapidinho como funciona a parceria conosco?"; no dia 15, a validação de certificado sem videoconferência. A MS não vê
+esse ritmo (a Nova campanha, as telas de Leads e o resultado da busca só o oferecem no Grupo Certy, e ele não é
+aplicado em empresas de outra marca; o Admin Master usa o ritmo entrando no Grupo Certy, ou na ficha e na busca de uma
+empresa dele). Ao escolhê-lo, o **tom** e a **pergunta final**
+ficam apagados (não mudam nada: o 1º texto já termina na pergunta dele) e **Ver os 3 textos** mostra como eles saem,
+com os dias gravados no ritmo.
+- **"Meu nome é ..."**: o nome de quem envia, com o nome e o sobrenome do cadastro (por exemplo, "Ana Clara" de "Ana
+  Clara Souza"; "Ana de Souza" de "Ana de Souza Lima"; a inicial fica de fora: "Bruno Lima" de "Bruno A. Lima"). O
+  nome escrito todo em minúsculas ou todo em maiúsculas é arrumado ("Ana Clara"); o que já mistura as duas fica como
+  foi escrito ("Dall'Agnol"). Sem o nome, sai "Sou do Grupo Certy, ...". O **Assumir as empresas** da campanha troca o
+  nome pelo de quem assumiu.
+- **"Olá, boa tarde!"**: fica guardado assim e, na hora do envio, vira **bom dia** (até 11h59), **boa tarde** (das 12h
+  às 17h59) ou **boa noite** (a partir das 18h), no WhatsApp e no e-mail, no **Testar** da campanha e no **Copiar** e
+  **Abrir no WhatsApp** da Agenda. No WhatsApp vale a hora em que o WhatsApp Leads manda: ele só manda as mensagens de
+  campanha no horário dele (08:00 às 20:00, se ninguém mudou), e o que for posto na fila fora dele (por exemplo, o
+  **Enviar pelo WhatsApp conectado** da Agenda às 21h30) espera a manhã e sai com **bom dia**. Nos últimos 10 minutos
+  do horário dele (das 19h50 às 20h), esses toques não vão para a fila, porque poderiam chegar lá depois das 20h e
+  sair de manhã com "boa noite": o **Enviar pelo WhatsApp conectado** e o **Enviar agora** da Minha fila avisam, e o
+  toque fica para o dia seguinte. Só muda a saudação do começo da mensagem, também com o nome ("Olá, Carla! Boa
+  tarde!"); um "Tenha um bom dia!" escrito no meio do texto fica como está. As outras telas (a campanha, a Minha fila,
+  as **Concluídas** da Agenda) podem mostrar o texto guardado, com "boa tarde"; o que a empresa recebeu fica em
+  **Envios**. A página da campanha avisa isso em **Canais e cadência**.
+- **E-mail**: com o e-mail marcado na campanha, os mesmos textos vão também por e-mail, com o assunto "Parceria em
+  certificados digitais" (no 3º, "Validação de certificado sem videoconferência") e a assinatura com o nome de quem
+  envia e o **Grupo Certy** (com o site de Configurações > Marca), também quando quem envia é o Admin Master ou
+  representa outra empresa (Minha conta): o texto diz "sou do Grupo Certy". Nas telas e no **Testar**, cada e-mail
+  aparece com o nome do toque (Abordagem inicial, Como funciona a parceria, Validação sem videoconferência).
+- **Editar um toque** na página da campanha aceita a comissão de 30% (só as frases de spam são barradas). O
+  **Personalizar a 1ª mensagem com IA** (Leads) não troca esses textos.
+- Os textos ficam no sistema: para mudar uma frase, peça a mudança. Em **Cadências** dá para mudar os dias, o nome ou
+  desligar o ritmo, e ele fica como a equipe deixou (a publicação seguinte não cria outro); desde 15/12/2026, salvar
+  uma cadência ali guarda o tipo de cada toque (antes, salvar uma cadência da IA SDR a tirava da Nova campanha).
+- **Corrigir e montar de novo** uma campanha do Grupo Certy mostra os ritmos da marca dela, também quando o Admin
+  Master corrige pela plataforma.
+- **Cuidado com o número**: o 1º texto é longo (cerca de 740 caracteres, com lista e comissão) e vai igual para todas as
+  empresas. No WhatsApp frio, isso aumenta a chance de bloqueio: comece com campanhas pequenas e acompanhe os pedidos
+  de SAIR.
 
 O tom muda as mensagens de verdade, mesmo sem a IA ligada: cada tom tem os próprios textos. Para o convite por e-mail
 levar o botão do WhatsApp, cadastre o número da empresa em **Configurações > Geral > WhatsApp > "WhatsApp dos convites

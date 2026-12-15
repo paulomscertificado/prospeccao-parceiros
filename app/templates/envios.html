@@ -114,7 +114,7 @@
         {% if m.status == 'recebida' %}<span class="pequeno suave">respondeu</span>{% endif %}</div>
       <div class="meta">
         {% if m.campanha_id %}<span>📣 {{ link_da_campanha(m.campanha_id, m.lead_id, nomes_camp.get(m.campanha_id, 'campanha')) }}</span>{% endif %}
-        {% if m.angulo %}<span>{{ config.ANGULOS.get(m.angulo, m.angulo) }}</span>{% endif %}
+        {% if m.angulo %}<span>{{ nome_do_angulo(m.angulo) }}</span>{% endif %}
         <span>{{ 'por ' ~ pessoas.get(m.usuario_id) if m.usuario_id else ('IA SDR' if m.status != 'recebida' else '') }}</span>
         {% if m.canal == 'email' and l and l.email %}<span>{{ l.email }}</span>{% endif %}
         {% if m.canal == 'whatsapp' and l %}<span>{{ (l.whatsapp or l.telefone)|telefone }}</span>{% endif %}

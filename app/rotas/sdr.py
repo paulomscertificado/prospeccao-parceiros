@@ -11,8 +11,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
 
-from .. import (agenda_horarios, autorizacao, campanhas, config, hoje as fila_hoje, ia, metricas, sdr, util, vagas,
-               vagas_email, visual)
+from .. import (agenda_horarios, autorizacao, campanhas, config, hoje as fila_hoje, ia, metricas, sdr, textos_prontos,
+               util, vagas, vagas_email, visual)
 from ..banco import agora, ler_config, obter_db
 from ..leads_servico import historico, limpar_campos
 from ..modelos import (Cadencia, Campanha, Categoria, Conhecimento, Lead, Mensagem, Notificacao, Oportunidade, Tarefa,
@@ -571,13 +571,17 @@ def lista_campanhas(request: Request, ver: str = "todas", de: str = "", usuario:
                                             "capacidade": capacidade.para_tela(db, usuario)})
 
 
-def _cadencias_da_ia(db: Session) -> list[Cadencia]:
+def _cadencias_da_ia(db: Session, dono: Usuario | None = None, campanha: Campanha | None = None) -> list[Cadencia]:
     """Cadências que servem para campanha da IA SDR: todo toque tem um ângulo (a mensagem certa para cada toque).
-    As da Agenda (com ligação e LinkedIn, sem ângulo) ficam de fora: a campanha não faz ligação nem LinkedIn."""
+    As da Agenda (com ligação e LinkedIn, sem ângulo) ficam de fora: a campanha não faz ligação nem LinkedIn.
+    Só as da plataforma e as da marca da campanha (`dono` = de quem é; `campanha` = a que está sendo corrigida, que
+    fica na marca dela): o ritmo humanizado é só do Grupo Certy, e o Admin Master, que enxerga todas as marcas, não o
+    leva para uma campanha da MS (15/12/2026)."""
+    from .. import cadencias as cadencias_
     from .. import empresas_novas, renovacao
 
     ativas, nomes = [], set()
-    for c in db.execute(select(Cadencia).where(Cadencia.ativa.is_(True)).order_by(Cadencia.id)).scalars():
+    for c in cadencias_.ativas_da_marca(db, cadencias_.marca_da_campanha(db, dono, campanha)):
         if c.nome not in nomes:  # uma de cada nome (a nuvem já criou cadência em dobro)
             nomes.add(c.nome)
             ativas.append(c)
@@ -590,21 +594,26 @@ TODAS_AS_CIDADES = "__todas__"  # "Todas as cidades do estado" na Nova campanha:
 
 
 def _contexto_da_tela_nova(db: Session, usuario: Usuario, dono: Usuario, base: str, entendido: dict | None,
-                           ultima: Campanha | None, envio_de: Campanha | None) -> dict:
+                           ultima: Campanha | None, envio_de: Campanha | None, corrigindo: Campanha | None = None) -> dict:
     """O que a tela da Nova campanha precisa, para criar ou para corrigir uma campanha (`dono` = de quem é a campanha:
     os números e as vagas de WhatsApp são os dele). `entendido` = o que já vem marcado (cidade, estado, categorias,
-    quantidade); `envio_de` = a campanha de onde vem o "Como enviar a campanha"."""
+    quantidade); `envio_de` = a campanha de onde vem o "Como enviar a campanha"; `corrigindo` = a campanha que está
+    sendo corrigida (os ritmos são os da marca dela)."""
     from .. import bases_importadas
 
     cidade = (entendido or {}).get("cidade") or (ultima.cidade if ultima else "Recife")
     uf = (entendido or {}).get("estado") or (ultima.estado if ultima else "PE")
+    lista = _cadencias_da_ia(db, dono, corrigindo)
+    prontas = [c for c in lista if textos_prontos.e_de_textos_prontos(c)]  # ritmo humanizado (15/12/2026)
     return {
         "entendido": entendido, "base": base, "bases": bases_importadas.opcoes(db),
         "contagem": bases_importadas.contar(db, base, uf, "" if cidade == TODAS_AS_CIDADES else cidade),
         "numeros_admin": _numeros_para_admin(db, usuario, dono),
         "ultima_cidade": ultima.cidade if ultima else "", "ultima_uf": ultima.estado if ultima else "",
         "categorias": db.execute(select(Categoria).where(Categoria.ativa.is_(True)).order_by(Categoria.prioridade)).scalars().all(),
-        "cadencias": _cadencias_da_ia(db), "cadencia_sdr": campanhas.cadencia_sdr(db), "ia_ligada": ia.disponivel(),
+        "cadencias": lista, "cadencia_sdr": campanhas.cadencia_sdr(db), "ia_ligada": ia.disponivel(),
+        "cadencias_prontas": [c.id for c in prontas],
+        "previas_prontas": {c.id: textos_prontos.previa(db, dono, c) for c in prontas},  # os textos de cada uma
         "visuais": visual.disponiveis(db, "sdr"),
         "email_html_liberado": visual.html_da_marca_ligado(db), "envio": visual.envio_da_campanha(db, envio_de),
         "whatsapp_sozinho_padrao": ler_config(db, "whatsapp_sozinho_padrao") != "0",
@@ -663,7 +672,8 @@ def corrigir_campanha(request: Request, cid: int, usuario: Usuario = Depends(exi
                  "categorias": [c for c in (camp.categorias or "").split(",") if c]}
     hoje_ = date.today()
     return tela(request, "campanha_nova.html", {
-        **_contexto_da_tela_nova(db, usuario, dono, base, entendido, None, camp), "pedido": camp.pedido or "",
+        **_contexto_da_tela_nova(db, usuario, dono, base, entendido, None, camp, corrigindo=camp),
+        "pedido": camp.pedido or "",
         **_cta_da_tela(camp.cta),
         "corrigir": {"id": camp.id, "nome": camp.nome, "erro": camp.erro or camp.etapa, "tom": camp.tom,
                      "cadencia_id": camp.cadencia_id, "canais": [c for c in (camp.canais or "").split(",") if c],
@@ -710,12 +720,19 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         avisar(request, "Informe a região (cidade e estado) e pelo menos um segmento.", "erro")
         return voltar(de_volta)
     canais = [c for c in form.getlist("canais") if c in ("whatsapp", "email", "linkedin")] or ["whatsapp", "email"]
+    dono = (db.get(Usuario, corrigida.usuario_id) if corrigida and corrigida.usuario_id else None) or usuario
+    cadencia_id = util.para_int(form.get("cadencia_id"))
+    escolhida = next((c for c in _cadencias_da_ia(db, dono, corrigida) if c.id == cadencia_id), None)
+    if cadencia_id and escolhida is None:  # de outra marca, ou desligada depois que a tela abriu
+        avisar(request, "Escolha de novo o ritmo dos contatos (cadência).", "erro")
+        return voltar(de_volta)
+    prontos = textos_prontos.e_de_textos_prontos(escolhida)  # ritmo humanizado: textos prontos, sem a pergunta final
     # a caixa manda cada quebra de linha como \r\n (2 caracteres, e a tela conta 1): sem trocar por \n, um texto no
     # limite e com várias linhas perdia o fim no corte de CTA_MAXIMO (07/12/2026)
     escolha_cta = str(form.get("cta") or "")
     cta_livre = str(form.get("cta_livre") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     cta = cta_livre if escolha_cta in ("", "__minha__") and cta_livre else ("" if escolha_cta == "__minha__" else escolha_cta)
-    cta = cta.strip()
+    cta = "" if prontos else cta.strip()  # o 1º texto pronto já termina na pergunta dele
     if cta and cta != config.CTA_VARIAR and not sdr.pergunta_segura(cta):  # porcentagem pode (14/12/2026)
         avisar(request, "A pergunta final não pode ter valores em R$, desconto, exclusividade, contrato nem frase "
                         "de propaganda. Escreva de outro jeito.", "erro")
@@ -729,16 +746,16 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         # aparecia com o módulo liberado para a marca (sem ele, a campanha segue o que a marca tiver depois)
         escolha = (*visual.escolha_do_formulario(db, form, "sdr"),
                    bool(form.get("email_html")) if visual.html_da_marca_ligado(db) else True)
-    dono = (db.get(Usuario, corrigida.usuario_id) if corrigida and corrigida.usuario_id else None) or usuario
     valores = {
         "nome": str(form.get("nome") or _nome_automatico(db, cats, cidade or uf)).strip()[:160],
         "categorias": ",".join(cats), "cidade": cidade, "estado": uf, "base": base,
         "quantidade": max(1, min(util.para_int(form.get("quantidade")) or util.para_int(form.get("quantidade_outra")) or 20, 500)),
         "canais": ",".join(canais), "objetivo": str(form.get("objetivo") or "Encontrar parceiros")[:200],
         "tom": str(form.get("tom")) if str(form.get("tom")) in config.TONS else "consultivo",
-        "cta": cta[:config.CTA_MAXIMO], "cadencia_id": util.para_int(form.get("cadencia_id")),
+        "cta": cta[:config.CTA_MAXIMO], "cadencia_id": cadencia_id,
         "conexao_id": _numero_escolhido(db, usuario, form, dono),  # só um número do dono (regra de 13/11/2026)
-        "inicio": util.para_data(form.get("inicio")) or date.today(), "personalizar_ia": ia.disponivel(),
+        "inicio": util.para_data(form.get("inicio")) or date.today(),
+        "personalizar_ia": ia.disponivel() and not prontos,
     }
     valores["visual_id"], valores["visual_canais"], valores["visual_toques"], valores["email_html"] = escolha
     onde = f"{valores['categorias']} {cidade or 'todas as cidades'}/{uf} ({bases_importadas.nome(db, base)})"
@@ -1011,7 +1028,8 @@ def _acao_campanha(request: Request, cid: int, acao: str, usuario: Usuario, db: 
             ids = {camp.usuario_id, t.usuario_id, t.lead.vendedor_id if t.lead else None} - {None}
             pessoas = [p for p in (db.get(Usuario, i) for i in ids) if p]
             perguntas = sdr.perguntas_do_toque(camp.cta, pessoas, t.mensagem, t.mensagem_whatsapp, t.mensagem_email)
-            regra = (sdr.texto_sem_spam if camp.tipo in ("empresas_novas", "renovacao")
+            # o texto pronto do ritmo humanizado (15/12/2026) é da equipe e tem a comissão de 30%: só sem spam
+            regra = (sdr.texto_sem_spam if camp.tipo in ("empresas_novas", "renovacao") or textos_prontos.do_ritmo(t)
                      else lambda texto: sdr.texto_seguro(texto, perguntas))
             if not regra(novo):
                 avisar(request, "A mensagem tem termos que a SDR não pode usar (valores, % fora da pergunta final da "

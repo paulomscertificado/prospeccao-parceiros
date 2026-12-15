@@ -43,7 +43,7 @@
   </div>
   {% if t.mensagem %}
   {% if t.assunto %}<div class="pequeno" style="margin-top:8px"><b>Assunto:</b> {{ t.assunto }}</div>{% endif %}
-  <div class="mensagem" id="t-{{ t.id }}" style="margin-top:6px">{{ t.mensagem }}</div>{% endif %}
+  <div class="mensagem" id="t-{{ t.id }}" style="margin-top:6px">{{ t.mensagem|como_sai_agora(t.angulo) if t.status == 'pendente' else t.mensagem }}</div>{% endif %}
   {% if t.status == 'pendente' %}
   {% set bloqueio = bloqueios.get(t.id, '') %}
   {% if bloqueio %}<div class="aviso aviso-alerta" style="margin:8px 0 0">{{ bloqueio }}</div>{% endif %}

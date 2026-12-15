@@ -28,6 +28,36 @@ f["json"] = lambda v: Markup(json.dumps(v, ensure_ascii=False, default=str).repl
 f["primeiro_nome"] = util.primeiro_nome
 
 
+def _como_sai_agora(texto, angulo):
+    from . import textos_prontos
+
+    return textos_prontos.como_sai_agora(texto, angulo)
+
+
+f["como_sai_agora"] = _como_sai_agora  # ritmo humanizado: a saudação da hora (Agenda: copiar e abrir no WhatsApp)
+
+
+def _nome_do_toque(angulo, padrao="") -> str:
+    from . import textos_prontos
+
+    return textos_prontos.nome_do_toque(angulo, padrao)
+
+
+def _de_textos_prontos(cadencia) -> bool:
+    from . import textos_prontos
+
+    return textos_prontos.e_de_textos_prontos(cadencia)
+
+
+def nome_do_angulo(angulo: str, padrao: str = "") -> str:
+    """O nome do ângulo de uma mensagem (Envios): os da IA SDR, do ritmo humanizado, das Empresas novas e da
+    Renovação; senão o próprio código."""
+    from . import empresas_novas, renovacao, textos_prontos
+
+    return (textos_prontos.nome_do_toque(angulo) or empresas_novas.ANGULOS.get(angulo)
+            or renovacao.ANGULOS.get(angulo) or padrao or angulo or "")
+
+
 def _lista_de_mudancas(texto: str) -> list:
     """O "antes e depois" do registro de atividades (JSON {campo: [antes, depois]}) para a tela."""
     if not texto:
@@ -39,7 +69,8 @@ def _lista_de_mudancas(texto: str) -> list:
 
 
 f["mudancas"] = _lista_de_mudancas
-modelos_html.env.globals.update(config=config, CANAIS=config.CANAIS, PERFIS=config.PERFIS)
+modelos_html.env.globals.update(config=config, CANAIS=config.CANAIS, PERFIS=config.PERFIS, nome_do_angulo=nome_do_angulo,
+                                 de_textos_prontos=_de_textos_prontos, nome_do_toque=_nome_do_toque)
 
 # Cada item aparece só para quem tem a permissão (e com o módulo ligado). A proteção de verdade é a da rota.
 PERMISSAO_DO_MENU = {

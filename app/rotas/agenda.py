@@ -69,12 +69,17 @@ async def salvar_cadencia(request: Request, cad_id: int, usuario: Usuario = Depe
     cad.descricao = str(form.get("descricao", ""))
     cad.ativa = form.get("ativa") == "on"
     dias, canais, acoes, tmpls, horas = (form.getlist(n) for n in ("dia", "canal", "acao", "template_id", "hora"))
+    # o ângulo de cada toque vem escondido na tela: sem ele, salvar apagava os ângulos e a cadência da IA SDR (ou o ritmo
+    # humanizado) sumia da Nova campanha e passava a mandar o modelo genérico do canal (15/12/2026)
+    angulos = form.getlist("angulo")
+    angulos += [""] * (len(dias) - len(angulos))
     novos = []
-    for dia, canal, acao, tid, hora in zip(dias, canais, acoes, tmpls, horas):
+    for dia, canal, acao, tid, hora, angulo in zip(dias, canais, acoes, tmpls, horas, angulos):
         if not str(dia).strip():
             continue
         novos.append(PassoCadencia(dia=max(1, util.para_int(dia) or 1), canal=canal if canal in config.CANAIS else "whatsapp",
-                                   acao=str(acao).strip(), template_id=util.para_int(tid), hora=str(hora or "09:00")[:5]))
+                                   acao=str(acao).strip(), template_id=util.para_int(tid), hora=str(hora or "09:00")[:5],
+                                   angulo=str(angulo or "").strip()[:20]))
     if not novos:
         avisar(request, "Adicione pelo menos um passo à cadência.", "erro")
         return voltar(f"/cadencias/{cad_id}")

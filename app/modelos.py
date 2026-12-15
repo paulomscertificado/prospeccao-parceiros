@@ -1287,6 +1287,9 @@ def dados_iniciais(db) -> None:
         for dia, canal, angulo, acao in passos:
             cad.passos.append(PassoCadencia(dia=dia, canal=canal, acao=acao, angulo=angulo))
         db.add(cad)
+    from . import textos_prontos
+
+    textos_prontos.garantir_cadencia(db)  # ritmo humanizado, só na marca Grupo Certy (15/12/2026)
     from . import modelos_segmento
 
     modelos_segmento.garantir(db)  # 15 modelos por segmento (só cria os que faltam)
