@@ -122,8 +122,9 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   publica sozinho. `enviar_codigo.sh` manda a `main` do GitHub (o que não teve push não vai), mostra o que entra no ar,
   marca a versão em `/opt/prospeccao/VERSAO` e guarda a anterior em `/root/prospeccao-anterior`; o WhatsApp Leads só
   vai se a pasta `whatsapp-leads` estiver ao lado.
-- Esta versão (devolução das mensagens "retirada" sem confirmação, 05/12/2026) só vai ao servidor junto com o
-  WhatsApp Leads da branch `revisao-0412/whatsapp-leads` (que não põe o mesmo envio duas vezes na fila).
+- A devolução das mensagens "retirada" sem confirmação (05/12/2026) precisa do WhatsApp Leads que não põe o mesmo
+  envio duas vezes na fila (a antiga branch `revisao-0412/whatsapp-leads`): os dois já estão na `main` de cada
+  repositório e no servidor (em 15/12/2026, a pasta `whatsapp-leads` ao lado era igual ao que roda).
 - Coluna nova: `banco.migrar_colunas` cria no PostgreSQL no primeiro acesso depois da publicação (o mais seguro é
   nullable e sem default). Coluna de texto que cresceu no código (`String(n)` maior) cresce no PostgreSQL também
   (só aumenta; o tamanho entra em `_versao_do_esquema`).
