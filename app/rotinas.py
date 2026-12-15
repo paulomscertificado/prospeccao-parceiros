@@ -11,7 +11,7 @@ from contextlib import contextmanager
 
 from sqlalchemy import select
 
-from . import campanhas, sdr
+from . import banco, campanhas, sdr
 from .banco import ler_config, sessao
 from .integracoes import email_imap, email_smtp, whatsapp_cloud, whatsapp_leads
 from .modelos import Lead
@@ -435,6 +435,9 @@ def _rotina_hora() -> None:
         apagadas = assertiva.apagar_antigas(db)
         if apagadas:
             log.info("Assertiva: %s consultas com mais de %s dias apagadas", apagadas, assertiva.DIAS_GUARDA)
+    # 15/12/2026: a frase de saída sai do que estava guardado na publicação; se lá falhou, tenta aqui (feito, só lê)
+    with _sem_parar(erros, "frase de saída dos textos guardados"):
+        banco.tirar_frase_de_saida_se_faltar()
     _erro_no_fim(erros)
 
 

@@ -34,7 +34,8 @@ def test_cada_tom_tem_o_proprio_texto_e_segue_as_regras(cliente):
                 juntos = m["whatsapp"] + m["email"] + m["assunto"]
                 assert sdr.texto_seguro(m["whatsapp"]) and sdr.texto_seguro(m["email"]), (tom, angulo)
                 assert "{" not in juntos and "viu minha mensagem" not in juntos.lower(), (tom, angulo)
-            assert "não envio mais" in msgs["apresentacao"]["whatsapp"] or "não enviaremos" in msgs["apresentacao"]["whatsapp"]
+                # sem frase de saída (15/12/2026), em nenhum toque nem canal
+                assert "não envio mais" not in juntos and "não enviaremos" not in juntos, (tom, angulo)
             primeiras[tom] = msgs["apresentacao"]["whatsapp"]
         assert len(set(primeiras.values())) == len(config.TONS)  # cada tom começa de um jeito
         assert primeiras["pergunta"].startswith("Oi, Ana!") and "vocês indicam alguém?" in primeiras["pergunta"]
@@ -53,6 +54,10 @@ def test_tons_valem_para_todos_os_segmentos_e_para_o_generico(cliente):
             for tom in config.TONS:
                 for angulo, m in sdr.mensagens_por_regras(db, lead, _admin(db), tom=tom).items():
                     assert sdr.texto_seguro(m["whatsapp"]) and sdr.texto_seguro(m["email"]), (codigo, tom, angulo)
+                    # sem frase de saída (15/12/2026) e sem parágrafo vazio no lugar dela (antes da assinatura)
+                    juntos = m["whatsapp"] + m["email"]
+                    assert "não envio mais" not in juntos and "não enviaremos" not in juntos, (codigo, tom, angulo)
+                    assert m["whatsapp"] == m["whatsapp"].strip() and "\n\n\n" not in m["email"], (codigo, tom, angulo)
         db.rollback()
 
 
@@ -133,6 +138,8 @@ def test_pergunta_final_escolhida_vale_em_todos_os_tons(cliente):
             msgs = sdr.mensagens_por_regras(db, lead, _admin(db), cta=pergunta, tom=tom)
             assert pergunta in msgs["apresentacao"]["whatsapp"], tom  # antes o modelo do segmento ignorava a escolha
             assert sdr.texto_seguro(msgs["apresentacao"]["whatsapp"]), tom
+            if tom != "pergunta":  # nesse tom a pergunta abre a mensagem; nos outros, nada vem depois dela (15/12/2026)
+                assert msgs["apresentacao"]["whatsapp"].endswith(pergunta), tom
         # sem escolha, o consultivo continua com os modelos do segmento (variedade)
         assert sdr.mensagens_por_regras(db, lead, _admin(db))["apresentacao"]["fonte"] == "modelos do segmento"
         # escolhida: os toques seguintes continuam com os modelos do segmento

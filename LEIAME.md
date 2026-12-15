@@ -170,6 +170,10 @@ Menu > "Mostrar a Agenda de prospecção"). Para mostrar de novo: Configuraçõe
   daquele número param até o dia seguinte (e chega um aviso por e-mail). **Resposta automática de robô** ("recebemos
   sua mensagem...") **não conta** como conversa: não libera envio automático. Os dois números se ajustam em
   Configurações > Geral.
+- **Sem frase de saída nas mensagens de prospecção desde 15/12/2026** (decisão de `<responsável>`; veja "Pergunta
+  final"): sem ela, quem não quer receber tende a bloquear ou denunciar o número em vez de pedir para sair, e o
+  sistema só vê o pedido de SAIR (bloqueio e denúncia, não). Se os números começarem a ser restringidos, religar o teto
+  de contatos frios (acima) ajuda.
 - Áudio, foto ou documento sem texto não recebem resposta automática: viram uma oportunidade para alguém ouvir/ver.
 - Depois que alguém da equipe assume o lead, e nas mensagens de parceiros, a IA não responde nem muda a etapa:
   só avisa quem cuida.
@@ -274,6 +278,18 @@ propaganda: a tela avisa antes de enviar, sem perder o que foi preenchido. A por
 no toque que ela fecha: no resto das mensagens (e nos assuntos dos e-mails), a IA continua sem citar números de
 comissão. Ao editar esse toque na página da campanha, a porcentagem passa só dentro da pergunta do jeito que ela foi
 escrita. Escreveu a sua e marcou outra opção? Ao clicar em **Pesquisar empresas**, a tela pergunta qual vale.
+
+**Sem a frase de saída no fim (desde 15/12/2026, pedido de `<responsável>`):** as mensagens de prospecção não terminam
+mais com "(Se não fizer sentido para vocês, é só me avisar que não envio mais mensagens.)" nem, no tom formal, com
+"(Caso não seja de interesse, basta responder esta mensagem e não enviaremos novos contatos.)": cada mensagem termina
+no próprio texto (na maioria dos tons, na pergunta final). A frase saiu também dos modelos de **Cadências > Templates**,
+das mensagens que já estavam prontas e ainda não tinham saído (campanhas esperando aprovação ou em andamento) e do
+pedido à IA. Se um texto antigo com ela for enviado de novo (por exemplo, pelo **Tentar de novo** da Minha fila), ela
+sai na hora do envio. O que já foi enviado fica como foi, e também o que já estava na aba **Na fila do WhatsApp** da
+Minha fila na hora da mudança (já entregue ao WhatsApp Leads): essas mensagens saem com a frase. Quem não quiser mais
+receber continua podendo responder **SAIR** (ou escrever que não quer mais
+mensagens): o sistema tira o contato das campanhas sozinho. Os e-mails continuam com o descadastro embaixo, e as
+frases do SAIR da Renovação e das Empresas novas não mudaram.
 
 O tom muda as mensagens de verdade, mesmo sem a IA ligada: cada tom tem os próprios textos. Para o convite por e-mail
 levar o botão do WhatsApp, cadastre o número da empresa em **Configurações > Geral > WhatsApp > "WhatsApp dos convites

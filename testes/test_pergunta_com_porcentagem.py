@@ -50,7 +50,7 @@ def test_a_pergunta_pode_ter_porcentagem_e_o_resto_da_regra_continua():
                      "Garantimos 20% de comissão, topa?", "Não perca: 20% de comissão!", "Promoção de 10%, topa?"):
         assert not sdr.pergunta_segura(proibida), proibida
     # nas mensagens: a pergunta passa pela regra dela e o resto do texto pela de sempre
-    texto = f"Olá! Sou a Ana, da MS Certificação Digital.\n\n{COM}\n\n{sdr.RODAPE_OPT_OUT}"
+    texto = f"Olá! Sou a Ana, da MS Certificação Digital.\n\n{COM}\n\nAbraço!"
     assert sdr.texto_seguro(texto, COM)
     assert not sdr.texto_seguro(texto)  # sem dizer qual é a pergunta, vale a regra de sempre
     assert not sdr.texto_seguro(texto, "Outra pergunta?")  # pergunta que não está no texto não libera nada

@@ -1108,8 +1108,7 @@ TEMPLATES_PADRAO = [
      "e estamos ampliando nosso programa de parceria com escritórios contábeis.\n\n"
      "A ideia é simples: vocês indicam os clientes que precisam de certificado digital, nossa equipe cuida de "
      "todo o processo e o escritório recebe {{comissao}}.\n\n"
-     "Hoje vocês já trabalham com algum parceiro de certificação digital?\n\n"
-     "(Se não fizer sentido para vocês, é só me avisar que não envio mais mensagens.)"),
+     "Hoje vocês já trabalham com algum parceiro de certificação digital?"),
     ("Follow-up – WhatsApp", "whatsapp", "",
      "Olá, {{nome}}! Passando para saber se conseguiu ver minha mensagem sobre a parceria da MS "
      "Certificação Digital com a {{empresa}}.\n\nSe fizer sentido, posso explicar em 10 minutos como "

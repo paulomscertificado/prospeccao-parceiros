@@ -107,6 +107,32 @@ A migração é automática ao abrir o sistema (colunas novas e status antigos �
 - Mensagem nunca genérica para todos: cada empresa recebe texto com os fatos dela; sem fatos, a abordagem
   genérica pede o responsável por parcerias (como definido pela MS).
 - Opt-out é detectado por regras antes da IA (não depende dela).
+- **Sem frase de saída** (15/12/2026, pedido de `<responsável>`, com a foto de um WhatsApp: "tire essa fala no final das
+  mensagens"): as mensagens de prospecção não terminam mais com "(Se não fizer sentido para vocês, é só me avisar que
+  não envio mais mensagens.)" nem, no tom formal, com "(Caso não seja de interesse, basta responder esta mensagem e não
+  enviaremos novos contatos.)" (`banco.FRASES_DE_SAIDA`). A frase saiu da apresentação de `sdr.mensagens_por_regras`,
+  dos tons (`tons.PRIMEIRA`, `PRIMEIRA_COM_CTA`, `PERGUNTA_COM_CTA` e os toques pergunta e convite de `SEGUINTES`),
+  dos 5 modelos de apresentação de cada segmento e do modelo "Primeiro contato – WhatsApp"; o pedido à IA
+  (`gerar_mensagens` e `ia.REGRAS`) proíbe a frase em vez de pedir a "saída educada". O que estava guardado e ainda vai
+  sair perde a frase uma vez por banco (`banco.tirar_frase_de_saida_se_faltar`, que grava
+  `configuracoes.frase_de_saida_retirada` e, depois disso, só lê a configuração): no fim de `criar_tabelas`, em sessão
+  própria (`tirar_frase_de_saida_uma_vez`: se falhar, o erro vai só para o registro e o site sobe do mesmo jeito; a
+  marca `dados:sem-frase-de-saida` em `_versao_do_esquema` faz a nuvem rodar na publicação) e na rotina de hora
+  (`rotinas._rotina_hora`, que tenta de novo se a publicação falhou e conta o erro para o aviso "Erro repetido"). São
+  limpos os modelos de todas as marcas, os toques rascunho/pendente e o e-mail parado que volta com
+  `campanhas.corrigir_email`, as campanhas sendo montadas (`trabalhos.estado`) e as sugestões da ficha do lead
+  (`leads.qualificacao`, sem mexer no `atualizado_em`). O que já saiu fica (toque feito, mensagens, histórico,
+  conversas, fila da ponte e do WhatsApp Leads). Até o ajuste rodar, a frase sai do modelo salvo usado na montagem
+  (`sdr._usar_modelos_do_segmento`); texto guardado antes que for montado ou enviado de novo (toque feito reenviado,
+  cópia do e-mail corrigido) perde a frase em `marca.aplicar`. Só sai a frase inteira sozinha na linha
+  (`banco.sem_frase_de_saida`; linha = entre dois `\n`, e os outros brancos em volta contam como espaço): no começo ou
+  no fim do texto, com as linhas em branco em volta; no meio, entre o texto de antes e o de depois fica a maior das
+  duas separações (frases seguidas saem juntas; o texto em `\r\n` continua em `\r\n`). Rodar de novo não muda nada, e
+  o regex só começa depois de um caractere que não é branco (revisão de 15/12/2026: sem isso, 20.000 quebras de linha
+  levavam 40 s, travando o processo; testado com fuzz e enumeração de textos pequenos). O pedido de saída continua por
+  regras, antes da IA. Não mudam: o descadastro do e-mail (`email_smtp.rodape`), o rodapé do modelo da Meta
+  (`whatsapp_oficial.RODAPE_RENOVACAO`) e as frases do SAIR da Renovação (`renovacao.FRASE_DO_SAIR`) e das Empresas
+  novas. Testes: `testes/test_sem_frase_de_saida.py`.
 - Sem chave de IA, tudo funciona com regras e modelos por categoria.
 
 ## 6. Segurança
@@ -123,7 +149,7 @@ chaves só no `.env`, automação para imediatamente em "Assumir lead".
   dentro da janela de 24 h aberta pela mensagem do lead.
 - **E-mail:** contato B2B com base no legítimo interesse, com descadastro em todo e-mail (`List-Unsubscribe` +
   "responda SAIR"), limites por hora/dia/domínio e horário comercial.
-- **LGPD:** origem e fonte de cada lead, base legal, opt-out com bloqueio permanente, exclusão, retenção,
+- **LGPD:** origem e fonte de cada lead, base legal, opt-out com bloqueio permanente (pela resposta: desde 15/12/2026 a prospecção não oferece a saída no texto), exclusão, retenção,
   histórico de tratamento e logs. Só dados empresariais públicos.
 - **Controle de frequência:** por contato (intervalo mínimo), por dia e por hora (canal), por campanha e por domínio.
 
@@ -150,7 +176,7 @@ Dois modelos: cada toque da campanha da IA guarda o texto de WhatsApp e o de e-m
 
 ## Modelos por segmento
 
-`app/modelos_segmento.py`: 15 modelos por segmento (8 WhatsApp + 7 e-mail, cobrindo os 4 toques), 14 segmentos = 210 modelos, criados na partida por `garantir` (só os que faltam; editados não são sobrescritos). `Template.categoria`/`Template.angulo`. Aparecem no lead do segmento (antes dos gerais), em Cadências > Templates com filtro por segmento, e nas campanhas sem IA (`sdr._usar_modelos_do_segmento`, um modelo por toque escolhido pelo id da empresa).
+`app/modelos_segmento.py`: 15 modelos por segmento (8 WhatsApp + 7 e-mail, cobrindo os 4 toques), 14 segmentos = 210 modelos, criados na partida por `garantir` (só os que faltam; editados não são sobrescritos). `Template.categoria`/`Template.angulo`. Aparecem no lead do segmento (antes dos gerais), em Cadências > Templates com filtro por segmento, e nas campanhas sem IA (`sdr._usar_modelos_do_segmento`, um modelo por toque escolhido pelo id da empresa). Desde 15/12/2026 os de apresentação não terminam mais com a frase de saída (os já salvos perderam a frase em `banco.tirar_frase_de_saida`).
 
 Prospecção por CNAE: `Busca.cnaes` + `base_receita.buscar(cnaes=...)` filtra pela atividade principal no lugar da categoria. Lista pronta em `config.CNAES_BUSCA`; contagem guardada em `contagem_cnaes` (`atualizar_contagem_cnaes`, roda ao fim da importação).
 
@@ -230,7 +256,8 @@ mas não são usados: `<responsável>` pediu para tirar.)
   80 letras. O nome do lead nas mensagens passa por `util.nome_para_mensagem` (tira o CNPJ/CPF que a Receita põe no
   nome do MEI). O modelo de e-mail diz "1. Vocês indicam o cliente;" / "3. Vocês são remunerados por cada
   certificado emitido;" (`modelos_segmento.TROCAS_ANTIGAS` corrige os modelos salvos e `marca.aplicar` as tarefas
-  já montadas, na hora do envio).
+  já montadas, na hora do envio). Desde 15/12/2026, `marca.aplicar` tira também a frase de saída dos textos guardados
+  antes (`banco.sem_frase_de_saida`).
 - Testes: `testes/test_marca.py`.
 
 ## Empresas novas – venda para empresas recém-abertas (nov/2026)
@@ -775,7 +802,8 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
 - Tons (`app/tons.py`): antes o tom só valia com a IA ligada. Agora `sdr.mensagens_por_regras(..., tom)` usa a 1ª
   mensagem de cada tom (`PRIMEIRA`) e o registro dos toques seguintes (`SEGUINTES`: neutro, informal, curto, formal),
   com o vocabulário do segmento (`modelos_segmento.SEGMENTOS`) ou genérico quando o ramo não está confirmado. O tom
-  "consultivo" mantém os textos de sempre e os modelos do segmento. Tudo passa por `texto_seguro`.
+  "consultivo" mantém os textos de sempre e os modelos do segmento. Tudo passa por `texto_seguro`. Desde 15/12/2026
+  nenhum tom termina com frase de saída (`RODAPE` e `RODAPE_FORMAL` saíram; ver "Sem frase de saída", na seção 5).
 - Toques novos: `pergunta` (pergunta rápida), `conteudo` (dica útil) e `convite` (e-mail com `wa.me` do número em
   `whatsapp_convite`; o link vai sem texto pronto porque o "%" da URL esbarra na trava de percentuais). Ficam fora de
   `config.ANGULOS` (a IA continua escrevendo os 4 de sempre); `gerar_mensagens` completa com as regras e
@@ -805,7 +833,7 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
   (Canais e cadência, com as quebras de linha). Desde 07/12/2026 a caixa cresce com o texto (`crescerCta`) e
   `criar_campanha` troca o `\r\n` que o navegador manda por `\n` antes do corte em `CTA_MAXIMO`: a tela conta a quebra
   de linha como 1 caractere, e um texto no limite perdia o fim.
-- Testes: `testes/test_tons_cadencias.py` e `testes/test_pergunta_final_escrita.py`.
+- Testes: `testes/test_tons_cadencias.py`, `testes/test_pergunta_final_escrita.py` e `testes/test_sem_frase_de_saida.py`.
 
 ## Corrigir e montar de novo (24/11/2026)
 

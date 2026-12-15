@@ -127,6 +127,7 @@ def test_cadencia_cria_tarefas_e_resposta_cancela(cliente, csrf):
         assert len(tarefas) == 6
         primeira = min(tarefas, key=lambda t: t.data)
         assert "Olá, João!" in primeira.mensagem and "{{" not in primeira.mensagem
+        assert "não envio mais" not in primeira.mensagem  # sem frase de saída (15/12/2026)
         assert all(t.data.weekday() < 5 for t in tarefas)
         primeira_id = primeira.id
     assert "follow-up" in cliente.get("/agenda").text
@@ -281,6 +282,7 @@ def test_ia_sem_chave_usa_regras(cliente, csrf):
         lead = db.get(Lead, lead.id)
         r = ia.gerar_abordagem(db, lead, db.execute(select(Usuario)).scalars().first())
         assert r["fonte"] == "regras" and r["mensagem_whatsapp"] and "{{" not in r["mensagem_email"]
+        assert "não envio mais" not in r["mensagem_whatsapp"]  # sem frase de saída (15/12/2026)
     analise = ia.resposta_por_regras("Já trabalhamos com outra certificadora")
     assert "Já tem parceiro de certificação" in analise["objecoes"]
     assert ia.resposta_por_regras("SAIR")["interesse"] == "pediu para sair"

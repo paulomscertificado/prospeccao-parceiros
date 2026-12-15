@@ -429,6 +429,10 @@ def aplicar(texto: str, usuario: Usuario | None, ar: int | None = None) -> str:
     texto = re.sub(r"^1\. A .+? indica o cliente;$", "1. Vocês indicam o cliente;", texto or "", flags=re.M)
     texto = re.sub(r"^3\. A .+? é remunerada por certificado emitido;$",
                    "3. Vocês são remunerados por cada certificado emitido;", texto, flags=re.M)
+    from .banco import sem_frase_de_saida
+
+    # 15/12/2026: texto guardado antes com a frase de saída (toque feito enviado de novo, cópia, modelo) sai sem ela
+    texto = sem_frase_de_saida(texto)
     if not texto:
         return texto
     t = texto

@@ -28,7 +28,8 @@ Regras obrigatórias:
 - Use SOMENTE os dados fornecidos. Nunca invente nomes, números, clientes, prêmios ou fatos sobre o escritório.
   Se não souber o nome do responsável, cumprimente sem nome.
 - Mensagens de WhatsApp: curtas (até ~700 caracteres), terminam com UMA pergunta simples e aberta.
-- Primeiro contato sempre oferece uma saída educada (ex.: "se não fizer sentido, é só me avisar").
+- Mensagens de prospecção não oferecem parar os contatos (nada de "se não fizer sentido, é só me avisar que não
+  envio mais mensagens"): quem não quiser receber responde, e o sistema para sozinho.
 - Respeite a LGPD: não peça dados pessoais desnecessários.
 """
 

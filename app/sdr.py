@@ -19,7 +19,7 @@ import re
 from sqlalchemy import func, select, update
 
 from . import config, ia, mensagens, util
-from .banco import agora, ler_config
+from .banco import agora, ler_config, sem_frase_de_saida
 from .leads_servico import cancelar_tarefas_de_prospeccao, historico, mudar_status, registrar_opt_out
 from .modelos import Campanha, Conhecimento, Lead, Mensagem, Notificacao, Oportunidade, Parceiro, Tarefa, Usuario
 
@@ -35,7 +35,6 @@ _VALORES, _PORCENTAGEM = r"R\$\s*\d", r"\d+\s*%"
 _TERMOS = r"\bdesconto|\bexclusiv|\bcontrato\b|\bgarant[oi]mos\b"
 RE_NEGOCIACAO = re.compile(f"{_VALORES}|{_PORCENTAGEM}|{_TERMOS}", re.I)
 RE_PERGUNTA = re.compile(f"{_VALORES}|{_TERMOS}", re.I)
-RODAPE_OPT_OUT = "(Se não fizer sentido para vocês, é só me avisar que não envio mais mensagens.)"
 ASSUNTOS = {
     "apresentacao": "Possível parceria — MS Certificação Digital + {empresa}",
     "praticidade": "Certificado digital para os clientes da {empresa}, sem trabalho para vocês",
@@ -177,7 +176,7 @@ def mensagens_por_regras(db, lead: Lead, usuario, cta: str = "", tom: str = "con
     ola = f"Olá, {v['nome']}! Tudo bem?" if v["nome"] else "Olá! Tudo bem?"
     textos = {
         "apresentacao": f"{ola}\n\n{v['abertura']}\n\nSou {v['vendedor']}, da MS Certificação Digital, e {v['gancho']}"
-                        f"\n\n{cta}\n\n{RODAPE_OPT_OUT}",
+                        f"\n\n{cta}",
         "praticidade": f"Olá{', ' + v['nome'] if v['nome'] else ''}! Retomando meu contato sobre a parceria com a MS "
                        f"Certificação Digital: a ideia é tirar esse assunto das costas de vocês. Quando um cliente da "
                        f"{v['empresa']} precisar de certificado, basta indicar — nossa equipe faz o atendimento, a "
@@ -226,7 +225,8 @@ def _usar_modelos_do_segmento(db, lead: Lead, v: dict, resultado: dict, manter: 
             if not opcoes:
                 continue
             m = opcoes[(lead.id or 0) % len(opcoes)]
-            corpo = mensagens.aplicar_variaveis(m.corpo, v)
+            # modelo salvo antes de 15/12/2026 que ainda tenha a frase de saída (o ajuste do banco tira) sai sem ela
+            corpo = sem_frase_de_saida(mensagens.aplicar_variaveis(m.corpo, v))
             if not texto_seguro(corpo):
                 continue
             msgs[canal] = corpo
@@ -346,8 +346,9 @@ def gerar_mensagens(db, lead: Lead, usuario, cta: str = "", tom: str = "consulti
         + "\n".join(f"- {a}: {d}" for a, d in config.ANGULOS.items()) +
         "\nCada mensagem: contexto real da empresa + motivo do contato + benefício potencial + UMA pergunta simples "
         "(CTA de baixa fricção). WhatsApp até 600 caracteres; e-mail curto (até 900) com assunto.\n"
-        "Primeira mensagem termina com saída educada (ex.: se não fizer sentido, é só avisar). Follow-ups NUNCA "
-        "perguntam 'viu minha mensagem?'. O último encerra com educação.\n"
+        "Nenhuma mensagem oferece parar os contatos (nada de 'se não fizer sentido, é só me avisar que não envio mais "
+        "mensagens'): a primeira termina na pergunta. Follow-ups NUNCA perguntam 'viu minha mensagem?'. O último "
+        "encerra com educação.\n"
         "PROIBIDO: 'Gostaria de apresentar nossa empresa', 'excelente oportunidade', 'líderes de mercado', valores, "
         "percentuais, comissão em números, desconto, exclusividade, prazos não informados. Não invente fatos: use só "
         "os FATOS abaixo; se o modelo de negócio não estiver claro, use uma abordagem genérica perguntando com quem "

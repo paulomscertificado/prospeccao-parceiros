@@ -13,15 +13,13 @@ Base da escolha (pesquisa de nov/2026 + dados da auditoria da MS):
 - no WhatsApp frio, poucos toques (risco de bloqueio do número).
 
 Regras da SDR valem para todos: nada de valores, porcentagem, desconto, exclusividade, contrato ou frases de spam
-(sdr.texto_seguro); a 1ª mensagem tem saída educada; nenhum follow-up pergunta "viu minha mensagem?".
+(sdr.texto_seguro); nenhuma mensagem termina com frase de saída (o "se não fizer sentido, é só me avisar que não envio
+mais mensagens" saiu em 15/12/2026: banco.FRASES_DE_SAIDA); nenhum follow-up pergunta "viu minha mensagem?".
 Os textos usam "MS Certificação Digital" e "Autoridade de Registro ICP-Brasil" para que marca.aplicar troque pela
 empresa de quem representa outra empresa."""
 
 from . import util
 from .banco import ler_config
-
-RODAPE = "(Se não fizer sentido para vocês, é só me avisar que não envio mais mensagens.)"
-RODAPE_FORMAL = "(Caso não seja de interesse, basta responder esta mensagem e não enviaremos novos contatos.)"
 
 # Vocabulário de quando o segmento da empresa não está confirmado (não inventa o ramo)
 VOCAB_GENERICO = dict(
@@ -52,45 +50,44 @@ ASSUNTOS_FORMAIS = {
     "encerramento": "Agradecimento — MS Certificação Digital",
 }
 
-# Primeira mensagem de cada tom ({rodape} = saída educada). O tom "consultivo" usa os textos de sempre do sistema
-# (sdr.mensagens_por_regras + modelos do segmento), por isso não aparece aqui.
+# Primeira mensagem de cada tom (sem frase de saída no fim). O tom "consultivo" usa os textos de sempre
+# do sistema (sdr.mensagens_por_regras + modelos do segmento), por isso não aparece aqui.
 PRIMEIRA = {
     "pergunta": (
         "{oi} Uma pergunta rápida: quando {clientes} precisam emitir ou renovar o certificado digital, vocês indicam "
         "alguém?\n\nPergunto porque sou {vendedor}, da MS Certificação Digital, e estamos fazendo parcerias com {quem} "
-        "em {cidade}.\n\n{rodape}"),
+        "em {cidade}."),
     "parceiro": (
         "{ola} Sou {vendedor}, da MS Certificação Digital. Trabalhamos lado a lado com {quem}: {papel}, e nós "
         "cuidamos da parte do certificado digital, do atendimento à renovação.\n\nA ideia é uma parceria em que os dois "
-        "lados ganham e {clientes} ficam bem atendidos {momento}.\n\n{cta}\n\n{rodape}"),
+        "lados ganham e {clientes} ficam bem atendidos {momento}.\n\n{cta}"),
     "cliente": (
         "{ola} Uma situação que vemos muito com {quem}: {dor}.\n\nSou {vendedor}, da MS Certificação Digital, e a "
         "nossa parceria existe para evitar isso: {clientes} são atendidos rápido {momento}, e avisamos antes de cada "
-        "vencimento.\n\n{cta}\n\n{rodape}"),
+        "vencimento.\n\n{cta}"),
     "local": (
         "{ola} Aqui é {vendedor}, da MS Certificação Digital, Autoridade de Registro ICP-Brasil, com validação "
         "presencial em Recife ou por videoconferência.\n\nEstamos conversando com {quem} de {cidade} sobre uma "
-        "parceria simples: vocês indicam e a MS cuida de tudo, da emissão à renovação.\n\n{cta}\n\n{rodape}"),
+        "parceria simples: vocês indicam e a MS cuida de tudo, da emissão à renovação.\n\n{cta}"),
     "direto": (
         "{ola} Sou {vendedor}, da MS Certificação Digital. Em uma frase: vocês indicam {clientes} que precisam de "
-        "certificado digital, a MS faz todo o atendimento e vocês são remunerados por cada certificado.\n\n{cta}\n\n"
-        "{rodape}"),
+        "certificado digital, a MS faz todo o atendimento e vocês são remunerados por cada certificado.\n\n{cta}"),
     "informal": (
         "{oi} Aqui é {vendedor}, da MS Certificação Digital. Vi a {empresa} e pensei numa parceria: quando algum "
         "cliente de vocês precisar de certificado digital, vocês indicam e a gente resolve tudo, sem dor de "
-        "cabeça.\n\n{cta}\n\n{rodape}"),
+        "cabeça.\n\n{cta}"),
     "formal": (
         "{prezado}\n\nMeu nome é {vendedor} e represento a MS Certificação Digital, Autoridade de Registro "
         "ICP-Brasil.\n\nGostaríamos de propor à {empresa} uma parceria para o atendimento de {clientes} que "
         "necessitam de certificado digital: a indicação é feita por vocês, e todo o processo (atendimento, "
         "emissão, validação e renovação) fica sob responsabilidade da MS.\n\nSeria possível agendarmos uma breve "
-        "conversa?\n\n{rodape_formal}"),
+        "conversa?"),
 }
 
 # 1ª mensagem quando a campanha escolheu a pergunta final (os tons que já terminam numa pergunta própria)
 PRIMEIRA_COM_CTA = {
     "pergunta": ("{oi} {cta}\n\nPergunto porque sou {vendedor}, da MS Certificação Digital, e estamos fazendo "
-                 "parcerias com {quem} em {cidade}.\n\n{rodape}"),
+                 "parcerias com {quem} em {cidade}."),
     "formal": PRIMEIRA["formal"].replace("Seria possível agendarmos uma breve conversa?", "{cta}"),
 }
 
@@ -98,7 +95,7 @@ PRIMEIRA_COM_CTA = {
 SEGUINTES = {
     "neutro": {
         "pergunta": ("{ola_curto} Só uma pergunta rápida: hoje, quando {clientes} precisam do certificado digital, "
-                     "quem resolve isso para vocês?\n\n{rodape}"),
+                     "quem resolve isso para vocês?"),
         "praticidade": ("{ola_curto} Retomando meu contato: a ideia da parceria é tirar esse assunto das costas de "
                         "vocês. Quando {clientes} precisam de certificado, basta indicar; a MS atende, faz a validação "
                         "(presencial em Recife ou por videoconferência) e avisa antes do vencimento.\n\n"
@@ -114,14 +111,14 @@ SEGUINTES = {
         "convite": ("{ola} Sou {vendedor}, da MS Certificação Digital, Autoridade de Registro ICP-Brasil.\n\n"
                     "Criamos uma parceria simples para {quem}: vocês indicam e a MS cuida de todo o atendimento de "
                     "{clientes}, da emissão à renovação, e vocês são remunerados por cada certificado.\n\n"
-                    "Se quiser conversar, {convite}\n\n{rodape}"),
+                    "Se quiser conversar, {convite}"),
         "encerramento": ("{ola_curto} Para não ficar insistindo, este é meu último contato sobre a parceria com a MS "
                          "Certificação Digital. Se em algum momento fizer sentido oferecer certificado digital para "
                          "{clientes}, é só responder esta mensagem. Obrigado pela atenção!"),
     },
     "informal": {
         "pergunta": ("{oi_curto} Só pra eu não incomodar à toa: faz sentido eu te explicar em 2 minutinhos como "
-                     "funciona a parceria para {quem}?\n\n{rodape}"),
+                     "funciona a parceria para {quem}?"),
         "praticidade": ("{oi_curto} Voltando aqui rapidinho: com a parceria, vocês só indicam. A gente atende o "
                         "cliente, faz a validação (presencial em Recife ou por videoconferência) e ainda avisa antes "
                         "de vencer. Zero trabalho pra {empresa}.\n\nBora conversar?"),
@@ -133,12 +130,12 @@ SEGUINTES = {
                     "aí?"),
         "convite": ("{oi} Aqui é {vendedor}, da MS Certificação Digital. Pensei numa parceria com a {empresa}: "
                     "vocês indicam quem precisa de certificado digital e a gente resolve tudo, da emissão à "
-                    "renovação.\n\nSe quiser trocar uma ideia, {convite}\n\n{rodape}"),
+                    "renovação.\n\nSe quiser trocar uma ideia, {convite}"),
         "encerramento": ("{oi_curto} Não quero encher sua caixa, então esta é minha última mensagem sobre a "
                          "parceria. Se um dia fizer sentido, é só me chamar aqui. Valeu!"),
     },
     "curto": {
-        "pergunta": "{ola_curto} Faz sentido falarmos 10 minutos sobre a parceria para {quem}?\n\n{rodape}",
+        "pergunta": "{ola_curto} Faz sentido falarmos 10 minutos sobre a parceria para {quem}?",
         "praticidade": ("{ola_curto} Resumo da parceria: vocês indicam, a MS atende, valida e avisa antes do "
                         "vencimento. Faz sentido para a {empresa}?"),
         "conteudo": ("{ola_curto} Certificado vencido costuma virar {dor}. A MS controla os vencimentos de "
@@ -147,13 +144,13 @@ SEGUINTES = {
                     "de parcerias aí?"),
         "convite": ("{ola} Sou {vendedor}, da MS Certificação Digital. Proposta: vocês indicam {clientes} que "
                     "precisam de certificado digital, a MS faz todo o atendimento e vocês são remunerados.\n\n"
-                    "Para conversar, {convite}\n\n{rodape}"),
+                    "Para conversar, {convite}"),
         "encerramento": ("{ola_curto} Último contato sobre a parceria com a MS Certificação Digital. Se fizer "
                          "sentido no futuro, é só responder. Obrigado!"),
     },
     "formal": {
         "pergunta": ("{prezado}\n\nPermita-me uma pergunta: atualmente, quando {clientes} necessitam emitir ou "
-                     "renovar o certificado digital, a quem vocês os encaminham?\n\n{rodape_formal}"),
+                     "renovar o certificado digital, a quem vocês os encaminham?"),
         "praticidade": ("{prezado}\n\nRetomo o contato anterior. Na parceria proposta, a {empresa} apenas indica; a "
                         "MS Certificação Digital realiza o atendimento, a validação (presencial em Recife ou por "
                         "videoconferência) e o aviso prévio de vencimento.\n\nPodemos agendar uma breve conversa?"),
@@ -166,7 +163,7 @@ SEGUINTES = {
         "convite": ("{prezado}\n\nMeu nome é {vendedor} e represento a MS Certificação Digital, Autoridade de "
                     "Registro ICP-Brasil. Convidamos a {empresa} a conhecer nossa parceria para {quem}: a "
                     "indicação é feita por vocês, e todo o atendimento de {clientes}, da emissão à renovação, fica "
-                    "sob responsabilidade da MS.\n\nCaso deseje conversar, {convite}\n\n{rodape_formal}"),
+                    "sob responsabilidade da MS.\n\nCaso deseje conversar, {convite}"),
         "encerramento": ("{prezado}\n\nAgradeço a atenção e encerro aqui meus contatos sobre a parceria com a MS "
                          "Certificação Digital. Permanecemos à disposição caso o tema se torne oportuno."),
     },
@@ -199,12 +196,11 @@ def convite(db, usuario) -> str:
 
 def _campos(db, lead, usuario, v: dict, cta: str, confirmado: bool) -> dict:
     """Os {campos} dos modelos: o vocabulário do segmento, o nome, a empresa, quem assina, a pergunta final ({cta}),
-    as saudações, a saída educada e o final do convite."""
+    as saudações e o final do convite."""
     n = v.get("nome") or ""
     return {
         **vocabulario(lead, confirmado), "nome": n, "empresa": v.get("empresa") or "sua empresa",
         "vendedor": v.get("vendedor") or "a equipe", "cidade": v.get("cidade") or "sua região", "cta": cta,
-        "rodape": RODAPE, "rodape_formal": RODAPE_FORMAL,
         "ola": f"Olá, {n}! Tudo bem?" if n else "Olá! Tudo bem?", "ola_curto": f"Olá, {n}!" if n else "Olá!",
         "oi": f"Oi, {n}! Tudo certo?" if n else "Oi! Tudo certo?", "oi_curto": f"Oi, {n}!" if n else "Oi!",
         "prezado": f"Prezado(a) {n}," if n else "Prezados,", "convite": convite(db, usuario),
@@ -233,26 +229,23 @@ def textos(db, lead, usuario, v: dict, tom: str, cta: str, confirmado: bool, cta
 # rápida, a pergunta escolhida é a pergunta do toque.
 PERGUNTA_COM_CTA = {
     "neutro": ("{ola_curto} {cta}\n\nPergunto porque sou {vendedor}, da MS Certificação Digital, e estamos fazendo "
-               "parcerias com {quem} em {cidade}.\n\n{rodape}"),
+               "parcerias com {quem} em {cidade}."),
     "informal": ("{oi_curto} {cta}\n\nPergunto porque sou {vendedor}, da MS Certificação Digital, e a gente está "
-                 "fazendo parcerias com {quem} em {cidade}.\n\n{rodape}"),
+                 "fazendo parcerias com {quem} em {cidade}."),
     "curto": ("{ola_curto} {cta}\n\nSou {vendedor}, da MS Certificação Digital, e estamos fazendo parcerias com {quem} "
-              "em {cidade}.\n\n{rodape}"),
+              "em {cidade}."),
     "formal": ("{prezado}\n\n{cta}\n\nPergunto porque represento a MS Certificação Digital, Autoridade de Registro "
-               "ICP-Brasil, e estamos estabelecendo parcerias com {quem} em {cidade}.\n\n{rodape_formal}"),
+               "ICP-Brasil, e estamos estabelecendo parcerias com {quem} em {cidade}."),
 }
 
 
 def _com_cta(modelo: str) -> str:
     """O modelo de um toque terminando na pergunta escolhida ({cta}): no convite, logo antes do "Se quiser
-    conversar"; nos outros, como último parágrafo, antes da saída educada."""
+    conversar"; nos outros, como último parágrafo."""
     if "{convite}" in modelo:
         antes = modelo.rfind("\n\n", 0, modelo.index("{convite}"))
         if antes >= 0:
             return modelo[:antes] + "\n\n{cta}" + modelo[antes:]
-    for rodape in ("{rodape}", "{rodape_formal}"):
-        if modelo.endswith(rodape):
-            return modelo[:-len(rodape)].rstrip() + "\n\n{cta}\n\n" + rodape
     return modelo.rstrip() + "\n\n{cta}"
 
 

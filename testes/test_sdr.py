@@ -603,6 +603,9 @@ def test_quinze_modelos_por_segmento_seguros(cliente):
         assert len(lista) == 15 and sum(m["canal"] == "whatsapp" for m in lista) == 8
         assert {m["angulo"] for m in lista} == set(config.ANGULOS)
         assert all(sdr.texto_seguro(m["corpo"]) and "{quem}" not in m["corpo"] and "{{nome}}" in m["corpo"] for m in lista)
+        # sem frase de saída (15/12/2026) e sem parágrafo vazio no lugar dela (antes da assinatura dos e-mails)
+        assert not any("não envio mais" in m["corpo"] for m in lista), codigo
+        assert all(m["corpo"] == m["corpo"].strip() and "\n\n\n" not in m["corpo"] for m in lista), codigo
     with sessao() as db:
         assert db.execute(select(func.count(Template.id)).where(Template.categoria == "contabil")).scalar() == 15
 

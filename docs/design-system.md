@@ -84,5 +84,6 @@ Responsivo: até 980 px o menu de cima vira gaveta (botão ☰); abaixo de 760 p
 
 - Telas: frases curtas, sem jargão, dizendo **o que fazer** ("Informe a cidade e escolha o estado.").
 - Erros sempre com a solução ("...Espere 15 minutos e tente de novo.").
-- Mensagens de prospecção: cordiais, pessoais, curtas, **uma pergunta no final**, saída educada
-  ("se não fizer sentido, é só me avisar"). Nada de CAIXA ALTA, promessas de ganho ou excesso de emojis.
+- Mensagens de prospecção: cordiais, pessoais, curtas, **uma pergunta no final** e sem frase de saída no fim (desde
+  15/12/2026, pedido de `<responsável>`: nada de "se não fizer sentido, é só me avisar"; quem não quer receber responde
+  SAIR). Nada de CAIXA ALTA, promessas de ganho ou excesso de emojis.

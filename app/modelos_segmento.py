@@ -4,11 +4,11 @@ IA SDR (apresentação, praticidade, receita, encerramento).
 Cada modelo é um texto-base com o vocabulário do segmento ({quem}, {clientes}, {momento}, {dor}, {ganho}, {papel})
 e as variáveis normais dos templates ({{nome}}, {{empresa}}, {{cidade}}, {{vendedor}}). Ficam na tabela de templates
 (editáveis em Cadências > Templates), aparecem no lead conforme o segmento dele e dão variedade às campanhas.
-Regras da SDR: nada de valores, porcentagem, desconto, exclusividade ou contrato (ver sdr.texto_seguro)."""
+Regras da SDR: nada de valores, porcentagem, desconto, exclusividade ou contrato (ver sdr.texto_seguro), e nenhuma
+frase de saída no fim (tirada em 15/12/2026; os modelos já salvos perderam a frase em banco.tirar_frase_de_saida)."""
 
 from sqlalchemy import select
 
-RODAPE = "(Se não fizer sentido para vocês, é só me avisar que não envio mais mensagens.)"
 ASSINATURA = "\n\n{{vendedor}}\nMS Certificação Digital · mscertificados.com.br"
 NOMES_ANGULO = {"apresentacao": "Apresentação", "praticidade": "Praticidade", "receita": "Receita",
                 "encerramento": "Encerramento"}
@@ -118,15 +118,15 @@ MODELOS = [
     ("whatsapp", "apresentacao", "",
      "Olá, {{nome}}! Tudo bem? Sou {{vendedor}}, da MS Certificação Digital (Autoridade de Registro ICP-Brasil). "
      "Trabalhamos com {quem} aqui da região: {clientes} precisam de certificado digital {momento}, e nós cuidamos "
-     "de todo o atendimento.\n\nPosso te explicar em 2 minutos como funciona a parceria?\n\n" + RODAPE),
+     "de todo o atendimento.\n\nPosso te explicar em 2 minutos como funciona a parceria?"),
     ("whatsapp", "apresentacao", "",
      "Oi, {{nome}}! Aqui é {{vendedor}}, da MS Certificação Digital. Conheci a {{empresa}} e lembrei que {papel}.\n\n"
      "Temos um programa de parceria pensado para {quem}: vocês indicam e a MS faz todo o atendimento, da emissão "
-     "à renovação. Faz sentido conversarmos?\n\n" + RODAPE),
+     "à renovação. Faz sentido conversarmos?"),
     ("whatsapp", "apresentacao", "",
      "Olá, {{nome}}! Uma pergunta rápida: quando {clientes} precisam emitir ou renovar o certificado digital, para "
      "quem vocês indicam hoje?\n\nSou {{vendedor}}, da MS Certificação Digital, e estamos montando parcerias com "
-     "{quem} em {{cidade}}.\n\n" + RODAPE),
+     "{quem} em {{cidade}}."),
     ("whatsapp", "praticidade", "",
      "Olá, {{nome}}! Retomando nosso contato: a ideia da parceria é evitar {dor}.\n\nVocês só indicam; a MS atende, "
      "faz a validação (presencial ou por videoconferência) e avisa antes do vencimento. Posso te mandar como funciona?"),
@@ -148,12 +148,12 @@ MODELOS = [
      "Trabalhamos com {quem} e sabemos que {clientes} precisam de certificado digital {momento}. Por isso criamos "
      "um programa de parceria simples:\n\n1. Vocês indicam o cliente;\n2. A MS faz todo o atendimento, emissão "
      "e validação;\n3. Vocês são remunerados por cada certificado emitido;\n4. Cuidamos do vencimento e da renovação, "
-     "mantendo vocês como parceiros.\n\nPodemos marcar 15 minutos para eu apresentar?\n\n" + RODAPE),
+     "mantendo vocês como parceiros.\n\nPodemos marcar 15 minutos para eu apresentar?"),
     ("email", "apresentacao", "Uma pergunta sobre os certificados dos clientes da {{empresa}}",
      "Olá, {{nome}}!\n\nQuando {clientes} precisam emitir ou renovar o certificado digital, quem resolve isso hoje?\n\n"
      "Pergunto porque {papel}, e a MS Certificação Digital tem uma parceria feita para {quem}: vocês indicam e nós "
      "cuidamos de tudo, do atendimento à renovação.\n\nSe fizer sentido, me diga o melhor dia para uma conversa "
-     "rápida.\n\n" + RODAPE),
+     "rápida."),
     ("email", "praticidade", "Menos dor de cabeça com certificado digital na {{empresa}}",
      "Olá, {{nome}}!\n\nRetomando meu contato. O problema mais comum que ouvimos de {quem} é {dor}.\n\nNa parceria, "
      "isso fica com a MS: atendimento, validação presencial em Recife ou por videoconferência e aviso antes de cada "

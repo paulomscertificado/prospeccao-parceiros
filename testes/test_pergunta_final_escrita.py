@@ -167,8 +167,11 @@ def test_pergunta_rapida_e_convite_com_a_pergunta_em_todos_os_tons(cliente):
                 m = msgs[primeiro]
                 for canal in ("whatsapp", "email"):
                     assert PERGUNTA in m[canal] and sdr.texto_seguro(m[canal]) and "{" not in m[canal], (tom, primeiro)
-                assert "MS Certificação Digital" in m["whatsapp"] and ("não envio mais" in m["whatsapp"]
-                                                                    or "não enviaremos" in m["whatsapp"]), (tom, primeiro)
+                assert "MS Certificação Digital" in m["whatsapp"], (tom, primeiro)
+                # sem frase de saída no fim (15/12/2026) e sem parágrafo vazio no lugar dela
+                assert not any(f in m["whatsapp"] + m["email"] for f in ("não envio mais", "não enviaremos")), \
+                    (tom, primeiro)
+                assert m["whatsapp"] == m["whatsapp"].strip() and "\n\n\n" not in m["email"], (tom, primeiro)
                 assert m["email"].startswith(m["whatsapp"]) and m["assunto"], (tom, primeiro)
                 # a apresentação e os outros toques ficam como sem pergunta escolhida
                 assert PERGUNTA not in msgs["apresentacao"]["whatsapp"], (tom, primeiro)
@@ -197,6 +200,9 @@ def test_ia_que_muda_a_pergunta_escolhida_volta_para_a_versao_das_regras(cliente
         lead = _lead(db, "Pergunta IA Contabil")
         msgs = sdr.gerar_mensagens(db, lead, admin, PERGUNTA)
         assert f'palavra por palavra: "{PERGUNTA}"' in pedidos[-1]  # a IA recebe a pergunta como está
+        # sem frase de saída (15/12/2026): a IA não é mais mandada pôr a "saída educada", e sim proibida de pôr
+        assert "Nenhuma mensagem oferece parar os contatos" in pedidos[-1] and "saída educada" not in pedidos[-1]
+        assert "saída educada" not in ia.REGRAS and "não oferecem parar os contatos" in ia.REGRAS
         assert PERGUNTA in msgs["apresentacao"]["whatsapp"] and msgs["apresentacao"]["fonte"] != "ia"
         assert msgs["praticidade"]["fonte"] == "ia"  # nos outros toques fica o texto da IA
         # a IA usou a pergunta escolhida: fica o texto dela

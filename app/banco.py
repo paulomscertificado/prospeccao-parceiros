@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import logging
+import re
 import threading
 from contextlib import contextmanager
 from datetime import datetime
@@ -358,6 +360,150 @@ def marcar_conversas_respondidas(db: Session) -> int:
     return conexoes.marcar_respondidas(db)
 
 
+# Frase de saída: fechava o 1º contato da prospecção até 15/12/2026 (tons, sdr.mensagens_por_regras, os modelos de
+# cada segmento e o modelo "Primeiro contato – WhatsApp"; no tom formal, a segunda). Saiu dos textos do código a pedido
+# de 15/12/2026 ("tire essa fala no final das mensagens"); fica aqui por extenso para sair também do que estava
+# guardado (tirar_frase_de_saida) e do que for enviado de novo (marca.aplicar).
+FRASES_DE_SAIDA = (
+    "(Se não fizer sentido para vocês, é só me avisar que não envio mais mensagens.)",
+    "(Caso não seja de interesse, basta responder esta mensagem e não enviaremos novos contatos.)",
+)
+# A frase sozinha na linha, com as quebras de linha antes dela. Linha = o que fica entre dois \n (\r\n no texto salvo
+# pela tela); os outros brancos (espaço, tab, espaço sem quebra...) contam como espaço, os mesmos que o strip() tira
+# (assim, rodar de novo não muda nada). O \r do \r\n depois da frase fica no texto (um texto todo em \r\n não ganha \n
+# solto). Frases seguidas (só linhas em branco entre elas) saem num pedaço só; no meio de uma linha, a frase fica. O
+# pedaço só começa no começo do texto ou logo depois de um caractere que não é branco: numa sequência longa de linhas
+# em branco, o regex não recomeça em cada posição (sem isso, 20.000 quebras de linha levavam 40 s, travando o processo).
+_ESPACO = r"(?:[^\S\r\n]|\r(?!\n))"
+_FRASE = _ESPACO + r"*(?:" + "|".join(map(re.escape, FRASES_DE_SAIDA)) + r")" + _ESPACO + r"*"
+_RE_FRASE_DE_SAIDA = re.compile(r"(?:\A|(?<=\S))(?P<antes>(?:[^\S\n]*\n)*)(?<![^\n])" + _FRASE
+                                + r"(?:(?:[^\S\n]*\n)+" + _FRASE + r")*(?=\r?\n|\Z)")
+_RE_QUEBRAS = re.compile(r"(?:[^\S\n]*\n)*")
+# filtro no banco: pedaços sem acento (acham também o JSON gravado com o acento escapado)
+_PEDACOS_DA_FRASE = ("%envio mais mensagens.)%", "%enviaremos novos contatos.)%")
+
+
+def _sem_a_frase(achado: re.Match) -> str:
+    """No começo ou no fim do texto, a frase sai com as quebras de linha antes dela (o strip leva as de depois). No
+    meio, entre o texto de antes e o de depois fica a maior das duas separações: o de depois não gruda no de antes."""
+    texto, fim = achado.string, achado.end()
+    if achado.start() == 0 or not texto[fim:].strip():
+        return ""
+    antes = achado["antes"].count("\n")
+    depois = _RE_QUEBRAS.match(texto, fim).group(0).count("\n")  # ficam no texto
+    return ("\r\n" if "\r\n" in texto else "\n") * max(0, antes - depois)
+
+
+def sem_frase_de_saida(texto: str) -> str:
+    """O texto sem a frase de saída sozinha na linha (e sem as linhas em branco que sobrariam). Texto que ficaria vazio
+    fica como está."""
+    if not texto or not any(f in texto for f in FRASES_DE_SAIDA):
+        return texto
+    novo = _RE_FRASE_DE_SAIDA.sub(_sem_a_frase, texto)
+    if novo == texto:  # só no meio de uma linha: o texto fica como está, até os espaços nas pontas
+        return texto
+    return novo.strip() or texto
+
+
+def _sem_frase_no_json(valor):
+    if isinstance(valor, str):
+        return sem_frase_de_saida(valor)
+    if isinstance(valor, dict):
+        return {k: _sem_frase_no_json(v) for k, v in valor.items()}
+    if isinstance(valor, list):
+        return [_sem_frase_no_json(v) for v in valor]
+    return valor
+
+
+def tirar_frase_de_saida(db: Session) -> int:
+    """A frase de saída sai também do que estava guardado e ainda vai sair, de todas as marcas (sessão sem AR): os
+    modelos (Cadências > Templates), os toques que ainda não saíram (rascunho, pendente e o e-mail parado que volta com
+    a correção do e-mail, campanhas.corrigir_email), as campanhas sendo montadas e as sugestões da ficha do lead. O que
+    já saiu fica (toque feito, mensagens, histórico, conversas, fila da ponte). Pode rodar de novo: só mexe no que
+    ainda tem a frase. Devolve quantas linhas mudaram."""
+    from sqlalchemy import and_, or_, update
+
+    from .modelos import Lead, Tarefa, Template, Trabalho
+
+    def com_a_frase(coluna):
+        return or_(*(coluna.like(p) for p in _PEDACOS_DA_FRASE))
+
+    mudou = 0
+    for modelo in db.execute(select(Template).where(com_a_frase(Template.corpo))).scalars().all():
+        novo = sem_frase_de_saida(modelo.corpo)
+        if novo != modelo.corpo:
+            modelo.corpo = novo
+            mudou += 1
+    campos = ("mensagem", "mensagem_whatsapp", "mensagem_email")
+    vai_sair = or_(Tarefa.status.in_(("rascunho", "pendente")),
+                   and_(Tarefa.status == "cancelada", Tarefa.canal == "email", Tarefa.resultado.like("E-mail n%")))
+    com_frase = or_(*(com_a_frase(getattr(Tarefa, c)) for c in campos))
+    for tarefa in db.execute(select(Tarefa).where(vai_sair, com_frase)).scalars().all():
+        trocou = False
+        for c in campos:
+            novo = sem_frase_de_saida(getattr(tarefa, c))
+            if novo != getattr(tarefa, c):
+                setattr(tarefa, c, novo)
+                trocou = True
+        mudou += trocou
+    # campanha sendo montada na publicação: os textos já escritos esperam em estado["textos"] (campanhas._montar)
+    for trabalho in db.execute(select(Trabalho).where(Trabalho.status == "na_fila",
+                                                      com_a_frase(Trabalho.estado))).scalars().all():
+        try:
+            estado = json.loads(trabalho.estado or "{}")
+        except ValueError:
+            continue
+        limpo = _sem_frase_no_json(estado)
+        if limpo != estado:
+            trabalho.estado = json.dumps(limpo, ensure_ascii=False)
+            mudou += 1
+    # sugestões da ficha do lead (Qualificar, Abordagem SDR), enviadas com um clique. Sem mexer no atualizado_em: ele
+    # conta o "lead parado"
+    for lead_id, qualificacao in db.execute(select(Lead.id, Lead.qualificacao)
+                                            .where(com_a_frase(Lead.qualificacao))).all():
+        try:
+            dados = json.loads(qualificacao)
+        except ValueError:
+            continue
+        limpo = _sem_frase_no_json(dados)
+        if limpo != dados:
+            db.execute(update(Lead).where(Lead.id == lead_id)
+                       .values(qualificacao=json.dumps(limpo, ensure_ascii=False), atualizado_em=Lead.atualizado_em)
+                       .execution_options(synchronize_session=False))
+            mudou += 1
+    return mudou
+
+
+def tirar_frase_de_saida_se_faltar() -> int | None:
+    """tirar_frase_de_saida uma vez por banco (configuracoes.frase_de_saida_retirada); None = já tinha sido feito.
+    Roda na preparação do banco (tirar_frase_de_saida_uma_vez; na nuvem, só na publicação que mudou a versão do banco)
+    e na rotina de hora (rotinas._rotina_hora), que tenta de novo se lá falhou e avisa o erro repetido. Depois de
+    feito, só lê a configuração."""
+    with sessao() as db:
+        if ler_config(db, "frase_de_saida_retirada") == "1":
+            return None
+        if motor.dialect.name == "postgresql":
+            from sqlalchemy import text
+
+            db.execute(text("SELECT pg_advisory_xact_lock(724502)"))  # uma cópia da nuvem por vez
+            if ler_config(db, "frase_de_saida_retirada") == "1":  # a outra cópia acabou de fazer
+                return None
+        total = tirar_frase_de_saida(db)
+        gravar_config(db, "frase_de_saida_retirada", "1")
+    logging.getLogger(__name__).info("Frase de saída: %s textos guardados ficaram sem ela", total)
+    return total
+
+
+def tirar_frase_de_saida_uma_vez() -> None:
+    """Na preparação do banco, em sessão própria: se falhar, o resto da preparação já foi gravado, o site sobe do mesmo
+    jeito e a rotina de hora tenta de novo. Até lá, a frase sai do texto montado (sdr._usar_modelos_do_segmento,
+    marca.aplicar) e do enviado (marca.aplicar)."""
+    try:
+        tirar_frase_de_saida_se_faltar()
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("Frase de saída: o ajuste dos textos guardados falhou")
+
+
 # Índices parciais (só as linhas que interessam), criados também em tabelas que já existem (o create_all só cria os
 # índices de tabela nova): (nome, tabela, colunas, condição)
 INDICES_PARCIAIS = (
@@ -414,6 +560,7 @@ def criar_tabelas() -> None:
         from . import marca
 
         marca.garantir(db)  # white label, Fase 5: a marca da AR MS e os textos da MS só nela
+    tirar_frase_de_saida_uma_vez()  # 15/12/2026: a frase de saída sai dos textos guardados (sessão própria)
 
 
 _banco_pronto = False
@@ -439,6 +586,7 @@ def _versao_do_esquema() -> str:
     partes += ["dados:imagens-dos-avisos-oficiais"]  # whatsapp_oficial.guardar_imagens_que_faltam: idem
     partes += [f"indice:{nome}" for nome, *_ in INDICES_PARCIAIS]  # índice parcial novo: a nuvem cria na publicação
     partes += ["dados:marca-das-ars"]  # marca.garantir: a marca da AR MS e os textos da MS só nela (Fase 5)  # modelos._remover_cadencias_repetidas: roda uma vez na nuvem
+    partes += ["dados:sem-frase-de-saida"]  # tirar_frase_de_saida_uma_vez: a nuvem roda na publicação (15/12/2026)
     from .modelos import CADENCIAS_SDR_EXTRAS
 
     partes += [f"cadencia:{nome}" for nome, _, _ in CADENCIAS_SDR_EXTRAS]  # cadência nova: a nuvem cria na publicação
