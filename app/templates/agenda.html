@@ -36,7 +36,7 @@
         {% elif t.cliente %}<b>{{ t.cliente.nome }}</b> <span class="suave pequeno">{{ t.cliente.telefone }}</span>{% endif %}
         {% if t.parceiro %}<span class="pequeno"> · Parceiro responsável: <a href="/parceiros/{{ t.parceiro.id }}">{{ t.parceiro.escritorio }}</a></span>{% endif %}
       </div>
-      <div><b>Ação:</b> {{ t.acao }}</div>
+      <div><b>Ação:</b> {{ acao_na_tela(t.acao, t.angulo) }}</div>
       {% if t.resultado %}<div class="pequeno suave">Resultado: {{ t.resultado }}</div>{% endif %}
     </div>
     <div class="pequeno suave">{{ t.usuario.nome if t.usuario else '' }}</div>

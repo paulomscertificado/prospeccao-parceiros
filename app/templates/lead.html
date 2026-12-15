@@ -225,7 +225,7 @@
 
   <div class="cartao">
     <h2>Tarefas</h2>
-    <table>{% for t in tarefas %}<tr><td class="nowrap">{{ t.data|data }} {{ t.hora }}</td><td>{{ CANAIS.get(t.canal, t.canal) }} · {{ t.acao }}</td><td><span class="selo {{ 'selo-ok' if t.status=='feita' else ('selo-alerta' if t.status=='pendente' else '') }}">{{ t.status }}</span></td></tr>
+    <table>{% for t in tarefas %}<tr><td class="nowrap">{{ t.data|data }} {{ t.hora }}</td><td>{{ CANAIS.get(t.canal, t.canal) }} · {{ acao_na_tela(t.acao, t.angulo) }}</td><td><span class="selo {{ 'selo-ok' if t.status=='feita' else ('selo-alerta' if t.status=='pendente' else '') }}">{{ t.status }}</span></td></tr>
     {% else %}<tr><td class="vazio">Nenhuma tarefa.</td></tr>{% endfor %}</table>
     {% if pode_editar and not lead.opt_out and lead.etapa < 2 and not lead.perdido %}
     <form method="post" action="/leads/acoes" style="margin-top:10px" class="grupo-btn">

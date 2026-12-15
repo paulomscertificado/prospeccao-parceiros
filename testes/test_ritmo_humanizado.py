@@ -21,7 +21,7 @@ from app.banco import sessao
 from app.base_receita import EmpresaReceita
 from app.integracoes import email_smtp, whatsapp_leads
 from app.main import app
-from app.modelos import Busca, Cadencia, Campanha, Lead, Mensagem, PassoCadencia, Tarefa, Tenant, Usuario
+from app.modelos import Busca, Cadencia, Campanha, Historico, Lead, Mensagem, PassoCadencia, Tarefa, Tenant, Usuario
 from app.rotas.sdr import _cadencias_da_ia
 from app.seguranca import resumir_senha
 from conftest import SENHA, csrf_de, no_horario_de_envio
@@ -597,7 +597,8 @@ def test_so_a_saudacao_do_comeco_muda():
     quando = datetime(2026, 12, 16, 19, 0)
     for texto in ("Olá! Posso te explicar rapidinho como funciona a parceria? Tenha um bom dia!",
                   "Olá! Espero que esteja tendo um bom dia.", "Olá! Tenha uma boa tarde!", "Olá, tudo bem? Boa tarde!",
-                  "Posso te explicar como funciona? Boa tarde!", "Olá! Tudo bem?\n\nboa tarde"):
+                  "Posso te explicar como funciona? Boa tarde!", "Olá! Tudo bem?\n\nboa tarde",
+                  "Olá!\n\nTenha uma boa tarde!", "Olá, Carla!\n\nGostaria de desejar uma boa tarde."):
         assert textos_prontos.com_a_saudacao_da_hora(texto, quando) == texto
     for texto, esperado in (("Olá Ana, boa tarde!", "Olá Ana, boa noite!"),
                             ("Oi, Carla Mendes, bom dia! Tudo bem?", "Oi, Carla Mendes, boa noite! Tudo bem?"),
@@ -609,8 +610,21 @@ def test_so_a_saudacao_do_comeco_muda():
                             ("Olá, Sr. João, boa tarde!", "Olá, Sr. João, boa noite!"),
                             ("Olá, Rita D'Ávila, boa tarde!", "Olá, Rita D'Ávila, boa noite!"),
                             ("Olá, Ana-Maria, boa tarde!", "Olá, Ana-Maria, boa noite!"),
-                            ("👋 Olá, boa tarde!", "👋 Olá, boa noite!"), ("*Olá, boa tarde!*", "*Olá, boa noite!*")):
+                            ("👋 Olá, boa tarde!", "👋 Olá, boa noite!"), ("*Olá, boa tarde!*", "*Olá, boa noite!*"),
+                            # e as variantes da 3ª revisão: quebra de linha, pontuação repetida, emoji e itálico
+                            ("Olá, Carla!\nBoa tarde!", "Olá, Carla!\nBoa noite!"),
+                            ("Olá, Carla!! Boa tarde!", "Olá, Carla!! Boa noite!"),
+                            ("Olá, Carla... Boa tarde!", "Olá, Carla... Boa noite!"),
+                            ("Olá! 👋 Boa tarde!", "Olá! 👋 Boa noite!"),
+                            ("Olá, Carla! 😊 Boa tarde!", "Olá, Carla! 😊 Boa noite!"),
+                            ("_Olá, boa tarde!_", "_Olá, boa noite!_"),
+                            ("*Olá, Carla!* Boa tarde!", "*Olá, Carla!* Boa noite!"),
+                            ("Prezada Carla,\nBoa tarde!", "Prezada Carla,\nBoa noite!")):
         assert textos_prontos.com_a_saudacao_da_hora(texto, quando) == esperado
+    comeco = time.perf_counter()  # sem retrocesso exponencial em texto longo ou estranho
+    for texto in ("Olá" + "!" * 20000, "!" * 20000, "Olá, " + "Carla " * 5000, "a" * 20000 + "!", "_-" * 10000):
+        assert textos_prontos.com_a_saudacao_da_hora(texto, quando) == texto
+    assert time.perf_counter() - comeco < 2
 
 
 def test_agenda_mostra_a_saudacao_da_hora_so_no_que_vai_sair(cliente, monkeypatch):
@@ -674,7 +688,13 @@ def test_o_ritmo_nao_vai_para_a_fila_perto_do_fim_do_whatsapp(cliente, csrf, mon
     assert [bool(as_(h, m)) for h, m in ((7, 59), (8, 0), (19, 49), (19, 50), (19, 59), (20, 0), (20, 1), (21, 30))] == [
         False, False, False, True, True, True, False, False]
     assert "20:00" in as_(19, 55) and "08:00" in as_(19, 55)
-    assert campanhas.motivo_curto(as_(19, 55)).startswith("fim do horário do WhatsApp")  # no resumo do Disparar
+    assert campanhas.motivo_curto(as_(19, 55)) == ("fim do horário do WhatsApp (o ritmo humanizado não vai nos últimos "
+                                                   "10 minutos)")  # no resumo do Disparar, sem prometer o envio
+    assert "fica pendente" in as_(19, 55) and "Copiar" not in as_(19, 55)  # o Copiar da Agenda não conclui o toque
+    for palavra in ("whatsapp leads", "limite", "desligado", "conectou", "desconectado"):
+        assert palavra not in as_(19, 55).lower()  # senão a fila e o Disparar parariam para todos
+    monkeypatch.setattr(whatsapp_leads, "status", lambda usar_cache=True: {"horario": "08:00–18:00"})
+    assert "às 18:00" in as_(17, 55) and "noite" not in as_(17, 55) and "manhã" not in as_(17, 55)
     monkeypatch.setattr(whatsapp_leads, "status", lambda usar_cache=True: {"horario": "18:00–02:00"})  # passa da meia-noite
     assert [bool(as_(1, 55)), bool(as_(23, 0)), bool(as_(2, 1))] == [True, False, False]
     monkeypatch.setattr(whatsapp_leads, "status", lambda usar_cache=True: {"disponivel": False})
@@ -713,9 +733,14 @@ def test_o_ritmo_nao_vai_para_a_fila_perto_do_fim_do_whatsapp(cliente, csrf, mon
                 t.status = "cancelada"
 
 
-def test_o_nome_do_toque_na_copia_do_outro_canal(cliente, monkeypatch):
-    """A cópia de e-mail de cada toque (ação "Contato por email") aparece com o nome do toque na página da campanha e
-    no Testar, como o toque de WhatsApp."""
+def test_o_nome_do_toque_na_copia_do_outro_canal(cliente, csrf, monkeypatch):
+    """A cópia de e-mail de cada toque (ação "Contato por email") aparece com o nome do toque na página da campanha, no
+    Testar, na Agenda, na ficha do lead, no "contatar hoje" da IA Comercial e no histórico, como o toque de WhatsApp."""
+    assert textos_prontos.acao_na_tela("Contato por email", "humano_abordagem") == "Abordagem inicial"
+    assert textos_prontos.acao_na_tela("Contato por whatsapp", "humano_validacao") == "Validação sem videoconferência"
+    assert textos_prontos.acao_na_tela("Contato por email", "apresentacao") == "Contato por email"  # IA SDR: como antes
+    assert textos_prontos.acao_na_tela("Ligar de novo", "humano_parceria") == "Ligar de novo"
+    assert textos_prontos.acao_na_tela(None, None) == ""
     assert textos_prontos.nome_do_toque("humano_abordagem", "Contato por email") == "Abordagem inicial"
     assert textos_prontos.nome_do_toque("apresentacao", "Contato por email") == "Apresentação da parceria"
     assert textos_prontos.nome_do_toque("venda_lembrete", "Lembrete") == "Lembrete"  # os outros: a ação, como antes
@@ -726,15 +751,19 @@ def test_o_nome_do_toque_na_copia_do_outro_canal(cliente, monkeypatch):
     monkeypatch.setattr(email_smtp, "enviar", lambda para, assunto, corpo, **k: emails.append((assunto, corpo)) or "<id@x>")
     monkeypatch.setattr(contas_email, "para_enviar", lambda *a, **k: None)
     with sessao() as db:
-        ana = _pessoa(db, "Ana Clara Souza", "ana.copia@certy.exemplo.com.br")
+        ana = _pessoa(db, "Ana Clara Souza", "ana.copia@certy.exemplo.com.br", perfil="vendedor")
         lead = _lead(db, "Contabil Copia Ltda", ana, "81973130016")
         camp = _campanha(db, ana, "Humanizada cópia", status="ativa")
         cadencias.aplicar(db, _ritmo(db), [lead], ana, date.today(), camp.id, {}, ["whatsapp", "email"], "pendente",
                           permitir_em_andamento=True)
         db.flush()
         toques = _toques(db, camp.id)
-        assert any(t.acao.startswith("Contato por") for t in toques)  # a cópia do outro canal
-        cid = camp.id
+        for t in toques:
+            t.data = date.today()  # na Agenda de hoje, em qualquer dia da semana
+        copias = [t for t in toques if t.acao.startswith("Contato por")]  # a cópia do outro canal
+        assert len(copias) == 3
+        cid, ana_id, lid = camp.id, ana.id, lead.id
+        copia_id = next(t.id for t in copias if t.angulo == "humano_abordagem")
     try:
         pagina = html_lib.unescape(cliente.get(f"/campanhas/{cid}").text)
         assert "Contato por" not in pagina
@@ -747,6 +776,20 @@ def test_o_nome_do_toque_na_copia_do_outro_canal(cliente, monkeypatch):
         assert not feito["erros"] and feito["enviadas"] == 3
         rotulos = [corpo.split("]", 1)[0] for _, corpo in emails]
         assert sorted(r.rsplit(" · ", 1)[1] for r in rotulos) == sorted(textos_prontos.ANGULOS.values())
+
+        agenda = html_lib.unescape(cliente.get(f"/agenda?responsavel={ana_id}").text)
+        assert "<b>Ação:</b> Abordagem inicial" in agenda and "Contato por" not in agenda
+        ficha = html_lib.unescape(cliente.get(f"/leads/{lid}").text)
+        assert "E-mail · Abordagem inicial" in ficha and "Contato por" not in ficha
+        with sessao() as db:
+            linhas = metricas.responder_pronta(db, db.get(Usuario, ana_id), "contatar_hoje")["linhas"]
+            nomes = [linha[3] for linha in linhas if linha[1] == "Contabil Copia Ltda"]
+            assert len(nomes) == 6 and set(nomes) == set(textos_prontos.ANGULOS.values())
+        cliente.post(f"/agenda/{copia_id}/feita", data={"csrf": csrf})
+        with sessao() as db:
+            assert db.get(Tarefa, copia_id).status == "feita"
+            historico = db.execute(select(Historico.descricao).where(Historico.lead_id == lid)).scalars().all()
+            assert "Abordagem inicial" in historico and not any("Contato por" in h for h in historico)
     finally:
         with sessao() as db:
             for t in _toques(db, cid):

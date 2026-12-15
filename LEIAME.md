@@ -314,15 +314,16 @@ com os dias gravados no ritmo.
   **Enviar pelo WhatsApp conectado** da Agenda às 21h30) espera a manhã e sai com **bom dia**. Nos últimos 10 minutos
   do horário dele (das 19h50 às 20h), esses toques não vão para a fila, porque poderiam chegar lá depois das 20h e
   sair de manhã com "boa noite": o **Enviar pelo WhatsApp conectado** e o **Enviar agora** da Minha fila avisam, e o
-  toque fica para o dia seguinte. Só muda a saudação do começo da mensagem, também com o nome ("Olá, Carla! Boa
-  tarde!"); um "Tenha um bom dia!" escrito no meio do texto fica como está. As outras telas (a campanha, a Minha fila,
+  toque fica pendente para sair depois. Só muda a saudação do começo da mensagem, também com o nome ou um emoji antes
+  ("Olá, Carla! Boa tarde!", "Olá! 👋 Boa tarde!"); um "Tenha um bom dia!" escrito no meio do texto fica como está. As outras telas (a campanha, a Minha fila,
   as **Concluídas** da Agenda) podem mostrar o texto guardado, com "boa tarde"; o que a empresa recebeu fica em
   **Envios**. A página da campanha avisa isso em **Canais e cadência**.
 - **E-mail**: com o e-mail marcado na campanha, os mesmos textos vão também por e-mail, com o assunto "Parceria em
   certificados digitais" (no 3º, "Validação de certificado sem videoconferência") e a assinatura com o nome de quem
   envia e o **Grupo Certy** (com o site de Configurações > Marca), também quando quem envia é o Admin Master ou
-  representa outra empresa (Minha conta): o texto diz "sou do Grupo Certy". Nas telas e no **Testar**, cada e-mail
-  aparece com o nome do toque (Abordagem inicial, Como funciona a parceria, Validação sem videoconferência).
+  representa outra empresa (Minha conta): o texto diz "sou do Grupo Certy". Nas telas, no histórico da empresa e no
+  **Testar**, cada e-mail aparece com o nome do toque (Abordagem inicial, Como funciona a parceria, Validação sem
+  videoconferência), e não como "Contato por email".
 - **Editar um toque** na página da campanha aceita a comissão de 30% (só as frases de spam são barradas). O
   **Personalizar a 1ª mensagem com IA** (Leads) não troca esses textos.
 - Os textos ficam no sistema: para mudar uma frase, peça a mudança. Em **Cadências** dá para mudar os dias, o nome ou

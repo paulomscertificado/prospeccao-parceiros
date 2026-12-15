@@ -43,6 +43,12 @@ def _nome_do_toque(angulo, padrao="") -> str:
     return textos_prontos.nome_do_toque(angulo, padrao)
 
 
+def _acao_na_tela(acao, angulo) -> str:
+    from . import textos_prontos
+
+    return textos_prontos.acao_na_tela(acao, angulo)
+
+
 def _de_textos_prontos(cadencia) -> bool:
     from . import textos_prontos
 
@@ -70,7 +76,8 @@ def _lista_de_mudancas(texto: str) -> list:
 
 f["mudancas"] = _lista_de_mudancas
 modelos_html.env.globals.update(config=config, CANAIS=config.CANAIS, PERFIS=config.PERFIS, nome_do_angulo=nome_do_angulo,
-                                 de_textos_prontos=_de_textos_prontos, nome_do_toque=_nome_do_toque)
+                                 de_textos_prontos=_de_textos_prontos, nome_do_toque=_nome_do_toque,
+                                 acao_na_tela=_acao_na_tela)
 
 # Cada item aparece só para quem tem a permissão (e com o módulo ligado). A proteção de verdade é a da rota.
 PERMISSAO_DO_MENU = {

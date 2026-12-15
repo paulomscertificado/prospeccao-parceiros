@@ -327,13 +327,16 @@ def responder_pronta(db: Session, usuario: Usuario, codigo: str) -> dict:
                 "linhas": [[l.empresa, f"{l.cidade}/{l.estado}", l.score, l.potencial, l.status] for l in leads],
                 "links": [f"/leads/{l.id}" for l in leads]}
     if codigo == "contatar_hoje":
+        from . import textos_prontos
+
         consulta = select(Tarefa).where(Tarefa.status == "pendente", Tarefa.data <= date.today()).order_by(Tarefa.data, Tarefa.hora)
         consulta = _escopo_tarefas(consulta, usuario)
         tarefas = list(db.execute(consulta.limit(50)).scalars())
         return {"texto": f"Hoje você possui {contar_followups_hoje(db, usuario)} follow-ups pendentes. Os primeiros:",
                 "colunas": ["Quando", "Lead/cliente", "Canal", "Ação"],
                 "linhas": [[f"{util.so_data_br(t.data)} {t.hora}", (t.lead.empresa if t.lead else (t.cliente.nome if t.cliente else "-")),
-                            config.CANAIS.get(t.canal, t.canal), t.acao] for t in tarefas],
+                            config.CANAIS.get(t.canal, t.canal), textos_prontos.acao_na_tela(t.acao, t.angulo)]
+                           for t in tarefas],
                 "links": ["/agenda"] * len(tarefas)}
     if codigo == "leads_parados":
         leads = leads_parados(db, usuario)[:50]

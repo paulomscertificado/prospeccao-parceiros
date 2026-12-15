@@ -147,12 +147,13 @@ def previa(db, usuario, cadencia) -> list[dict]:
 # ---------------------------------------------------------------- Saudação conforme a hora do envio
 
 # A saudação do começo da mensagem: "Boa tarde!", "Olá, boa tarde!", "Oi Ana, boa tarde!", "Olá, Carla! Boa tarde!",
-# "*Olá, boa tarde!*" (um símbolo ou emoji antes; "Olá"/"Oi"; até 3 palavras de nome, com apóstrofo, hífen ou ponto de
-# abreviação, terminadas em vírgula, exclamação ou ponto). Um "bom dia" no meio da frase ("Tenha um bom dia!") não é a
-# saudação e fica como está.
+# "Olá, Carla!\nBoa tarde!", "*Olá, boa tarde!*", "Olá! 👋 Boa tarde!". Antes dela, só símbolos, emojis, espaços e
+# quebras de linha, "Olá"/"Oi" e até 3 palavras de nome (com apóstrofo, hífen ou ponto de abreviação) terminadas em
+# vírgula, exclamação ou ponto. Um "bom dia" no meio da frase ("Tenha um bom dia!") não é a saudação e fica como está.
+# Cada separador é um [\W_]* só: alternativas que se sobrepõem ((?:[\s,!.]|[^\w\s])*) travariam com "!!!!...".
 _NOME = r"[^\W\d_]+(?:['’-][^\W\d_]+)*\.?"
-_RE_SAUDACAO = re.compile(r"^(\s*(?:[^\w\s]+[ \t]*)?(?:(?:olá|ola|oi)\b[\s,!.]*)?(?:" + _NOME + r"(?:[ \t]+" + _NOME
-                          + r"){0,2}[ \t]*[,!.][ \t]*)?)(bom dia|boa tarde|boa noite)\b", re.IGNORECASE)
+_RE_SAUDACAO = re.compile(r"^([\W_]*(?:(?:olá|ola|oi)\b[\W_]*)?(?:" + _NOME + r"(?:[ \t]+" + _NOME
+                          + r"){0,2}[ \t]*[,!.][\W_]*)?)(bom dia|boa tarde|boa noite)\b", re.IGNORECASE)
 
 
 def saudacao_da_hora(quando: datetime | None = None) -> str:
@@ -221,8 +222,10 @@ MARGEM_DO_WHATSAPP = 10
 
 def perto_do_fim_do_whatsapp(quando: datetime | None = None) -> str:
     """O motivo para o toque do ritmo NÃO ir agora para a fila do WhatsApp (vazio: pode ir): nos últimos
-    MARGEM_DO_WHATSAPP minutos do horário do WhatsApp Leads, ele pode só sair na manhã seguinte, com a saudação da
-    noite. O toque fica pendente e sai depois, com a saudação da hora em que for."""
+    MARGEM_DO_WHATSAPP minutos do horário do WhatsApp Leads, ele pode chegar lá depois do fim e só sair quando o
+    WhatsApp Leads abrir de novo, com a saudação de outra hora. O toque fica pendente e sai depois, com a saudação da
+    hora em que for. A mensagem não sugere o Copiar / Abrir no WhatsApp da Agenda: eles não concluem o toque, e a fila
+    o mandaria de novo depois das 20 h do controle de frequência."""
     quando = quando or agora()
     janela = _janela_do_whatsapp()
     if janela is None:
@@ -231,10 +234,11 @@ def perto_do_fim_do_whatsapp(quando: datetime | None = None) -> str:
     minuto = quando.hour * 60 + quando.minute
     if not _dentro(minuto, inicio, fim) or (fim - minuto) % (24 * 60) > MARGEM_DO_WHATSAPP:  # 19:50 já não vai
         return ""
-    return (f"O WhatsApp para de mandar as mensagens de campanha às {fim // 60:02d}:{fim % 60:02d}: este toque do "
-            "ritmo humanizado chegaria lá depois disso e sairia de manhã, com a saudação da noite. Envie a partir das "
-            f"{inicio // 60:02d}:{inicio % 60:02d} (ou, na Agenda, use Copiar ou Abrir no WhatsApp para mandar agora "
-            "pelo celular).")
+    abre, fecha = f"{inicio // 60:02d}:{inicio % 60:02d}", f"{fim // 60:02d}:{fim % 60:02d}"
+    # sem "WhatsApp Leads", "limite" nem "desligado": com essas palavras, a fila e o Disparar parariam para todos
+    return (f"O WhatsApp para de mandar as mensagens de campanha às {fecha}. Este toque do ritmo humanizado chegaria "
+            f"depois disso e só sairia às {abre}, com a saudação de outra hora. Ele fica pendente: envie a partir das "
+            f"{abre}.")
 
 
 def nome_do_toque(angulo: str | None, padrao: str = "") -> str:
@@ -244,6 +248,16 @@ def nome_do_toque(angulo: str | None, padrao: str = "") -> str:
     from . import config
 
     return config.ANGULOS.get(angulo or "") or ANGULOS.get(angulo or "") or padrao
+
+
+def acao_na_tela(acao: str | None, angulo: str | None) -> str:
+    """A ação do toque nas telas que mostram a ação (Agenda, quadro Tarefas da ficha do lead, "contatar hoje" da IA
+    Comercial) e no histórico do Feito da Agenda: no toque deste ritmo, a cópia do outro canal (ação "Contato por
+    email", de cadencias.aplicar ou depois de trocar o canal) aparece com o nome do toque. As outras ficam como estão."""
+    acao = acao or ""
+    if (angulo or "") in ANGULOS and (not acao or acao.startswith("Contato por ")):
+        return ANGULOS[angulo]
+    return acao
 
 
 def do_ritmo(tarefa) -> bool:

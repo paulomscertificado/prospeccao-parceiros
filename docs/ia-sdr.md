@@ -829,8 +829,10 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
     "sou do Grupo Certy". O `marca.aplicar` da montagem e do envio não muda nada nesses textos.
   - Saudação: o texto fica com "Olá, boa tarde!" e `com_a_saudacao_da_hora` troca a do começo no envio (bom dia até
     11:59, boa tarde até 17:59, boa noite depois; `textos_prontos.agora`, hora de Brasília). Só a saudação do começo
-    (`_RE_SAUDACAO`: no início, depois de um símbolo ou emoji, de "Olá"/"Oi" e de até 3 palavras de nome terminadas em
-    vírgula, exclamação ou ponto: "Olá, Carla! Boa tarde!", "*Olá, boa tarde!*"); "Tenha um bom dia!" no meio fica.
+    (`_RE_SAUDACAO`: antes dela só `[\W_]*` (símbolos, emojis, espaços, quebras de linha, "_"), "Olá"/"Oi" e até 3
+    palavras de nome terminadas em vírgula, exclamação ou ponto: "Olá, Carla!\nBoa tarde!", "Olá! 👋 Boa tarde!",
+    "_Olá, boa tarde!_"; cada separador é um `[\W_]*` só, sem alternativas que se sobrepõem, que dariam retrocesso
+    exponencial com "!!!!..."); "Tenha um bom dia!" no meio fica.
     Onde: `sdr.enviar_whatsapp_conectado` (fila, Enviar agora, Disparar, Agenda), `campanhas._enviar_email_da_tarefa`,
     `campanhas.enviar_teste` e o filtro `como_sai_agora` do texto da Agenda (Copiar / Abrir no WhatsApp; só nos
     pendentes: as Concluídas mostram o que foi guardado). Só nos toques com esses ângulos (`do_ritmo`). No WhatsApp, a
@@ -841,7 +843,10 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
     (`EnvioRecusado`, depois do opt-out e da frequência): a ponte leva a fila de 1 em 1 min (de 5 em 5 à noite, com as
     telas fechadas) e a mensagem chegaria lá depois do fim, saindo de manhã com "boa noite" (como
     `renovacao.MARGEM_WHATSAPP_MINUTOS`). A fila automática pula o toque (fica pendente), o Disparar conta
-    "fim do horário do WhatsApp" (`campanhas.motivo_curto`) e a Agenda e a Minha fila mostram o aviso. Não cobre a
+    "fim do horário do WhatsApp" (`campanhas.motivo_curto`) e a Agenda e a Minha fila mostram o aviso. O aviso não
+    sugere o Copiar / Abrir no WhatsApp: eles não concluem o toque (a fila o mandaria de novo depois das 20 h do
+    controle de frequência) e a Agenda pode estar desligada; nem tem "WhatsApp Leads", "limite" ou "desligado", que
+    parariam a fila e o Disparar para todos. Não cobre a
     espera por número desconectado, pelo limite do dia de lá nem as pausas de 30 a 90 s entre as mensagens de um
     Disparar grande.
   - Nova campanha: `_cadencias_da_ia(db, dono, campanha)` mostra só as da plataforma e as da marca da campanha
@@ -863,7 +868,10 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
     `web.nome_do_angulo` (Envios: também os das Empresas novas e da Renovação) e `metricas.inteligencia`; nos toques
     (página da campanha, WhatsApp de hoje, Minha fila, próximos envios, rótulo do Testar e histórico do lead),
     `textos_prontos.nome_do_toque(angulo, acao)`: a cópia do outro canal (`canal_extra`, ação "Contato por email")
-    aparece com o nome do toque. Nas Empresas novas e na Renovação continua a ação.
+    aparece com o nome do toque. Nas Empresas novas e na Renovação continua a ação. Nas telas que mostram a ação
+    (Agenda, quadro Tarefas da ficha do lead, "contatar hoje" da IA Comercial) e no histórico do Feito da Agenda,
+    `textos_prontos.acao_na_tela(acao, angulo)` troca só a ação "Contato por ..." dos toques do ritmo (a IA SDR fica
+    como antes).
 - Base da escolha: dados da auditoria (e-mail 1,8% de resposta, WhatsApp 34%, risco de bloqueio no frio) e pesquisa
   de mercado (4 a 7 toques no e-mail, 1 lembrete no WhatsApp frio, conversa de parceiro, pedido pequeno).
 - Pergunta final (CTA): `config.CTAS_GRUPOS` (14 perguntas em 5 tipos; `config.CTAS` é a lista plana e `CTAS[0]`

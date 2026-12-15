@@ -214,7 +214,9 @@ def acao_tarefa(request: Request, tarefa_id: int, acao: str, resultado: str = Fo
     if acao == "feita":
         t.status, t.concluida_em, t.resultado = "feita", agora(), resultado
         if lead:
-            texto = f"{t.acao}" + (f" – {resultado}" if resultado else "")
+            from .. import textos_prontos
+
+            texto = textos_prontos.acao_na_tela(t.acao, t.angulo) + (f" – {resultado}" if resultado else "")
             if t.tipo == "reuniao":
                 historico(db, lead.id, "reuniao", f"Reunião realizada. {resultado}", usuario)
                 lead.ultimo_contato = agora()

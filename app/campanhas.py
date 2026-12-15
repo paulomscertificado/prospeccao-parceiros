@@ -1378,8 +1378,9 @@ def motivo_curto(texto: str) -> str:
         return "número marcado como inválido"
     if "contatos frios" in t and "pausad" in t:
         return "número pausado hoje: pedidos para sair"
-    if "ritmo humanizado" in t and "manhã" in t:
-        return "fim do horário do WhatsApp: o ritmo humanizado sai no próximo horário"
+    if "ritmo humanizado" in t and "fica pendente" in t:  # textos_prontos.perto_do_fim_do_whatsapp
+        return ("fim do horário do WhatsApp (o ritmo humanizado não vai nos últimos "
+                f"{textos_prontos.MARGEM_DO_WHATSAPP} minutos)")
     if "contatos frios" in t:
         return "número chegou ao teto de contatos frios do dia"
     return (texto or "motivo desconhecido").strip().rstrip(".")
