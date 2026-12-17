@@ -19,6 +19,7 @@ from app import campanhas, feriados, vagas_email
 from app.banco import agora, gravar_config, sessao, usar_config_da_ar
 from app.modelos import Campanha, ContaEmail, Lead, Mensagem, Tarefa, Tenant, Usuario
 from app.seguranca import resumir_senha
+from app.web import modelos_html
 from conftest import SENHA, csrf_de
 
 REGRAS = {"horario_envio_inicio": "07:30", "horario_envio_fim": "20:00", "limite_hora_email": "20",
@@ -365,6 +366,38 @@ def test_hoje_conta_os_que_ja_sairam_e_os_atrasados(cliente, monkeypatch):
             usar_config_da_ar(db, None)
         # às 09:00 (+15 min de folga) ainda cabem 150 pelas horas; o limite do dia deixa 80 - 30 = 50
         assert hoje["titulo"] == "hoje" and (hoje["cabem"], hoje["marcados"], hoje["livres"]) == (50, 1, 49)
+        assert hoje["hoje"] and hoje["desde"] == "09:15"  # o cartão Hoje diz "a partir das 09:15" (17/12/2026)
+        db.rollback()
+
+
+def test_cartao_hoje_diz_de_que_hora_em_diante(cliente, monkeypatch):
+    """Como no WhatsApp (pedido da Maria em 17/12/2026): o cartão Hoje diz de que hora em diante conta e, com o limite
+    do dia gasto, que não cabe mais nada hoje."""
+    with sessao() as db:
+        ar = _marca(db)
+        dono = _remetente(db, ar, "Vagas Email Desde")
+        dia = _dia_util(db, dono)
+        monkeypatch.setattr(vagas_email, "agora", lambda: datetime.combine(dia, time(12, 18)))
+        camp = _campanha(db, dono, ar, "Vagas de e-mail do resto de hoje")
+        _toque(db, camp, dono, dia, "14:07")
+        usar_config_da_ar(db, ar)
+        try:
+            tela = vagas_email.para_tela(db, dono, dias=2)
+            for _ in range(80):  # o limite do dia (80) gasto: não cabe mais nada hoje
+                db.add(Mensagem(canal="email", direcao="saida", status="enviada", corpo="Olá", tenant_id=ar,
+                                campanha_id=camp.id, criado_em=datetime.combine(dia, time(8, 15))))
+            db.flush()
+            gasto = vagas_email.para_tela(db, dono, dias=2)
+        finally:
+            usar_config_da_ar(db, None)
+        quadro = modelos_html.env.from_string(
+            '{% from "_vagas_email.html" import quadro_vagas_email %}{{ quadro_vagas_email(v) }}')
+        hoje = tela["dias"][0]
+        assert (hoje["hoje"], hoje["desde"], hoje["marcados"]) == (True, "13:30", 1)  # no almoço: a volta dele
+        assert "a partir das 13:30" in quadro.render(v=tela)
+        assert "O cartão Hoje conta só o que ainda falta do dia e do limite do dia." in quadro.render(v=tela)
+        assert (gasto["dias"][0]["cabem"], gasto["dias"][0]["desde"]) == (0, "")
+        assert "não cabe mais nada hoje" in quadro.render(v=gasto)
         db.rollback()
 
 

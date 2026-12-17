@@ -553,6 +553,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--foco); bord
 .vagas-zap .vaga-dia { flex: 1 1 92px; max-width: 140px; border: 1px solid var(--borda); border-radius: 10px; padding: 6px 10px; background: #fff; }
 .vagas-zap .vaga-dia .vaga-titulo { display: block; font-size: .78rem; color: #6b7686; text-transform: capitalize; }
 .vagas-zap .vaga-dia b { font-size: 1.25rem; }
+.vagas-zap .vaga-dia .vaga-desde { display: block; margin-top: 2px; font-size: .74rem; font-weight: 600; color: var(--texto); } /* Hoje: "a partir das 13:30" (17/12/2026) */
 .vagas-zap .vaga-dia.apertado { border-color: #e7c27a; background: #fffaf0; }
 .vagas-zap .vaga-dia.cheio { border-color: #e9a3a3; background: #fff5f5; }
 .vagas-zap .vaga-dia.cheio b { color: #b42318; }

@@ -181,6 +181,20 @@ def _cabem_na_hora(vagas: int, de: int, ate: int, a_partir: int) -> int:
     return (vagas * (ate - a_partir + 1)) // (ate - de + 1)
 
 
+def primeiro_minuto(horas: dict, a_partir: int) -> int | None:
+    """Hoje: o primeiro minuto do horário de envio com vaga a partir de `a_partir` (agora + FOLGA_AGORA; no almoço, a
+    volta dele), para o cartão Hoje dizer de que hora em diante ele conta. Pedido da Maria em 17/12/2026: ela viu na
+    véspera "57 livres de 64" para o dia seguinte e, nele, "35 livres de 37", sem saber que o Hoje conta só o resto do
+    dia. None = não cabe mais nada hoje."""
+    minutos = [max(de, a_partir) for v, de, ate in horas.values() if _cabem_na_hora(v, de, ate, a_partir)]
+    return min(minutos) if minutos else None
+
+
+def hhmm(minuto: int | None) -> str:
+    """Minuto do dia em "HH:MM" ("" = nenhum)."""
+    return "" if minuto is None else f"{minuto // 60:02d}:{minuto % 60:02d}"
+
+
 def _primeira_vaga(numero: str, alvo: date, carga: Counter, no_dia: Counter, horas: dict, pular_fds: bool,
                    sem_envio: frozenset, momento: datetime, atual: tuple | None = None) -> tuple[date, str] | None:
     """Dia e horário do WhatsApp no número. `atual` (dia, hora) marcado no dia `alvo` com vaga na hora dele: fica onde
@@ -422,8 +436,9 @@ def _titulo(dia: date, hoje: date) -> str:
 
 def resumo(db, pessoa: Usuario | None, dias: int = 5, conexao_fixa: str = "") -> dict:
     """As vagas de WhatsApp do número de `pessoa` (ou do fixado na campanha) nos próximos `dias` dias de envio, para as
-    telas: {"numero", "dias": [{"dia", "titulo", "cabem", "marcados", "livres"}], "por_hora", "por_dia", "livres"}.
-    Hoje: só as horas que faltam, e o que já venceu hoje e ainda não saiu conta como marcado."""
+    telas: {"numero", "dias": [{"dia", "titulo", "cabem", "marcados", "livres", "hoje", "desde"}], "por_hora",
+    "por_dia", "livres"}. Hoje: só as horas que faltam ("desde" = a hora em que elas começam, para o cartão dizer "a
+    partir das 13:30"; "" = não cabe mais nada hoje), e o que já venceu hoje e ainda não saiu conta como marcado."""
     from . import feriados
 
     momento = agora()
@@ -445,7 +460,8 @@ def resumo(db, pessoa: Usuario | None, dias: int = 5, conexao_fixa: str = "") ->
             marcados = sum(n for (num, d, _h), n in carga.items() if num == numero and d == dia)
             if dia != hoje or cabem or marcados:
                 lista.append({"dia": dia, "titulo": _titulo(dia, hoje), "cabem": cabem, "marcados": marcados,
-                              "livres": max(0, cabem - marcados)})
+                              "livres": max(0, cabem - marcados), "hoje": dia == hoje,
+                              "desde": hhmm(primeiro_minuto(horas, a_partir)) if dia == hoje and cabem else ""})
         dia += timedelta(days=1)
     return {"numero": numero, "dias": lista, "por_hora": por_hora(db),
             "por_dia": sum(v for v, _de, _ate in horas.values()), "livres": sum(d["livres"] for d in lista)}

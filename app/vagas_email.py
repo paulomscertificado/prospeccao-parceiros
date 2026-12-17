@@ -489,8 +489,9 @@ def nome_da_conta(conta) -> str:
 def resumo(db, pessoa: Usuario | None, dias: int = 5, ar: int | None = None) -> dict:
     """As vagas de e-mail da marca de `pessoa` (ou da marca `ar`) nos próximos `dias` dias de envio, para as telas:
     {"conta" (por onde saem os e-mails da pessoa; None = sem conta), "dias": [{"dia", "titulo", "cabem", "marcados",
-    "livres"}], "por_hora", "por_dia", "livres"}. Hoje: só o que falta do dia e do limite do dia (os que já saíram
-    contam), e os atrasados contam como marcados."""
+    "livres", "hoje", "desde"}], "por_hora", "por_dia", "livres"}. Hoje: só o que falta do dia e do limite do dia (os
+    que já saíram contam; "desde" = a hora em que começa o que falta, como no WhatsApp: vagas.primeiro_minuto; "" = não
+    cabe mais nada hoje), e os atrasados contam como marcados."""
     from . import feriados
 
     contas = Contas(db)
@@ -507,8 +508,11 @@ def resumo(db, pessoa: Usuario | None, dias: int = 5, ar: int | None = None) -> 
             cabem = agenda.cabem_no_dia(chave, dia)
             marcados = agenda.no_dia[(chave, dia)]
             if dia != agenda.hoje or cabem or marcados:
+                hoje = dia == agenda.hoje
+                desde = vagas.primeiro_minuto(horas, agenda.agora_min + vagas.FOLGA_AGORA) if hoje and cabem else None
                 lista.append({"dia": dia, "titulo": vagas._titulo(dia, agenda.hoje), "cabem": cabem,
-                              "marcados": marcados, "livres": max(0, cabem - marcados)})
+                              "marcados": marcados, "livres": max(0, cabem - marcados), "hoje": hoje,
+                              "desde": vagas.hhmm(desde)})
         dia += timedelta(days=1)
     conta = contas.da_pessoa(pessoa.id) if pessoa else None
     # white label: a conta de outra marca não aparece (as Empresas novas são da plataforma: quem envia pode ser de outra

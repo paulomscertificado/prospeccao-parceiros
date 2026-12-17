@@ -377,7 +377,9 @@ preço nem comissão e não fecha parceria.
    campanhas no mesmo número dividem essas vagas. Por isso:
    - na **Nova campanha** (passo 3), no **Buscar agora** das Empresas novas e na **aprovação** aparece o quadro
      **Vagas de WhatsApp no número**, com quantas vagas livres há hoje e nos próximos dias (vermelho = dia cheio) e,
-     na aprovação, até quando cabem os primeiros toques da campanha;
+     na aprovação, até quando cabem os primeiros toques da campanha. O cartão **Hoje** conta só o resto do dia e diz
+     de que hora em diante ("a partir das 13:30"): às 12:18, por exemplo, das 64 vagas do dia sobram 37 (da volta do
+     almoço às 19:40). As vagas que passam sem uso não voltam: campanha aprovada cedo aproveita mais o dia;
    - ao **aprovar**, o WhatsApp fica no horário marcado se aquela hora ainda tem vaga no número; se não tem, vai para
      a hora mais vazia do dia ou para o próximo dia com vaga, e os toques seguintes da empresa (e o e-mail do mesmo
      toque) andam junto, mantendo o espaço da cadência. O aviso da aprovação diz de que dia a que dia saem os
@@ -394,7 +396,8 @@ preço nem comissão e não fecha parceria.
    são da **marca**: as campanhas de todas as contas de e-mail da marca dividem as vagas (todas usam o mesmo domínio e
    dividem a mesma reputação). Só de segunda a sexta, no horário de envio, fora do almoço e dos feriados de quem envia.
    - ao lado do quadro de WhatsApp aparece o quadro **Vagas de e-mail**, com a conta por onde os seus e-mails saem e
-     quantas vagas livres há hoje e nos próximos dias. Hoje já descontando os e-mails que saíram (o limite é do dia).
+     quantas vagas livres há hoje e nos próximos dias. Hoje já descontando os e-mails que saíram (o limite é do dia);
+     como no WhatsApp, o cartão **Hoje** conta só o resto do dia e diz de que hora em diante.
      Sem conta de e-mail, o quadro avisa: os e-mails esperam até você cadastrar a sua em **Contas de e-mail** (ou
      alguém compartilhar uma com você);
    - ao **aprovar**, cada e-mail fica no horário marcado se a hora e o dia ainda têm vaga; se não, vai para a hora mais

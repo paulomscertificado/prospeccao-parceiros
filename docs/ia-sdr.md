@@ -427,6 +427,9 @@ marcado e, com mais de 2 dias de atraso, o toque parava esperando o clique.
 - **Telas:** `templates/_vagas_whatsapp.html` (`quadro_vagas`) na Nova campanha (`vagas.para_tela(db, usuario)`), no
   Buscar agora das Empresas novas (`para_tela(db, empresas_novas.dono(db))`) e na aprovação
   (`vagas.da_campanha(db, camp)`: vagas do número da campanha + empresas/WhatsApps dos rascunhos e `quando_cabem`).
+  O cartão Hoje diz de que hora em diante conta: `resumo` dá `hoje` e `desde` (`primeiro_minuto`: o primeiro minuto
+  com vaga a partir de agora + `FOLGA_AGORA`; no almoço, a volta dele; "" = não cabe mais nada hoje), e o cartão
+  mostra "a partir das 13:30" (pedido da Maria em 17/12/2026; o quadro de e-mail faz o mesmo).
 - Testes: `testes/test_vagas.py`.
 
 ## Vagas de e-mail da marca (25/11/2026)

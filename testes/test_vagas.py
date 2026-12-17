@@ -9,7 +9,7 @@ acumulando e que eu não fique com as mensagens atrasadas aqui na minha fila").
 - as vagas aparecem na Nova campanha, no Buscar agora das Empresas novas e na aprovação."""
 
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import select, update
 
@@ -17,6 +17,7 @@ from app import campanhas, config, feriados, sdr, vagas
 from app.banco import agora, gravar_config, ler_config, sessao, usar_config_da_ar
 from app.modelos import Campanha, ConexaoWhatsApp, Lead, Tarefa, Tenant, Usuario
 from app.seguranca import resumir_senha
+from app.web import modelos_html
 from conftest import SENHA, csrf_de
 
 REGRAS = {"horario_envio_inicio": "07:30", "horario_envio_fim": "20:00", "limite_hora_whatsapp": "6",
@@ -347,6 +348,49 @@ def test_toque_seguinte_sai_antes_do_primeiro_toque(cliente, monkeypatch):
         _toque(db, camp, dona, date.today() - timedelta(days=3), "09:13", status="feita", lead=conversa.lead)
         campanhas.processar_fila_whatsapp(db, maximo=100)
         assert [e for e in enviados if e.startswith("Ordem ")] == ["Ordem toque seguinte"]
+        db.rollback()
+
+
+def _quadro(tela) -> str:
+    return modelos_html.env.from_string(
+        '{% from "_vagas_whatsapp.html" import quadro_vagas %}{{ quadro_vagas(v) }}').render(v=tela)
+
+
+def test_cartao_hoje_diz_de_que_hora_em_diante(cliente, monkeypatch):
+    """Pedido da Maria em 17/12/2026: na véspera o quadro mostrava "57 livres de 64" para o dia seguinte e, nele,
+    "35 livres de 37"; ela não sabia que o cartão Hoje conta só o resto do dia. Agora ele diz "a partir das 13:30"."""
+    with sessao() as db:
+        ar = _ar_ms(db)
+        _regras(db, ar)
+        dono = _remetente(db, ar, "Vagas Hoje Desde")
+        dia = _dia_util(db, dono)
+        camp = _campanha(db, dono, ar, "Vagas do resto de hoje")
+        for hora in ("14:07", "16:41"):
+            _toque(db, camp, dono, dia, hora)
+        usar_config_da_ar(db, ar)
+        try:
+            horas = vagas.vagas_por_hora(db)
+            assert vagas.primeiro_minuto(horas, 6 * 60 + 15) == 7 * 60 + 30  # antes do horário: o dia inteiro
+            assert vagas.primeiro_minuto(horas, 10 * 60 + 2) == 10 * 60 + 2
+            assert vagas.primeiro_minuto(horas, 12 * 60 + 33) == 13 * 60 + 30  # no almoço: a volta dele
+            assert vagas.primeiro_minuto(horas, 19 * 60 + 45) is None  # acabou o horário
+            monkeypatch.setattr(vagas, "agora", lambda: datetime.combine(dia, time(12, 18)))
+            hoje, seguinte = vagas.resumo(db, dono, dias=2)["dias"]
+            ao_meio_dia = _quadro(vagas.para_tela(db, dono, dias=2))
+            monkeypatch.setattr(vagas, "agora", lambda: datetime.combine(dia, time(19, 50)))
+            no_fim = vagas.resumo(db, dono, dias=2)["dias"][0]
+            fim_do_dia = _quadro(vagas.para_tela(db, dono, dias=2))
+        finally:
+            usar_config_da_ar(db, None)
+        # às 12:18 (+15 min de folga) sobram 37 das 64 vagas do dia: da volta do almoço (13:30) às 19:40
+        assert (hoje["hoje"], hoje["desde"], hoje["cabem"], hoje["marcados"], hoje["livres"]) == (True, "13:30", 37, 2, 35)
+        assert seguinte["hoje"] is False and seguinte["desde"] == "" and seguinte["cabem"] == 64
+        assert ao_meio_dia.count("a partir das 13:30") == 2  # no cartão e na dica ao passar o mouse
+        assert "Só o resto de hoje, a partir das 13:30: 2 já marcados de 37 que cabem" in ao_meio_dia
+        assert "campanha aprovada cedo aproveita mais o dia" in ao_meio_dia
+        # às 19:50 não cabe mais nada; os 2 que não saíram continuam no cartão
+        assert (no_fim["cabem"], no_fim["marcados"], no_fim["livres"], no_fim["desde"]) == (0, 2, 0, "")
+        assert "não cabe mais nada hoje" in fim_do_dia and "a partir das" not in fim_do_dia
         db.rollback()
 
 
