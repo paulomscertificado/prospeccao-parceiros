@@ -90,12 +90,19 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   `base_conhecimento` (respostas da IA).
 
 ## Integrações
-- WhatsApp Leads (mesmo servidor): `app/integracoes/whatsapp_leads.py`, em `WHATSAPP_LEADS_URL` (padrão
-  `http://127.0.0.1:8000`), com o token de `WHATSAPP_LEADS_TOKEN` ou da pasta vizinha (`WHATSAPP_LEADS_PASTA`, padrão
-  `../whatsapp-leads`, arquivo `dados/token_integracao.txt`). Na `ponte_whatsapp` e na `comandos_whatsapp`,
-  `retirada_em` = a hora em que o WhatsApp Leads levou; sem confirmação em 3 h, a mensagem volta a "aguardando" e o
-  pedido vira "erro" (`docs/deploy-vercel.md`). A arte do aviso da Renovação (`URL_DA_ARTE` em `app/renovacao.py`) é
-  desenhada pelo WhatsApp Leads.
+- WhatsApp Leads (mesmo servidor), pela ponte: `app/integracoes/whatsapp_leads.py` e as rotas `/api/ponte/*` de
+  `app/rotas/api.py`. No servidor o SDR roda com `MODO_NUVEM=1` (posto pelo `instalar_sistema.sh`), que liga
+  `config.WHATSAPP_PONTE`: os envios esperam na `ponte_whatsapp` e os pedidos das telas WhatsApp e Conversas na
+  `comandos_whatsapp`. O WhatsApp Leads vem buscá-los em `/api/ponte/troca`, com o cabeçalho `x-token` =
+  `WHATSAPP_PONTE_TOKEN` (no WhatsApp Leads, `PROSPECCAO_TOKEN`), a cada 1 min de dia e 5 min à noite, ou de poucos
+  em poucos segundos com a tela WhatsApp ou Conversas aberta ou com envios e pedidos esperando (o `intervalo` da
+  resposta), e devolve status, respostas, fotos e áudios. Nas duas tabelas, `retirada_em` = a hora em que o WhatsApp
+  Leads levou; sem confirmação em 3 h, a mensagem volta a "aguardando" e o pedido vira "erro"
+  (`docs/deploy-vercel.md`). A arte do aviso da Renovação (`URL_DA_ARTE` em `app/renovacao.py`) é desenhada pelo
+  WhatsApp Leads.
+- Sem a ponte (num computador com a pasta `../whatsapp-leads` ao lado), o SDR chama a API direta do WhatsApp Leads:
+  `WHATSAPP_LEADS_URL` (padrão `http://127.0.0.1:8000`), com o token de `WHATSAPP_LEADS_TOKEN` ou da pasta vizinha
+  (`WHATSAPP_LEADS_PASTA`, arquivo `dados/token_integracao.txt`). No servidor isso não é usado.
 - Assinador MS (mesmo servidor): `app/alertas.py` confere o `/ready` da API de licenças; o `servidor/Caddyfile.modelo`
   importa o `assinaturas.caddy` do Assinador; o `servidor/pc/baixar_copias.py` traz também as cópias das licenças.
 - Meta (`app/whatsapp_oficial.py`, webhook em `app/rotas/api.py`), e-mail (`app/integracoes/email_smtp`, `email_imap`,
@@ -145,7 +152,8 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - As filas e as vagas leem `Tarefa.data`/`hora`; `vagas.replanejar` regrava data e hora dos atrasados de hora em hora.
 - O planejador de vagas conta pelo ritmo (6 por hora no horário de envio), não pelos limites por dia do número (total e
   contatos frios) nem pelo da campanha, que a fila respeita: o que passa disso sobra para o dia seguinte.
-- Mudou a ponte com o WhatsApp Leads? Mude o lado de lá junto (`../whatsapp-leads/app/integracao.py`).
+- Mudou a ponte com o WhatsApp Leads? Mude o lado de lá junto (`../whatsapp-leads/app/ponte_nuvem.py` e
+  `app/integracao.py`).
 - Commits em português: título "Área: resumo", depois o pedido com a data e a lista do que mudou.
 
 ## Testes
