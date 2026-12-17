@@ -1,14 +1,25 @@
 # SDR MS (prospeccao-parceiros): ficha do projeto
 
-## O que é
+Regras gerais em `../../CLAUDE.md`. Servidor, publicação, cópias e os valores dos marcadores estão em `../CLAUDE.md`
+(Sistema MS, fora do git). Este repositório é **público**. Histórico: `docs/historico.md`.
+
+## Contexto
 Sistema web da MS Certificação Digital (e de marcas parceiras, em white label) para prospectar escritórios de
 contabilidade e torná-los parceiros que indicam clientes, vender certificado digital para empresas recém-abertas
 (Empresas novas) e avisar clientes do vencimento do certificado (Renovação). Campanhas por WhatsApp e e-mail, IA SDR,
-conversas, oportunidades, vendas, comissões e painel do Admin Master.
-Python + FastAPI + SQLAlchemy + Jinja2. PostgreSQL no servidor; SQLite no computador e nos testes. Código, telas e
-textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada mudança de tela ou regra.
+conversas, oportunidades, vendas, comissões e painel do Admin Master. Código, telas e textos em português. O manual de
+uso é o `LEIAME.md`: atualize junto com cada mudança de tela ou regra.
 
-## Mapa
+## Papel no Sistema MS
+É o centro do Sistema MS: guarda leads e campanhas e decide o que sai e quando. Os WhatsApps saem pelo WhatsApp Leads
+(`../whatsapp-leads`). Cuida também da manutenção e das conferências do servidor dos três sistemas e, deste computador,
+da publicação e das cópias fora do servidor.
+
+## Tecnologias
+Python + FastAPI + SQLAlchemy + Jinja2. PostgreSQL no servidor; SQLite no computador e nos testes. Anthropic (IA),
+CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
+
+## Estrutura
 - `app/main.py`: o app FastAPI; registra as rotas de `app/rotas/` e, no servidor, prepara o banco antes de cada pedido.
 - `app/banco.py`: conexão, `sessao()`, `agora()`, configurações (`ler_config`/`gravar_config`, por marca) e
   `migrar_colunas` (coluna nova nasce sozinha). `app/modelos.py`: todas as tabelas. `app/config.py`: padrões e fuso.
@@ -38,11 +49,12 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
   `baixar_copias.py` das cópias, o `entrar_no_servidor.py` (`ssh -t` e `scp` dos `.bat` acima) e o
   `preparar_migracao.py` (`--da-copia` monta as configurações de um servidor novo pela cópia das chaves).
 - `docs/`: `migracao-hostinger.md` (servidor e publicação), `manutencao-servidor.md`, `arquitetura.md`,
-  `white-label.md`, `ia-sdr.md`, `renovacao.md`, `whatsapp-oficial.md`, `permissoes.md`.
+  `white-label.md`, `ia-sdr.md`, `renovacao.md`, `whatsapp-oficial.md`, `permissoes.md`, `historico.md`.
 - Raiz: `.bat`/`.py` de uso no computador (instalar, iniciar, testar, backup, importar...); `api/index.py` e
-  `vercel.json` (a Vercel só redireciona o endereço antigo); `.github/workflows/vigia.yml`.
+  `vercel.json` (a Vercel só redireciona o endereço antigo); `.github/workflows/vigia.yml`; `docker-compose.yml` (forma
+  alternativa de instalar, que a produção não usa).
 
-## Fluxos principais
+## Arquitetura (fluxos principais)
 - Campanha: criada (Nova campanha da IA SDR/parceiros, "Buscar agora" das Empresas novas ou Renovação) → `gerando`
   (montagem em etapas) → `aguardando_aprovacao` (toques `rascunho`) → aprovar (`campanhas.aprovar`) → `ativa` (toques
   `pendente`, colocados nas vagas do número) → toque enviado vira `feita`. Com a configuração `aprovacao_obrigatoria`
@@ -53,8 +65,7 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
 - Fila de e-mail: um por vez (3 a 4 min), limites por hora, dia, domínio e campanha. Fila de WhatsApp: um por número a
   cada 8 a 12 min, limites por número (dia, hora, contatos frios) e 20 h entre dois envios do mesmo canal para a mesma
   empresa. WhatsApp com mais de 2 dias de atraso não sai sozinho.
-- Números de WhatsApp: cada pessoa tem o seu (ou usa um compartilhado). Quem envia é o app separado WhatsApp Leads
-  (mesmo servidor), pela ponte. A Renovação pode sair pela API oficial da Meta.
+- Números de WhatsApp: cada pessoa tem o seu (ou usa um compartilhado). A Renovação pode sair pela API oficial da Meta.
 - Vagas (`app/vagas.py`): ao aprovar, cada WhatsApp entra numa vaga do número (pelo ritmo, no horário de envio da
   marca). De hora em hora, os atrasados de dias anteriores e as horas lotadas vão para a próxima vaga.
 - Atrasado x Programado (Envios e Minha fila, `app/rotas/fila.py`): atrasado = passou mais de 30 min da hora marcada
@@ -67,99 +78,104 @@ textos em português. O manual de uso é o `LEIAME.md`: atualize junto com cada 
 
 ## Banco de dados (tabelas principais)
 - `leads` (empresas e contatos), `campanhas`, `tarefas` (toques das campanhas e agenda: data, hora, canal, status;
-  `atrasado_desde` = a hora que o toque perdeu, só para as telas),
-  `mensagens` (envios e respostas), `historico` (linha do tempo do lead), `oportunidades` (lead que respondeu).
+  `atrasado_desde` = a hora que o toque perdeu, só para as telas), `mensagens` (envios e respostas), `historico`
+  (linha do tempo do lead), `oportunidades` (lead que respondeu).
 - `usuarios`, `equipes`, `papeis`, `permissoes_papel`, `excecoes_permissao`, `conexoes_whatsapp`, `contas_email`,
   `contas_whatsapp_oficial`.
 - `configuracoes` (plataforma), `configuracoes_ar`, `tenants`, `marcas_ar`, `acessos_master`.
-- `mensagens_whatsapp`/`anexos_whatsapp` (cópia das conversas), `ponte_whatsapp` (fila para o WhatsApp Leads) e
-  `comandos_whatsapp` (pedidos da tela WhatsApp): `retirada_em` = a hora em que o WhatsApp Leads levou; sem
-  confirmação em 3 h, a mensagem volta a "aguardando" e o pedido vira "erro" (`docs/deploy-vercel.md`),
-  `trabalhos` e `travas` (tarefas longas e trava entre cópias do sistema).
+- `mensagens_whatsapp`/`anexos_whatsapp` (cópia das conversas), `ponte_whatsapp` (fila para o WhatsApp Leads),
+  `comandos_whatsapp` (pedidos da tela WhatsApp), `trabalhos` e `travas` (tarefas longas e trava entre cópias do sistema).
 - `parceiros`, `clientes`, `produtos`, `vendas` (`certificado_anterior_id` = o certificado que a venda de renovação
-  renovou), `certificados` (Renovação), `cadencias`/`passos_cadencia`, `logs`
-  (auditoria), `notificacoes`, `base_conhecimento` (respostas da IA).
+  renovou), `certificados` (Renovação), `cadencias`/`passos_cadencia`, `logs` (auditoria), `notificacoes`,
+  `base_conhecimento` (respostas da IA).
 
-## Servidor e publicação
-- Roda num VPS da Hostinger (Ubuntu) desde 18/11/2026: PostgreSQL local, Caddy (HTTPS), serviço `prospeccao`
-  (uvicorn), com o WhatsApp Leads e o Assinador MS no mesmo servidor. Endereço e detalhes em `docs/migracao-hostinger.md`.
-  O Supabase antigo ficou de reserva.
+## Integrações
+- WhatsApp Leads (mesmo servidor): `app/integracoes/whatsapp_leads.py`, em `WHATSAPP_LEADS_URL` (padrão
+  `http://127.0.0.1:8000`), com o token de `WHATSAPP_LEADS_TOKEN` ou da pasta vizinha (`WHATSAPP_LEADS_PASTA`, padrão
+  `../whatsapp-leads`, arquivo `dados/token_integracao.txt`). Na `ponte_whatsapp` e na `comandos_whatsapp`,
+  `retirada_em` = a hora em que o WhatsApp Leads levou; sem confirmação em 3 h, a mensagem volta a "aguardando" e o
+  pedido vira "erro" (`docs/deploy-vercel.md`). A arte do aviso da Renovação (`URL_DA_ARTE` em `app/renovacao.py`) é
+  desenhada pelo WhatsApp Leads.
+- Assinador MS (mesmo servidor): `app/alertas.py` confere o `/ready` da API de licenças; o `servidor/Caddyfile.modelo`
+  importa o `assinaturas.caddy` do Assinador; o `servidor/pc/baixar_copias.py` traz também as cópias das licenças.
+- Meta (`app/whatsapp_oficial.py`, webhook em `app/rotas/api.py`), e-mail (`app/integracoes/email_smtp`, `email_imap`,
+  `dns_email`), Anthropic (`app/ia.py`) e CNPJá (`app/empresas_novas.py`).
+
+## Servidor e rotinas
+- VPS da Hostinger (Ubuntu): PostgreSQL local, Caddy (HTTPS), serviço `prospeccao` (uvicorn). Endereço e detalhes em
+  `docs/migracao-hostinger.md`. O Supabase antigo ficou só de reserva.
 - Rotinas (systemd, `servidor/*.timer`): relógio a cada minuto; cópias às 06:10 (Prospecção) e 06:30 (WhatsApp
   Leads); manutenção semanal no domingo às 03:00 (cópias, atualizações, limpeza, reinício se precisar); conferência
-  diária às 07:15 e 3 min depois de ligar (`docs/manutencao-servidor.md`), que desde 05/12/2026 confere também o
-  relógio (desabilitado, ou sem rodada boa em 10 min pelo `journalctl`) e as cópias fora do servidor (marca
+  diária às 07:15 e 3 min depois de ligar (`docs/manutencao-servidor.md`), que confere também o relógio (desabilitado,
+  ou sem rodada boa em 10 min pelo `journalctl`) e as cópias fora do servidor (marca
   `/var/lib/ms-manutencao/copias_fora.ok` com mais de 84 h, 3 dias e meio, para o fim de semana com o computador
-  desligado não avisar). Atualizações de segurança todo dia às 05:00
-  (até 05:30), fora da janela das cópias: reiniciam na hora o banco e os sistemas quando muda uma biblioteca deles.
+  desligado não avisar). Atualizações de segurança todo dia às 05:00 (até 05:30), fora da janela das cópias:
+  reiniciam na hora o banco e os sistemas quando muda uma biblioteca deles.
 - Avisos: `app/alertas.py` (e-mail aos administradores: filas paradas, cópia que falhou, manutenção, API de licenças do
   Assinador); de fora do servidor, o Apps Script do Google (`servidor/aviso_google.gs`, a cada 5 min, o principal) e,
   de reserva, o `.github/workflows/vigia.yml`, que confere `/api/saude` quando o GitHub consegue rodar (de 1 a 5 vezes
-  por dia desde 22/11/2026, não a cada 30 min) e se desliga depois de 60 dias sem mudança no repositório. O
-  `/api/saude` responde 503 quando o relógio das filas não roda há mais de 30 min (`relogio.parado_desde`) e o vigia
-  falha com isso: os avisos de `app/alertas.py` rodam dentro da rodada e param junto, e o Apps Script só abre o `/login`.
+  por dia) e se desliga depois de 60 dias sem mudança no repositório. O `/api/saude` responde 503 quando o relógio das
+  filas não roda há mais de 30 min (`relogio.parado_desde`) e o vigia falha com isso: os avisos de `app/alertas.py`
+  rodam dentro da rodada e param junto, e o Apps Script só abre o `/login`.
 - Voltar uma cópia (`restaurar_backup.bat`, opção 1) e exportar ou apagar os dados de uma marca (`exportar_ar.bat` e
-  `apagar_ar.bat`, opção 2) rodam no servidor, por `ssh -t` (`servidor/restaurar_backup.sh`, `servidor/dados_da_marca.sh`). Desde 05/12/2026 o
-  `restaurar_backup.sh` para também a cópia automática (`prospeccao-copia.timer`, volta ao estado de antes) e, depois
-  que o banco começou a ser apagado, deixa o relógio desabilitado mesmo com a cópia inteira (conferir a Minha fila e
-  religar com `systemctl enable --now prospeccao-relogio.timer`); erro antes de apagar o banco: nada mudou. Com a
-  cópia das 06:10 em andamento (`prospeccao-copia.service`, oneshot: "activating"), o roteiro nem começa.
-  Cópia na hora: `systemctl start prospeccao-copia` no servidor. O `dados/supabase.txt` (Supabase antigo) nunca é o banco
-  do sistema: `fazer_backup`, `restaurar_backup`, `importar_lista` e os da LGPD não o usam mais (04/12/2026).
-- Cópias fora do servidor: desde 02/12/2026 é o computador que publica (o da MS quebrou) que baixa as cópias de todo
-  dia (Prospecção, WhatsApp Leads e licenças do Assinador) para `dados/backups` e para o Google Drive
-  (`Meu Drive\Backup Sistema MS`): tarefa do Windows `SDR MS\Copias do servidor`, de hora em hora a partir das 08:15,
-  → `dados/chamar_cron.ps1` → `servidor/pc/baixar_copias.py` (`docs/migracao-hostinger.md`, "Cópias fora do
-  servidor"). O relógio de reserva do computador ficou desligado (sem `CRON_SECRET` em `dados/agendador.txt`).
-  O `baixar_copias.py` baixa com o nome terminado em `.parcial` e só conta a cópia com o tamanho que ela tem no
-  servidor; rodada sem erro grava a marca `copias_fora.ok` no servidor por `ssh` (a conferência diária avisa com mais
-  de 84 h); sem o `.venv`, a tarefa registra o erro no `dados/agendador.log`. Desde 05/12/2026 a cópia da Prospecção
-  leva junto as chaves do servidor: `chaves_AAAA-MM-DD.cripto`, cópia do `/etc/prospeccao/ambiente.base` (com
-  `SECRET_KEY` e `CHAVE_CRIPTOGRAFIA`), com a mesma senha das cópias, gravada por `fazer_backup.guardar_chaves`; sem
-  elas, o `prospeccao-copia` termina com erro. O `baixar_copias.py` traz esse arquivo com as cópias da Prospecção.
-  Servidor novo: `servidor/pc/preparar_migracao.py --da-copia` (`docs/migracao-hostinger.md`, "Servidor novo").
-- Publicar: testes → commit → push na `main` → num computador com a chave SSH do servidor (`~/.ssh/ms_servidor`):
-  `bash servidor/pc/enviar_codigo.sh <IP>` e depois, no servidor, `instalar_sistema.sh sistema.mscertificados.com.br
-  <nome do servidor na Hostinger>` (os dois endereços; os valores de verdade e os comandos prontos estão na ficha da
-  pasta pai, fora do git; passo a passo em `docs/migracao-hostinger.md`, "Publicar"). Se o site não voltar, o
-  `instalar_sistema.sh` termina com erro e mostra o comando para voltar a versão anterior. O push NÃO
-  publica sozinho. `enviar_codigo.sh` manda a `main` do GitHub (o que não teve push não vai), mostra o que entra no ar,
-  marca a versão em `/opt/prospeccao/VERSAO` e guarda a anterior em `/root/prospeccao-anterior`; o WhatsApp Leads só
-  vai se a pasta `whatsapp-leads` estiver ao lado.
-- A devolução das mensagens "retirada" sem confirmação (05/12/2026) precisa do WhatsApp Leads que não põe o mesmo
-  envio duas vezes na fila (a antiga branch `revisao-0412/whatsapp-leads`): os dois já estão na `main` de cada
-  repositório e no servidor (em 15/12/2026, a pasta `whatsapp-leads` ao lado era igual ao que roda).
+  `apagar_ar.bat`, opção 2) rodam no servidor, por `ssh -t` (`servidor/restaurar_backup.sh`,
+  `servidor/dados_da_marca.sh`). O `restaurar_backup.sh` para também a cópia automática (`prospeccao-copia.timer`,
+  volta ao estado de antes) e, depois que o banco começou a ser apagado, deixa o relógio desabilitado mesmo com a cópia
+  inteira (conferir a Minha fila e religar com `systemctl enable --now prospeccao-relogio.timer`); erro antes de apagar
+  o banco: nada mudou. Com a cópia das 06:10 em andamento (`prospeccao-copia.service`, oneshot: "activating"), o
+  roteiro nem começa. Cópia na hora: `systemctl start prospeccao-copia` no servidor.
+- Cópias fora do servidor (tarefa do Windows, veja `../CLAUDE.md`): `dados/chamar_cron.ps1` →
+  `servidor/pc/baixar_copias.py` (`docs/migracao-hostinger.md`, "Cópias fora do servidor"). O `baixar_copias.py` baixa
+  com o nome terminado em `.parcial` e só conta a cópia com o tamanho que ela tem no servidor; rodada sem erro grava a
+  marca `copias_fora.ok` no servidor por `ssh`; sem o `.venv`, a tarefa registra o erro no `dados/agendador.log`.
+- A cópia da Prospecção leva junto as chaves do servidor: `chaves_AAAA-MM-DD.cripto`, cópia do
+  `/etc/prospeccao/ambiente.base` (com `SECRET_KEY` e `CHAVE_CRIPTOGRAFIA`), com a mesma senha das cópias, gravada por
+  `fazer_backup.guardar_chaves`; sem elas, o `prospeccao-copia` termina com erro. O `baixar_copias.py` traz esse
+  arquivo com as cópias da Prospecção. Servidor novo: `servidor/pc/preparar_migracao.py --da-copia`
+  (`docs/migracao-hostinger.md`, "Servidor novo").
+
+## Regras
 - Coluna nova: `banco.migrar_colunas` cria no PostgreSQL no primeiro acesso depois da publicação (o mais seguro é
-  nullable e sem default). Coluna de texto que cresceu no código (`String(n)` maior) cresce no PostgreSQL também
-  (só aumenta; o tamanho entra em `_versao_do_esquema`).
-
-## Comandos
-- Testes (PowerShell): `$env:PYTHONIOENCODING="utf-8"; .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider testes`
-  (cerca de 10 min) ou `testar.bat`. Para um arquivo, troque `testes` pelo caminho dele.
-- Preparar (uma vez): `instalar.bat` cria o `.venv` e instala `requirements-dev.txt` (o sistema e o pytest).
-- Rodar local: `iniciar.bat` → http://localhost:8001 (cria `dados/` com banco e chaves locais).
-
-## Cuidados
-- Repositório público: nada de senhas, chaves, IPs, e-mails ou dados de clientes. `dados/` e `.env` ficam fora do git.
-  Nos documentos, use marcadores (`<responsável>`, `<dono do sistema>`, `<IP do servidor>`, `<nome do servidor na
-  Hostinger>`) e deixe os valores na ficha da pasta pai, fora do git. E-mail só de exemplo (`exemplo.com.br`):
-  `testes/test_revisao_sdr_d1.py` recusa os outros fora de `testes/`.
-- Não importe o app fora do pytest (ex.: `python -c "import app..."`) na pasta do projeto: ele cria `dados/` com banco e
-  chaves novos.
-- Hora de Brasília (`config.py` fixa UTC-3): `date.today()` e `banco.agora()` são a hora local. Nos testes, o "agora" é
-  trocado por módulo (monkeypatch em `fila.agora`, `vagas.agora`...); não há freezegun.
-- Testes usam SQLite e a produção PostgreSQL: SQL específico de um banco pode quebrar no outro.
-- O banco dos testes é um só para a rodada inteira e guarda os envios dos outros testes: teste que depende dos limites
-  de envio ajusta esses limites dentro dele, como o `testes/test_sdr.py` já faz.
+  nullable e sem default). Coluna de texto que cresceu no código (`String(n)` maior) cresce no PostgreSQL também (só
+  aumenta; o tamanho entra em `_versao_do_esquema`).
+- Hora de Brasília (`config.py` fixa UTC-3): `date.today()` e `banco.agora()` são a hora local.
 - Rota `async def` que fala com a rede (sites, APIs, SMTP, IMAP) trava o site inteiro enquanto espera: use
   `await run_in_threadpool(...)` ou uma rota `def` comum (exemplos: "Enviar agora" da Minha fila, as ações da
   campanha em `rotas/sdr.py` e o webhook da Meta em `rotas/api.py`).
 - As filas e as vagas leem `Tarefa.data`/`hora`; `vagas.replanejar` regrava data e hora dos atrasados de hora em hora.
 - O planejador de vagas conta pelo ritmo (6 por hora no horário de envio), não pelos limites por dia do número (total e
   contatos frios) nem pelo da campanha, que a fila respeita: o que passa disso sobra para o dia seguinte.
-- No servidor, não liste processos com `ps`: a linha do relógio mostra um segredo.
-- Assinador MS: projeto separado, com repositório privado próprio (`assinador-ms`), no mesmo servidor (API de
-  licenças e validação online em `/assinaturas`). O SDR MS só confere se ele está no ar e baixa as cópias das licenças;
-  o Caddy deste projeto importa a configuração que o instalador do Assinador põe.
+- Mudou a ponte com o WhatsApp Leads? Mude o lado de lá junto (`../whatsapp-leads/app/integracao.py`).
 - Commits em português: título "Área: resumo", depois o pedido com a data e a lista do que mudou.
 
-Mantenha esta ficha atualizada quando mudar arquivos, rotas, tabelas, rotinas ou a publicação.
+## Testes
+- Testes (PowerShell): `$env:PYTHONIOENCODING="utf-8"; .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider testes`
+  (cerca de 10 min) ou `testar.bat`. Para um arquivo, troque `testes` pelo caminho dele.
+- Preparar (uma vez): `instalar.bat` cria o `.venv` e instala `requirements-dev.txt` (o sistema e o pytest).
+- Rodar local: `iniciar.bat` → http://localhost:8001 (cria `dados/` com banco e chaves locais).
+- Os testes usam SQLite e a produção PostgreSQL: SQL específico de um banco pode quebrar no outro.
+- O banco dos testes é um só para a rodada inteira e guarda os envios dos outros testes: teste que depende dos limites
+  de envio ajusta esses limites dentro dele, como o `testes/test_sdr.py` já faz.
+- Nos testes, o "agora" é trocado por módulo (monkeypatch em `fila.agora`, `vagas.agora`...); não há freezegun.
+
+## Publicação
+- Testes → commit → push na `main` → `bash servidor/pc/enviar_codigo.sh <IP do servidor>` e depois, no servidor,
+  `instalar_sistema.sh sistema.mscertificados.com.br <nome do servidor na Hostinger>` (comandos prontos em
+  `../CLAUDE.md`; passo a passo em `docs/migracao-hostinger.md`, "Publicar"). O push NÃO publica sozinho.
+- `enviar_codigo.sh` manda a `main` do GitHub (o que não teve push não vai), mostra o que entra no ar, marca a versão em
+  `/opt/prospeccao/VERSAO` e guarda a anterior em `/root/prospeccao-anterior`; o WhatsApp Leads vai junto se a pasta
+  `whatsapp-leads` estiver ao lado. Se o site não voltar, o `instalar_sistema.sh` termina com erro e mostra o comando
+  para voltar a versão anterior.
+
+## Segurança
+- Repositório público: nada de senhas, chaves, IPs, e-mails ou dados de clientes. `dados/` e `.env` ficam fora do git.
+  Nos documentos, use marcadores (`<responsável>`, `<dono do sistema>`, `<IP do servidor>`, `<nome do servidor na
+  Hostinger>`); os valores ficam em `../CLAUDE.md`, fora do git. E-mail só de exemplo (`exemplo.com.br`):
+  `testes/test_revisao_sdr_d1.py` recusa os outros fora de `testes/`.
+
+## Não fazer
+- Não importe o app fora do pytest (ex.: `python -c "import app..."`) na pasta do projeto: ele cria `dados/` com banco e
+  chaves novos.
+- Não use o `dados/supabase.txt` (Supabase antigo) como banco do sistema: `fazer_backup`, `restaurar_backup`,
+  `importar_lista` e os da LGPD não o usam.
+- Não mova esta pasta sem a `whatsapp-leads` ao lado nem sem mudar a tarefa do Windows das cópias (`../CLAUDE.md`).
