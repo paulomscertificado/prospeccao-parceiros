@@ -161,7 +161,9 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 ## Publicação
 - Testes → commit → push na `main` → `bash servidor/pc/enviar_codigo.sh <IP do servidor>` e depois, no servidor,
   `instalar_sistema.sh sistema.mscertificados.com.br <nome do servidor na Hostinger>` (comandos prontos em
-  `../CLAUDE.md`; passo a passo em `docs/migracao-hostinger.md`, "Publicar"). O push NÃO publica sozinho.
+  `../CLAUDE.md`; passo a passo em `docs/migracao-hostinger.md`, "Publicar"). O push NÃO publica o sistema: na Vercel (projeto `prospeccao-parceiros`), ele só publica de novo o
+  `vercel.json`, que leva o endereço antigo `prospeccao-parceiros.vercel.app` para o sistema. Não apague esse projeto
+  nem mude o `vercel.json`: os links de descadastro dos e-mails antigos usam esse endereço.
 - `enviar_codigo.sh` manda a `main` do GitHub (o que não teve push não vai), mostra o que entra no ar, marca a versão em
   `/opt/prospeccao/VERSAO` e guarda a anterior em `/root/prospeccao-anterior`; o WhatsApp Leads vai junto se a pasta
   `whatsapp-leads` estiver ao lado. Se o site não voltar, o `instalar_sistema.sh` termina com erro e mostra o comando
