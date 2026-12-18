@@ -10,7 +10,7 @@ O dono da plataforma e Admin Master é `<dono do sistema>` (`Usuario.master`).
 | 1 | A AR entra nos dados (`tenants` + `tenant_id`) | nenhuma linha sem AR, contagens iguais, nenhuma ligação cruzando ARs | **Concluída em 14/11/2026**: ensaio no banco de teste e aplicação na nuvem com a conferência OK (leads: 1.387 na AR MS, 111 no Grupo Certy); linhas novas de hora em hora |
 | 2 | Isolamento obrigatório (filtro, porteiro com AR, RLS, testes nas 178 rotas) | nenhuma rota abre registro de outra AR | **Parte 1 (isolamento dos dados) no ar desde 14/11/2026**; **parte 2 (configurações por AR) no ar desde 14/11/2026**; RLS, `NOT NULL` e índices adiados (ver abaixo) |
 | 3 | Permissões por AR e painel /master | admin de uma AR não alcança outra nem o /master | **No ar desde 14/11/2026** (painel /master, o que é da plataforma só o master muda, módulos por AR); admins das ARs promovidos em 14/11/2026 |
-| 4 | WhatsApp, e-mail e filas por AR | uma AR parada não atrasa as outras | **Fila justa e avisos por AR no ar desde 14/11/2026**; WhatsApp Leads: decidido servidor central na nuvem (14/11/2026), espera a contratação |
+| 4 | WhatsApp, e-mail e filas por AR | uma AR parada não atrasa as outras | **Fila justa e avisos por AR no ar desde 14/11/2026**; WhatsApp Leads: no servidor central desde 17/11/2026 (o mesmo do sistema, um só para todas as ARs) |
 | 5 | Marca (white label) | nenhuma tela ou mensagem mostra a MS em outra AR | **No ar desde 14/11/2026**: um endereço para todas (tela de entrada neutra), marca de cada AR nas telas e nas mensagens; marca do Grupo Certy gravada pelo manual, logo sem o fundo desde 16/11/2026; nome e domínio da plataforma depois |
 | 6 | Auditoria, LGPD e planos | exportar e apagar uma AR de teste sem tocar nas outras | **Auditoria e LGPD no ar desde 14/11/2026** (quem agiu como quem; exportar e apagar uma AR, ensaiados no banco de teste); planos e cobrança depois da validação (decidido em 14/11/2026) |
 
@@ -119,7 +119,7 @@ para de vez se nenhuma AR quiser o envio (`banco.algum_valor`) ou estiver no hor
 plataforma travados; o POST ignora as chaves da plataforma de quem não é o Admin Master.
 
 **Nome de contato do WhatsApp** (`contatos_whatsapp`, chave = telefone): se o telefone já tem nome de outra AR, a
-tela não grava nem manda renomear no WhatsApp Leads (que é o mesmo computador para as ARs) e avisa (409).
+tela não grava nem manda renomear no WhatsApp Leads (que é um só para todas as ARs) e avisa (409).
 
 **Testes:** `testes/test_config_ar.py`. Ensaio no Postgres de teste (14/11/2026): tabela criada pela preparação do
 banco; o Grupo Certy gravou 09:45 e só ele viu; AR MS e Admin Master seguiram com o padrão.
@@ -171,7 +171,7 @@ a ordem de sempre). A regra de `<responsável>` continua igual para a plataforma
 3 a 4 minutos sorteados entre eles; só muda quem tem a vez.
 
 **Uma AR parada não trava as outras:** limite do dia ou da hora de uma AR (e-mail) ou limite que não é do número
-(WhatsApp) para só aquela AR naquela rodada (`ars_paradas`); só o computador do WhatsApp Leads fora do ar para tudo
+(WhatsApp) para só aquela AR naquela rodada (`ars_paradas`); só o WhatsApp Leads fora do ar para tudo
 (vale para todas). Os limites de e-mail contam só os envios da AR que está sendo tratada (`mensagens._contar_saida` com
 `usar_config_da_ar`), então o volume de uma AR não gasta o limite da outra.
 
@@ -197,7 +197,7 @@ revisão de 04/12/2026 a marca via a lista da plataforma ou o e-mail do Admin Ma
 **Testes:** `testes/test_fila_justa.py` (ordem da vez; limite de uma AR contando só os envios dela; o portão: AR MS no
 limite e o e-mail do Grupo Certy sai na mesma rodada; quem recebe cada aviso).
 
-**Decidido em 14/11/2026:** um servidor central **na nuvem** (máquina virtual) para todas as ARs, no lugar do computador da MS (que hoje liga o WhatsApp Leads e cai junto com ele). Guia e instalador prontos em `whatsapp-leads/docs/servidor-nuvem-passo-a-passo.md` e `whatsapp-leads/servidor/` (Hostinger VPS KVM 1, Brasil, Ubuntu 24.04, Pix ou boleto). Uma AR que quiser o próprio computador continua possível depois (a parte abaixo).
+**Feito em 17/11/2026** (decidido em 14/11): o WhatsApp Leads roda no servidor central da Hostinger, o mesmo do sistema, para todas as ARs, no lugar do computador da MS (que ligava o WhatsApp Leads e caía junto com ele). Como está montado: `docs/migracao-hostinger.md` e, no repositório do WhatsApp Leads, `docs/servidor-nuvem-passo-a-passo.md`. Uma AR que quiser o próprio computador continua possível depois (a parte abaixo).
 Com a resposta: tabela `instancias_whatsapp` (AR, token próprio, último sinal), a ponte (`/api/ponte/*`) identifica a
 instância pelo token e só entrega os envios dos números da AR dela, e o estado (`wl_status`) passa a ser por instância.
 

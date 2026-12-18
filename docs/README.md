@@ -8,7 +8,7 @@
 | [assertiva.md](assertiva.md) | **Assertiva** (18/11/2026): consultas de CPF, CNPJ, telefone, e-mail e nome (Localize), credenciais por marca, cobrança, reaproveitamento por 30 dias, uso na ficha do lead |
 | [renovacao.md](renovacao.md) | **Renovação**: planilha de renovação da certificadora → avisos 30, 15, 5 e 1 dia antes do vencimento, um por contato |
 | [configuracao.md](configuracao.md) | 3. IA · 4. WhatsApp · 5. E-mail · 6. APIs externas (Receita, Google Places, OpenStreetMap, BrasilAPI) |
-| [deploy-vercel.md](deploy-vercel.md) | **Publicar na Vercel**: o que muda na nuvem, trabalhos em etapas, agendador, ponte do WhatsApp, passo a passo |
+| [deploy-vercel.md](deploy-vercel.md) | **Modo nuvem** (o do servidor, `MODO_NUVEM=1`): trabalhos em etapas, agendador, **ponte com o WhatsApp Leads**; e, como histórico, a publicação na Vercel (até 17/11/2026) |
 | [migracao-hostinger.md](migracao-hostinger.md) | **Servidor da Hostinger** (opção B, 17/11/2026): kit `servidor/`, configurações conferidas, ensaio, roteiro da noite da virada, portão, como voltar e como publicar depois |
 | [manutencao-servidor.md](manutencao-servidor.md) | **Manutenção programada do servidor** (28/11/2026): agenda de tudo o que roda sozinho, a semanal de domingo às 03:00 (cópias, atualizações, limpeza, reinício só se precisar), a conferência diária, onde ver e os avisos por e-mail |
 | [deploy.md](deploy.md) | 10. Como colocar o sistema em produção (Docker + PostgreSQL + HTTPS) |

@@ -1,8 +1,8 @@
 # Publicar na Vercel (sistema na nuvem)
 
-> **Saindo da Vercel (17/11/2026, opção B do plano Hostinger):** o sistema vai para um servidor próprio na Hostinger (site, banco e WhatsApp Leads juntos). Kit, ensaio e roteiro da virada em [migracao-hostinger.md](migracao-hostinger.md). Este documento continua valendo até a virada e como reserva.
+> **Desde 17/11/2026 o sistema não roda mais na Vercel:** site, banco e WhatsApp Leads estão juntos no servidor da Hostinger ([migracao-hostinger.md](migracao-hostinger.md), que também diz como publicar). O servidor roda com `MODO_NUVEM=1`, então continua valendo o que este documento explica do **modo nuvem** (trabalhos em etapas, relógio por `/api/cron`, configurações de e-mail no banco e a **ponte com o WhatsApp Leads**), com uma diferença: o WhatsApp Leads roda no mesmo servidor, não num computador. Onde o texto diz "o computador" (o do WhatsApp Leads), leia "o WhatsApp Leads do servidor": ele chama `http://127.0.0.1:8001/api/ponte/*` com o endereço e a senha de `/etc/whatsapp-leads/ambiente` (`PROSPECCAO_URL` e `PROSPECCAO_TOKEN`, igual ao `WHATSAPP_PONTE_TOKEN` daqui), sem `ligar_nuvem.bat`. O resto (Vercel, Supabase, planos e o passo a passo) é da época da Vercel e ficou como histórico; hoje a Vercel só redireciona o endereço antigo.
 
-Endereço: o domínio gratuito da Vercel (`https://<projeto>.vercel.app`, escolha de `<responsável>`; domínio próprio é opcional). O sistema roda na Vercel, os dados ficam num
+**Como era até 17/11/2026.** Endereço: o domínio gratuito da Vercel (`https://<projeto>.vercel.app`, escolha de `<responsável>`; domínio próprio é opcional). O sistema roda na Vercel, os dados ficam num
 **PostgreSQL** (Supabase, plano grátis) e o **WhatsApp continua no computador da MS** (WhatsApp Leads).
 Planos: Vercel **Hobby** e Supabase **Free** (escolha da MS); ver "Plano grátis" abaixo.
 
@@ -117,6 +117,9 @@ uma trava vence sozinha se a Vercel cortar a chamada. `pegar_trava` devolve o "d
 execução e, se o sistema for fechado no meio, continua ao abrir de novo.
 
 ### Ponte com o WhatsApp Leads
+Vale também no servidor (desde 17/11/2026), onde o WhatsApp Leads roda ao lado do sistema e chama
+`http://127.0.0.1:8001/api/ponte/*`: onde abaixo está "o computador", leia "o WhatsApp Leads do servidor".
+
 1. A cada 1 min em horário comercial (dias úteis, 07:30 às 19:00) e a cada 5 min fora dele (`ponte_nuvem.espera_parado`)
    o WhatsApp Leads faz `POST /api/ponte/troca` (cabeçalho `x-token`) com o status do WhatsApp (e `espera`, esse
    intervalo em segundos) e
@@ -314,7 +317,7 @@ com recebida não lida, pelo índice das não lidas + `HAVING`). Teste: `testes/
 Sem sinal do computador por mais que o intervalo dele + 2 minutos (pelo menos 3 min: de dia, 3 min; à noite, 7 min;
 `whatsapp_leads.espera_do_computador` usa a `espera` que ele informa, ou a regra do horário se ele não informar), a
 tela mostra "WhatsApp desligado" e o botão de envio avisa em vez de deixar a mensagem esperando sem prazo. Até
-12/11/2026 eram 3 min fixos e, à noite (sinal de 5 em 5 min), a tela dizia "desligado" entre o 3º e o 5º minuto. Senha: `WHATSAPP_PONTE_TOKEN` (Vercel) = token do `ligar_nuvem.bat`.
+12/11/2026 eram 3 min fixos e, à noite (sinal de 5 em 5 min), a tela dizia "desligado" entre o 3º e o 5º minuto. Senha: `WHATSAPP_PONTE_TOKEN` daqui = `PROSPECCAO_TOKEN` do WhatsApp Leads (no servidor, em `/etc/whatsapp-leads/ambiente`; na época da Vercel, o token do `ligar_nuvem.bat`).
 
 ## Passo a passo
 

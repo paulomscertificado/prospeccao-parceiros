@@ -21,21 +21,28 @@ telefones e e-mails não são enviados. O texto do programa de parceria usado pe
 
 ## 4. Como configurar o WhatsApp
 
-### WhatsApp conectado pelo WhatsApp Leads (recomendado neste computador)
-Se o sistema **WhatsApp Leads** (pasta vizinha `whatsapp-leads`) estiver aberto e com o WhatsApp
-conectado, a Prospecção usa esse número **sem configurar nada** (o token é lido de
-`whatsapp-leads/dados/token_integracao.txt`). O status aparece no pontinho colorido ao lado de "WhatsApp" (Configurações > Comunicação, ou o grupo Operação
-do menu para quem não vê as Configurações).
+### WhatsApp conectado pelo WhatsApp Leads
+O **WhatsApp Leads** roda no mesmo servidor do sistema, sempre ligado (serviço `whatsapp-leads`). Cada número é
+conectado por QR code na tela **WhatsApp** do site, sem configurar nada no `.env`. O status aparece no pontinho
+colorido ao lado de "WhatsApp" (Configurações > Comunicação, ou o grupo Operação do menu para quem não vê as
+Configurações).
 - **Enviar pelo WhatsApp conectado** (Agenda e ficha do lead): a mensagem entra na fila do WhatsApp Leads e
-  sai com as pausas, o horário e o limite diário configurados lá. Sempre **um clique por mensagem**.
-- **Respostas** dos parceiros chegam sozinhas em até 1 minuto → IA SDR classifica → oportunidade.
+  sai com as pausas, o horário e o limite diário das **Regras de envio** (tela WhatsApp). Sempre **um clique por
+  mensagem**.
+- **Respostas** dos parceiros chegam sozinhas em até 1 minuto em horário comercial (5 min fora dele) → IA SDR
+  classifica → oportunidade.
 - **Resposta automática da SDR** ("vou passar para o time comercial") sai pelo mesmo número, na frente da fila.
 - **SAIR** no WhatsApp bloqueia o contato nos dois sistemas (na Prospecção, só na marca do número que recebeu, desde
   05/12/2026; no WhatsApp Leads, em todos os números).
-- Em outro servidor: `WHATSAPP_LEADS_URL` e `WHATSAPP_LEADS_TOKEN` no `.env`.
-- **Sistema na nuvem (Vercel):** a nuvem não alcança este computador, então a ligação é invertida: o WhatsApp
-  Leads busca as mensagens no site a cada 1 min de dia e 5 min à noite (`ligar_nuvem.bat` + `WHATSAPP_PONTE_TOKEN`).
-  Ver `deploy-vercel.md`.
+- **A ponte:** o sistema roda com `MODO_NUVEM=1` e é o WhatsApp Leads quem chama o site, em
+  `http://127.0.0.1:8001/api/ponte/*`: a cada 1 min em horário comercial e 5 min fora dele, ou de poucos em poucos
+  segundos com a tela WhatsApp ou Conversas aberta. A senha é a `WHATSAPP_PONTE_TOKEN` daqui, igual ao
+  `PROSPECCAO_TOKEN` de `/etc/whatsapp-leads/ambiente`; as duas vêm das configurações do servidor
+  (`migracao-hostinger.md`). Detalhes em `deploy-vercel.md`, "Ponte com o WhatsApp Leads".
+- **Num computador, sem a ponte** (cópia de testes, com a pasta vizinha `whatsapp-leads`): a Prospecção chama o
+  WhatsApp Leads em `WHATSAPP_LEADS_URL` (padrão `http://127.0.0.1:8000`), com o token de
+  `whatsapp-leads/dados/token_integracao.txt` (ou `WHATSAPP_LEADS_TOKEN` no `.env`). Não ligue os números do servidor
+  num computador: dois WhatsApp Leads ligados disputam os mesmos números.
 
 Por que o primeiro contato não é disparado sozinho pelo WhatsApp: a conexão por QR code não é oficial, e
 mensagens automáticas para quem não conhece o número violam as regras do WhatsApp e podem bloquear o número.

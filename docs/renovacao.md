@@ -123,7 +123,7 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    (padrão), `arte_do_toque` monta os dados do toque (`tarefa`, `modelo` cnpj/cpf, `tipo` A1/A3, `nome`, `doc`, `data`)
    só para contato com UM certificado ativo na campanha (com vários, a lista vai no texto). `sdr.enviar_whatsapp_conectado`
    manda em `whatsapp_leads.enviar(arte=...)` → `PonteWhatsApp.arte` (JSON) → a troca da ponte leva `envio["arte"]`. O
-   computador do WhatsApp Leads (`app/arte_aviso.py` lá) baixa a página do site (de novo a cada 6 h; última cópia boa
+   WhatsApp Leads (`app/arte_aviso.py` lá, no servidor) baixa a página do site (de novo a cada 6 h; última cópia boa
    se o site cair), injeta os dados, escreve "FALTAM N DIAS" ao lado de "AVISO DE VENCIMENTO" e exporta o próprio
    canvas pelo Google Chrome sem janela (`--dump-dom`; o Edge não serve). A imagem sai com o texto de legenda, PARA
    TODOS (também contato frio: risco aceito por `<responsável>`; nas outras campanhas a imagem continua só para quem já
@@ -218,7 +218,7 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
     `fora_do_horario(db, momento, margem_minutos)` devolve o motivo no sábado/domingo, antes de `hora_inicio`
     (`renov_hora_inicio`) ou a partir de `hora_fim` (`renov_hora_fim`, padrão 18:00) menos a margem. As filas
     (`campanhas.processar_fila` e `processar_fila_whatsapp`, este com `MARGEM_WHATSAPP_MINUTOS`=10, porque o WhatsApp
-    ainda passa pelo computador do WhatsApp Leads) tiram as campanhas `tipo="renovacao"` da consulta fora do horário (as
+    ainda passa pela fila do WhatsApp Leads) tiram as campanhas `tipo="renovacao"` da consulta fora do horário (as
     outras seguem); `disparar` e `_enviar_toque` (Minha fila) param com o motivo. As datas também: `hora_maxima`/`maximo`
     em `cadencias.aplicar`/`hora_natural`/`dia_e_hora_futuros`/`depois_de`, `campanhas._hora_maxima` e
     `primeiro_dia`; a Renovação sempre pula o fim de semana (`pular_fds=True`, mesmo com a opção geral desligada).
@@ -297,7 +297,7 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    oficial, e cancelava o lembrete de Y (`testes/test_revisao_revisor_sdr_b.py`).
 16. **API oficial da Meta** (etapa 2, `docs/whatsapp-oficial.md`): com `renov_envio_oficial` ligado no quadro 4
    (`Campanha.envio_oficial`), o WhatsApp dos avisos sai pelo número oficial com o modelo aprovado
-   (`whatsapp_oficial.processar_fila`), a arte desenhada pelo computador do WhatsApp Leads a pedido da nuvem e os botões
+   (`whatsapp_oficial.processar_fila`), a arte desenhada pelo WhatsApp Leads a pedido do sistema e os botões
    Quero renovar / Já renovei / Parar avisos (`whatsapp_oficial.tratar_botao`). O e-mail do aviso continua igual.
 17. **E-mail em HTML com a marca** (17/11/2026): com o módulo "email_html" liberado para a AR, o quadro 4 mostra o botão
    (`renov_email_html`, padrão "1"; gravado em `Campanha.email_html` por `criar_campanha` e, ao mudar, nas campanhas

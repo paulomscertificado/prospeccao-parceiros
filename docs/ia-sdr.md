@@ -656,7 +656,7 @@ empresas, com as MESMAS colunas da `base_receita`, para reaproveitar `base_recei
   WhatsApp em branco, opt-out, controle de frequência, número inválido ou o texto do erro, ex.: lead sem
   responsável). O aviso mostra `resumo_dos_motivos` e o registro (`disparou_campanha_*`, tela Fila de envios) também.
   Antes tudo virava "controle de frequência ou opt-out".
-- **WhatsApp Leads** (computador): uma cópia só por vez (`iniciar.pegar_trava`) e religamento sozinho quando a conexão
+- **WhatsApp Leads** (no servidor): uma cópia só por vez (`iniciar.pegar_trava`) e religamento sozinho quando a conexão
   não consegue falar com o WhatsApp ao ligar (ver `whatsapp-leads/docs/api.md`, seção 8).
 - Testes: `testes/test_nuvem.py::test_conversa_de_celular_antigo_fica_com_o_9` e
   `testes/test_revisao_filas.py::test_disparo_explica_por_que_nao_saiu`.
@@ -769,9 +769,9 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
 - Envio: `campanhas._enviar_email_da_tarefa` monta `visual.html_do_email` ({{mensagem}} = texto do toque, escapado;
   {{descadastro}} ou rodapé automático) e `email_smtp.enviar(html=...)` manda multipart/alternative (texto + HTML).
   `sdr.enviar_whatsapp_conectado` pede `visual.imagem_do_whatsapp`: só com `campanhas.whatsapp_liberado` (quem já
-  conversou); vai em `PonteWhatsApp.midia_id`, a troca da ponte manda `{"midia": {id, hash, tipo}}` e o computador baixa em
-  `GET /api/ponte/midia/<id>` (token da ponte), confere o hash, guarda em `whatsapp-leads/dados/midia/<hash>` e envia
-  com `send_image` + legenda pela mesma fila. A Mensagem registrada ganha `assunto = "[com imagem: <visual>]"`.
+  conversou); vai em `PonteWhatsApp.midia_id`, a troca da ponte manda `{"midia": {id, hash, tipo}}` e o WhatsApp Leads
+  baixa em `GET /api/ponte/midia/<id>` (token da ponte), confere o hash, guarda em `whatsapp-leads/dados/midia/<hash>`
+  e envia com `send_image` + legenda pela mesma fila. A Mensagem registrada ganha `assunto = "[com imagem: <visual>]"`.
   O teste da campanha (`campanhas.testar`) usa o visual e manda a imagem mesmo sem conversa (vai para quem testa);
   a área de teste avisa em que toque o visual começa (ver "Testar antes de aprovar").
 - Testes: `testes/test_visual.py` (e `whatsapp-leads/testes/teste_ponta_a_ponta.py`, parte 24).

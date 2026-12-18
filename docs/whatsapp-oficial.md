@@ -166,12 +166,12 @@ Pedido de `<responsável>` em 16/11/2026: "que continue fazendo essa campanha ma
   chega pelo webhook), `conexao="oficial:<phone_number_id>"` (Oportunidades mostra "WhatsApp oficial (API da Meta)") e o
   texto preenchido com os botões.
 - **Arte** (`whatsapp_oficial.arte_do_envio`): com o modelo com a arte aprovado e a arte do aviso cabendo
-  (`renovacao.arte_do_toque`: AR MS, um certificado), a nuvem pede ao computador do WhatsApp Leads um comando
-  `desenhar_arte` (`comandos_whatsapp`, coluna nova `tarefa_id`; até `ARTES_POR_RODADA` por rodada). O computador
+  (`renovacao.arte_do_toque`: AR MS, um certificado), o sistema pede ao WhatsApp Leads um comando
+  `desenhar_arte` (`comandos_whatsapp`, coluna nova `tarefa_id`; até `ARTES_POR_RODADA` por rodada). O WhatsApp Leads
   desenha (`ponte_nuvem._arte_pedida`) e devolve em `POST /api/ponte/arte-pedido/{id}` (senha da ponte; vira
   `artes_aviso` com `ponte_id=0`, que o e-mail do mesmo aviso também usa). A rodada seguinte sobe a arte para a Meta
   (`subir_midia`, `POST /{phone_number_id}/media`) e manda o modelo com ela. Sem a arte em `ESPERA_DA_ARTE_MIN` (15 min)
-  ou com erro (computador desligado, sem Chrome, versão antiga do WhatsApp Leads: "pedido desconhecido"), sai o modelo
+  ou com erro (WhatsApp Leads parado, sem Chrome, versão antiga do WhatsApp Leads: "pedido desconhecido"), sai o modelo
   só de texto. Quem tem vários certificados recebe sempre o só de texto, com a lista.
 - **Botões** (payload `renov:<ação>:<tarefa>`, `whatsapp_cloud.ler_webhook` → `botao`; `whatsapp_oficial.tratar_botao`,
   chamado pelo webhook antes do SAIR): confere se a tarefa é da AR do número e do mesmo telefone (senão segue como

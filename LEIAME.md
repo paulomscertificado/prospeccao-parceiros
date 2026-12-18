@@ -550,10 +550,11 @@ administrador escolhe **"WhatsApp que vai disparar"**. Em "Automático", cada me
 pelo lead. Escolhendo um número, todas as mensagens de WhatsApp da campanha saem por ele (se ele estiver
 desconectado, as mensagens esperam e o sistema avisa).
 
-**WhatsApp:** deixe o **WhatsApp Leads** aberto e conectado. Na Agenda e na ficha do lead aparece o botão
-**Enviar pelo WhatsApp conectado** (sai pelo seu número, com as pausas e o limite do WhatsApp Leads), e as
-respostas dos parceiros chegam sozinhas na IA SDR. O pontinho colorido ao lado de **WhatsApp** (em Configurações >
-Comunicação, ou no grupo Operação do menu para quem não vê as Configurações) mostra se o WhatsApp está conectado.
+**WhatsApp:** o seu número precisa estar conectado na tela **WhatsApp** (o WhatsApp Leads roda no servidor, sempre
+ligado). Na Agenda e na ficha do lead aparece o botão **Enviar pelo WhatsApp conectado** (sai pelo seu número, com
+as pausas e o limite das **Regras de envio**), e as respostas dos parceiros chegam sozinhas na IA SDR. O pontinho
+colorido ao lado de **WhatsApp** (em Configurações > Comunicação, ou no grupo Operação do menu para quem não vê as
+Configurações) mostra se o WhatsApp está conectado.
 
 Configure as categorias em Configurações > **Categorias de parceiros** e o que a IA pode responder em
 **Base de conhecimento**. Detalhes técnicos: [`docs/ia-sdr.md`](docs/ia-sdr.md).
@@ -860,7 +861,7 @@ entre um e outro; **WhatsApp, 8 a 12 minutos em cada número** (desde 17/11/2026
 por "envio de spam" depois de 66 mensagens no dia; muda em **Configurações > Geral**). Desde 23/11/2026 o intervalo do
 WhatsApp é de cada número: dois números diferentes mandam ao mesmo tempo, e o mesmo número nunca manda dois em menos
 de 8 minutos. E-mail e WhatsApp têm cada um o seu intervalo. Os envios feitos por clique de uma pessoa não esperam a fila da Prospecção, mas o WhatsApp Leads também
-espera de 3 a 6 minutos entre uma mensagem e outra de cada número (Configurações do WhatsApp Leads).
+espera de 3 a 6 minutos entre uma mensagem e outra de cada número (Regras de envio, na tela WhatsApp).
 Com mais de uma marca, a vez **reveza**: o próximo envio é da marca que mandou há mais tempo, e uma marca que chegou ao
 limite dela espera sozinha, sem segurar as outras.
 

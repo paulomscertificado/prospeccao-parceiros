@@ -82,7 +82,7 @@ O WhatsApp sai **pelo número do responsável pelo lead**, ou pelo número que o
 Para funcionar:
 
 - o seu número precisa estar **conectado** (menu **WhatsApp → Meu WhatsApp → Conectar com QR code**);
-- o **computador do WhatsApp Leads** precisa estar ligado.
+- o **WhatsApp Leads** precisa estar no ar (ele roda no servidor, sempre ligado).
 
 ### Caso A – contato que nunca falou com a MS (contato frio)
 
@@ -187,7 +187,7 @@ O que não sair agora continua programado. Os próximos toques (Dia 3, 7 e 12) s
 
 | Situação | O que fazer |
 |---|---|
-| "Aguardando o computador do WhatsApp…" | O computador do WhatsApp Leads está desligado ou sem internet. Avise o administrador |
+| "aguardando o computador do WhatsApp..." que não some, "Computador desligado" ou "O computador com o WhatsApp Leads está desligado" | O WhatsApp Leads, que roda no servidor, não está respondendo. Avise o administrador |
 | QR code expirou | Clique em **Conectar com QR code** de novo, com o celular já na mão (o código vale cerca de 2 minutos) |
 | "Já houve uma mensagem para este lead há menos de 20 horas" | Controle de frequência: tente no dia seguinte |
 | O teste de WhatsApp não chegou | Confira se o seu número está conectado e se o WhatsApp de teste foi digitado com DDD |
