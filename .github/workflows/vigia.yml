@@ -6,6 +6,10 @@
 # 5 rodadas por dia, não as 38 marcadas). Os minutos quebrados (7, 37 e 23) fogem dos minutos cheios, os mais disputados.
 # O repositório é público: Actions sem custo, mas o GitHub desliga este agendamento depois de 60 dias sem mudança no
 # repositório. Desligou: Actions > Vigia do sistema > Enable workflow (docs/manutencao-servidor.md).
+# Máquinas da Amazon (18/12/2026): o GitHub roda parte das rodadas na AWS e, desde 13/12/2026, de lá a conexão com o
+# servidor da Hostinger não abre (o servidor nem recebe a tentativa). Sem nenhuma resposta numa máquina da Amazon, a
+# rodada termina com um aviso e sem e-mail (o Apps Script continua conferindo); resposta com problema (como o 503) e
+# qualquer outra máquina continuam falhando. Testes: testes/test_vigia.py.
 name: Vigia do sistema
 
 on:
@@ -24,17 +28,37 @@ jobs:
       - name: O sistema responde?
         run: |
           ENDERECO="https://sistema.mscertificados.com.br/api/saude"
+          RESPOSTA="$RUNNER_TEMP/saude.json"
+          respondeu=nao
           for tentativa in 1 2 3; do
-            if curl -fsS --max-time 20 "$ENDERECO" | grep -q '"ok":true'; then
+            codigo=$(curl -sS --max-time 20 -o "$RESPOSTA" -w '%{http_code}' "$ENDERECO") || true
+            if [ "$codigo" = 200 ] && grep -q '"ok":true' "$RESPOSTA"; then
               echo "Sistema no ar (tentativa $tentativa)."
               exit 0
             fi
-            echo "Sem resposta na tentativa $tentativa; tento de novo em 60 segundos."
-            sleep 60
+            if [ "$codigo" != 000 ]; then respondeu=sim; fi
+            echo "Tentativa $tentativa sem a resposta certa (HTTP $codigo)."
+            if [ "$tentativa" -lt 3 ]; then echo "Tento de novo em 60 segundos."; sleep 60; fi
           done
-          # Desde 05/12/2026 o /api/saude responde 503 quando o relógio das filas (prospeccao-relogio) não roda há mais
-          # de 30 minutos: com ele parado, os avisos de dentro do sistema também param, e quem avisa é este vigia.
-          curl -sS --max-time 20 "$ENDERECO" || true  # mostra o motivo (503 = relógio das filas parado, e desde quando)
-          echo
-          echo "::error::O sistema da MS não respondeu em $ENDERECO ou o relógio das filas está parado (3 tentativas, 2 minutos). Confira o servidor da Hostinger (journalctl -u prospeccao-relogio)."
+          if [ "$respondeu" = sim ]; then
+            # Desde 05/12/2026 o /api/saude responde 503 quando o relógio das filas (prospeccao-relogio) não roda há mais
+            # de 30 minutos: com ele parado, os avisos de dentro do sistema também param, e quem avisa é este vigia.
+            echo "Última resposta do sistema (503 = relógio das filas parado, e desde quando):"
+            cat "$RESPOSTA" || true
+            echo
+            echo "::error::O sistema da MS respondeu com problema em $ENDERECO (3 tentativas). Com 503, o relógio das filas está parado: confira o servidor da Hostinger (journalctl -u prospeccao-relogio)."
+            exit 1
+          fi
+          # Nenhuma resposta: numa máquina da Amazon (endereço dela na lista pública da AWS) quem não abre é o caminho até
+          # a Hostinger, não o sistema (veja o topo): aviso, sem e-mail. Em outra máquina, ou sem como saber, falha.
+          ip=$(curl -fsS --max-time 10 https://checkip.amazonaws.com | tr -d '[:space:]') || true
+          regiao=""
+          if [ -n "$ip" ] && curl -fsS --max-time 30 -o "$RUNNER_TEMP/aws.json" https://ip-ranges.amazonaws.com/ip-ranges.json; then
+            regiao=$(python3 -c 'import ipaddress, json, sys; ip = ipaddress.ip_address(sys.argv[1]); d = json.load(open(sys.argv[2])); print(next((p["region"] for p in d["prefixes"] + d["ipv6_prefixes"] if ip in ipaddress.ip_network(p.get("ip_prefix") or p["ipv6_prefix"])), ""))' "$ip" "$RUNNER_TEMP/aws.json") || true
+          fi
+          if [ -n "$regiao" ]; then
+            echo "::warning::Rodada sem conclusão: esta máquina do GitHub é da Amazon (AWS $regiao), que desde 13/12/2026 não consegue abrir conexão com o servidor da Hostinger. O sistema não foi conferido daqui; o aviso do Google confere a cada 5 minutos."
+            exit 0
+          fi
+          echo "::error::O sistema da MS não respondeu em $ENDERECO (3 tentativas, em cerca de 3 minutos). Confira o servidor da Hostinger."
           exit 1

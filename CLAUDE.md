@@ -123,7 +123,9 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   de reserva, o `.github/workflows/vigia.yml`, que confere `/api/saude` quando o GitHub consegue rodar (de 1 a 5 vezes
   por dia) e se desliga depois de 60 dias sem mudança no repositório. O `/api/saude` responde 503 quando o relógio das
   filas não roda há mais de 30 min (`relogio.parado_desde`) e o vigia falha com isso: os avisos de `app/alertas.py`
-  rodam dentro da rodada e param junto, e o Apps Script só abre o `/login`.
+  rodam dentro da rodada e param junto, e o Apps Script só abre o `/login`. Nas máquinas da Amazon (AWS) que o GitHub
+  usa, a conexão com o servidor não abre desde 13/12/2026: lá, sem nenhuma resposta, o vigia termina só com um aviso,
+  sem e-mail (`docs/manutencao-servidor.md`, "Vigia do GitHub").
 - Voltar uma cópia (`restaurar_backup.bat`, opção 1) e exportar ou apagar os dados de uma marca (`exportar_ar.bat` e
   `apagar_ar.bat`, opção 2) rodam no servidor, por `ssh -t` (`servidor/restaurar_backup.sh`,
   `servidor/dados_da_marca.sh`). O `restaurar_backup.sh` para também a cópia automática (`prospeccao-copia.timer`,

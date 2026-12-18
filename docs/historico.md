@@ -24,3 +24,6 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
 - 16/12/2026: neste computador, a pasta foi para `Claude code\sistema-ms\prospeccao-parceiros`, ao lado da
   `whatsapp-leads` (a tarefa do Windows das cópias foi ajustada). As worktrees antigas sem nada fora da `main` foram
   guardadas fora do repositório.
+- 18/12/2026: o vigia do GitHub mandava o e-mail de falha com o sistema no ar. Desde 13/12/2026, nas máquinas da Amazon
+  (AWS) em que o GitHub roda parte das rodadas, a conexão com o servidor da Hostinger não abre (o servidor nem recebe
+  a tentativa). Nessas máquinas, sem nenhuma resposta, a rodada passou a terminar com um aviso, sem e-mail.

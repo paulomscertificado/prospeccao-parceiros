@@ -120,7 +120,8 @@ def test_saude_responde_503_com_o_relogio_parado_ha_mais_de_30_minutos(cliente, 
     monkeypatch.setattr(alertas.config, "ALERTAS_LIGADOS", False)  # fora do servidor a rodada não é anotada
     assert cliente.get("/api/saude").status_code == 200
     vigia = (RAIZ / ".github" / "workflows" / "vigia.yml").read_text(encoding="utf-8")
-    assert "curl -fsS" in vigia and "grep -q '\"ok\":true'" in vigia  # o 503 faz o vigia falhar (e mandar e-mail)
+    # só "ok": true passa: o 503 faz o vigia falhar e mandar e-mail (testes/test_vigia.py roda o passo do vigia)
+    assert "grep -q '\"ok\":true'" in vigia and 'if [ "$respondeu" = sim ]' in vigia
 
 
 # ---------------------------------------------------------------- Quadro dos avisos em Integrações (sdr-servidor-n1)

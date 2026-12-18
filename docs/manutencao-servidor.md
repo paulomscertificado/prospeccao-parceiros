@@ -144,7 +144,8 @@ Google, fora do servidor, então avisa mesmo com o servidor desligado. É o avis
 ## Vigia do GitHub (reserva)
 
 `.github/workflows/vigia.yml` abre `https://sistema.mscertificados.com.br/api/saude` e, se o sistema não responder em
-3 tentativas, a rodada falha e o GitHub manda e-mail para a conta dona do repositório. Desde 05/12/2026 o `/api/saude`
+3 tentativas, a rodada falha e o GitHub manda e-mail para a conta dona do repositório (menos numa máquina da Amazon
+sem nenhuma resposta, logo abaixo). Desde 05/12/2026 o `/api/saude`
 também responde 503 quando o relógio das filas não roda há mais de 30 minutos, e o vigia falha com isso: com o relógio
 parado, os avisos por e-mail do próprio sistema param junto, e é o vigia quem avisa (o registro da rodada, em
 Actions, mostra desde quando o relógio está parado).
@@ -154,6 +155,15 @@ Actions, mostra desde quando o relógio está parado).
   foram de 1 a 5 rodadas por dia, com intervalos de até 17 horas, e não as 38 marcadas. Por isso é só uma reserva; o
   aviso de fora principal é o Apps Script (seção anterior), a cada 5 minutos. Contar as rodadas:
   `gh run list --workflow vigia.yml --limit 100`.
+- **Máquinas da Amazon** (desde 13/12/2026): o GitHub roda parte das rodadas na AWS (nos Estados Unidos, us-east-1 e
+  us-west-2), e de lá a conexão com o servidor não abre (`curl: (28) Connection timed out`). O servidor nem recebe a
+  tentativa: nada no `/var/log/caddy/acesso.log` nem bloqueio do `ufw`, que deixa todos entrarem no 443, e nos mesmos
+  minutos ele atende os outros acessos e o Apps Script. De 13 a 18/12/2026, 6 das 7 rodadas na AWS falharam assim, com
+  o sistema no ar, e as 10 na Microsoft (Azure) deram certo; antes de 13/12 a AWS também funcionava. Desde 18/12/2026,
+  sem nenhuma resposta numa máquina da Amazon (o endereço dela está na lista pública da AWS,
+  `https://ip-ranges.amazonaws.com/ip-ranges.json`), a rodada termina com o aviso "Rodada sem conclusão", sem e-mail.
+  Qualquer resposta com problema (como o 503) e qualquer outra máquina continuam falhando. Onde a rodada rodou: no
+  registro dela, "Set up job" > "Runner Image Provisioner" > "Cloud:". Testes: `testes/test_vigia.py`.
 - **Pode se desligar sozinho**: o repositório é público, e o GitHub desliga os agendamentos depois de 60 dias sem
   nenhuma mudança no repositório. De tempos em tempos (e sempre que o GitHub avisar), conferir em Actions >
   "Vigia do sistema" ou com `gh workflow list`: se aparecer desligado (`disabled_inactivity`), clicar em
