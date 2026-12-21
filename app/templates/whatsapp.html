@@ -17,7 +17,7 @@
   .lista-pessoas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 10px; margin: 8px 0; }
   .vazio-numero { text-align: center; padding: 20px 10px; }
 </style>
-<div class="cartao"><h2 class="subtitulo-config">WhatsApp</h2><p class="suave" style="margin:0">Cada pessoa conecta o próprio número para prospectar e conversar. O número fica ligado no computador do WhatsApp Leads.</p></div>
+<div class="cartao"><h2 class="subtitulo-config">WhatsApp</h2><p class="suave" style="margin:0">Cada pessoa conecta o próprio número para prospectar e conversar. O número fica ligado no WhatsApp Leads, que roda no servidor.</p></div>
 
 {% if not estado.ponte %}
 <div class="cartao"><h2>Situação</h2>
@@ -69,7 +69,7 @@
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="acao" value="salvar_regras">
   <h2>Regras de envio (contra bloqueio)</h2>
   <p class="pequeno suave">Valem para todos os números, de todas as empresas (cada número tem o próprio limite por dia). Só o Admin Master muda{{ ': aqui você só vê as regras.' if so_ver else '.' }}</p>
-  {% if not regras %}<div class="aviso aviso-alerta">As regras atuais aparecem quando o computador com o WhatsApp Leads se conectar.</div>{% endif %}
+  {% if not regras %}<div class="aviso aviso-alerta">As regras atuais aparecem quando o WhatsApp Leads se conectar.</div>{% endif %}
   <div class="campos">
     <div><label>Pausa mínima entre mensagens (segundos)</label><input type="number" min="1" name="intervalo_min_seg" value="{{ regras.intervalo_min_seg or 30 }}" {{ so_ver }}></div>
     <div><label>Pausa máxima (segundos)</label><input type="number" min="1" name="intervalo_max_seg" value="{{ regras.intervalo_max_seg or 90 }}" {{ so_ver }}></div>
@@ -227,13 +227,13 @@ function mostrar(e) {
   const pc = e.computador || {};
   const aviso = document.getElementById('aviso-computador');
   aviso.style.display = pc.disponivel ? 'none' : '';
-  aviso.textContent = pc.disponivel ? '' : (pc.erro || 'O computador com o WhatsApp Leads está desligado.');
+  aviso.textContent = pc.disponivel ? '' : (pc.erro || 'O WhatsApp Leads não está respondendo.');
   for (const n of e.numeros) {
     const caixa = document.querySelector(`[data-numero="${n.id}"]`);
     if (!caixa) continue;
     const s = n.situacao || {};
     const selo = caixa.querySelector('.selo-estado');
-    selo.textContent = !s.disponivel ? 'Computador desligado' : (s.conectado ? 'Conectado' + (s.tipo === 'teste' ? ' (teste)' : '')
+    selo.textContent = !s.disponivel ? 'WhatsApp Leads fora do ar' : (s.conectado ? 'Conectado' + (s.tipo === 'teste' ? ' (teste)' : '')
       : (s.estado_codigo === 'aguardando_qr' ? 'Aguardando QR code' : (s.estado || 'Desconectado')));
     selo.className = 'selo selo-estado ' + (!s.disponivel ? 'selo-erro' : (s.conectado ? 'selo-ok' : 'selo-alerta'));
     caixa.querySelector('.numero-tel').textContent = s.numero ? s.numero : '';
@@ -252,13 +252,13 @@ function mostrar(e) {
   if (p && p.status !== 'feito') {
     ap.style.display = '';
     ap.className = 'aviso ' + (p.status === 'erro' ? 'aviso-erro' : 'aviso-info');
-    ap.textContent = p.status === 'erro' ? `${p.acao}: não deu certo (${p.erro}).` : `${p.acao}: aguardando o computador do WhatsApp...`;
+    ap.textContent = p.status === 'erro' ? `${p.acao}: não deu certo (${p.erro}).` : `${p.acao}: aguardando o WhatsApp Leads...`;
   } else { ap.style.display = 'none'; }
 }
 let estadoAtual = {{ estado|json }};
 mostrar(estadoAtual);
 // Só com a aba visível: aba escondida não gasta tráfego nem deixa a ponte do WhatsApp no modo rápido.
-// De 3 em 3 s com QR code na tela ou pedido esperando o computador; senão de 10 em 10 s (economia do banco)
+// De 3 em 3 s com QR code na tela ou pedido esperando o WhatsApp Leads; senão de 10 em 10 s (economia do banco)
 const pressa = e => !!e && ((e.pedido && !['feito', 'erro'].includes(e.pedido.status))
   || (e.numeros || []).some(n => (n.situacao || {}).estado_codigo === 'aguardando_qr'));
 async function atualizar() {

@@ -407,9 +407,9 @@ async def ponte_arte_pedido(request: Request, cid: int):
 # pior lote, com folga para uma troca lenta, e ainda entregam no mesmo dia a mensagem que se perdeu.
 ESPERA_DA_CONFIRMACAO = timedelta(hours=3)
 LIMITE_PARA_DEVOLVER = timedelta(days=6)  # o WhatsApp Leads reconhece o envio repetido por 7 dias
-SEM_CONFIRMACAO = ("O computador do WhatsApp Leads não confirmou esta mensagem: pode ter saído ou não. Confira na "
+SEM_CONFIRMACAO = ("O WhatsApp Leads não confirmou esta mensagem: pode ter saído ou não. Confira na "
                    "conversa e mande de novo se precisar.")
-PEDIDO_SEM_RESPOSTA = ("O computador do WhatsApp Leads não respondeu a este pedido em 3 horas. Confira a tela WhatsApp "
+PEDIDO_SEM_RESPOSTA = ("O WhatsApp Leads não respondeu a este pedido em 3 horas. Confira a tela WhatsApp "
                        "e peça de novo se precisar.")
 
 

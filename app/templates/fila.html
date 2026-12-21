@@ -143,7 +143,7 @@
     <div>{% if m.campanha_id %}{{ link_da_campanha(m.campanha_id, m.lead_id, nomes_camp.get(m.campanha_id, '')) }}{% else %}—{% endif %}</div>
     <div class="motivo">{{ (m.corpo or '')[:110] }}{{ '…' if (m.corpo or '')|length > 110 }}</div></div>
   {% endfor %}
-  <p class="ajuda">Saem pelo WhatsApp Leads, uma de cada vez, com pausas e o limite diário do número. Se o computador do WhatsApp estiver desligado, esperam.</p>
+  <p class="ajuda">Saem pelo WhatsApp Leads, uma de cada vez, com pausas e o limite diário do número. Se o WhatsApp Leads estiver fora do ar, esperam.</p>
   {% else %}<p class="suave">Nada na fila agora.</p>{% endif %}
 </div>
 </section>{% endif %}

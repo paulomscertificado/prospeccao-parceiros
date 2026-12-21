@@ -856,7 +856,7 @@ def enviar_toque(db, t, usuario=None, pode_pedir_arte: bool = True):
         if dados:
             arte, esperar = arte_do_envio(db, t, dados, pode_pedir_arte)
             if esperar:
-                raise EsperandoArte("A arte do aviso está sendo desenhada no computador do WhatsApp Leads: o aviso sai "
+                raise EsperandoArte("A arte do aviso está sendo desenhada pelo WhatsApp Leads: o aviso sai "
                                     "em instantes, com ela.")
             if arte:
                 modelo = com_arte

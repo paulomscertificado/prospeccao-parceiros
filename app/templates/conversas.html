@@ -262,7 +262,7 @@ function rotuloDia(dia) {
 function mostrarSituacao(s) {
   const a = el('aviso-situacao');
   if (!s) return;
-  if (!s.disponivel) { a.style.display = ''; a.textContent = s.erro || 'O computador com o WhatsApp está desligado.'; }
+  if (!s.disponivel) { a.style.display = ''; a.textContent = s.erro || 'O WhatsApp Leads não está respondendo.'; }
   else if (s.removido) a.style.display = 'none';  // o aviso do número removido fica em cima da conversa
   else if (s.sem_numero) { a.style.display = ''; a.innerHTML = 'Você ainda não tem número de WhatsApp. <a href="/whatsapp">Conecte o seu</a>.'; }
   else if (!s.conectado) { a.style.display = ''; a.innerHTML = 'Este número está desconectado: as mensagens saem quando conectar (menu <a href="/whatsapp">WhatsApp</a>).'; }
@@ -417,7 +417,7 @@ el('mensagens').addEventListener('click', e => {
                        apagar: m.pode_apagar ? botao => apagarMensagem(m, botao) : null });
 });
 
-// "Apagar para todos" (24/11/2026): o computador do WhatsApp pega o pedido em poucos segundos; a tela espera até 1 minuto
+// "Apagar para todos" (24/11/2026): o WhatsApp Leads pega o pedido em poucos segundos; a tela espera até 1 minuto
 const esperar = ms => new Promise(ok => setTimeout(ok, ms));
 async function apagarMensagem(m, botao) {
   if (!confirm('Apagar esta mensagem para todos?\n\nEla some do WhatsApp do contato (lá aparece "Esta mensagem foi apagada"). '
@@ -438,7 +438,7 @@ async function apagarMensagem(m, botao) {
       }
     }
     fecharDadosMensagem();
-    aviso('Pedido feito: a mensagem some do WhatsApp do contato assim que o computador do WhatsApp responder.');
+    aviso('Pedido feito: a mensagem some do WhatsApp do contato assim que o WhatsApp Leads responder.');
   } catch (e) {
     alert(e.message);
     botao.disabled = false; botao.textContent = rotulo;

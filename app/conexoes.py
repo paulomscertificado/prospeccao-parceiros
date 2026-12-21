@@ -160,7 +160,7 @@ def situacao(id_conexao: str, base: dict | None = None) -> dict:
     "erro", "qr", "enviadas_hoje"}."""
     base = base if base is not None else whatsapp_leads.status()
     if not base.get("disponivel"):
-        return {"disponivel": False, "conectado": False, "estado": "Computador desligado", "estado_codigo": "",
+        return {"disponivel": False, "conectado": False, "estado": "WhatsApp Leads fora do ar", "estado_codigo": "",
                 "erro": base.get("erro", ""), "qr": ""}
     lista = base.get("conexoes")
     if lista is None and id_conexao == PRINCIPAL:  # versão antiga do WhatsApp Leads (um número só)
@@ -204,7 +204,7 @@ def para_enviar(db, quem: Usuario | None) -> str:
         raise SemNumero("Este lead não tem responsável. Defina o vendedor/funcionário do lead.")
     base = whatsapp_leads.status()
     if not base.get("disponivel"):
-        raise SemNumero(base.get("erro") or "O computador com o WhatsApp Leads está desligado.")
+        raise SemNumero(base.get("erro") or "O WhatsApp Leads não está respondendo.")
     proprio = minha(db, quem)
     outros = sorted((c for c in todas(db) if c.id != (proprio.id if proprio else "") and pode_disparar(quem, c)),
                     key=lambda c: (c.id != PRINCIPAL, c.criado_em))
@@ -235,7 +235,7 @@ def da_campanha(db, campanha: Campanha | None, quem: Usuario | None = None) -> s
         return ""
     base = whatsapp_leads.status()
     if not base.get("disponivel"):
-        raise SemNumero(base.get("erro") or "O computador com o WhatsApp Leads está desligado.")
+        raise SemNumero(base.get("erro") or "O WhatsApp Leads não está respondendo.")
     if not situacao(c.id, base).get("conectado"):
         raise SemNumero(f"O número escolhido para esta campanha ({c.nome}) está desconectado. Conecte em WhatsApp "
                         "ou troque o número na página da campanha.")

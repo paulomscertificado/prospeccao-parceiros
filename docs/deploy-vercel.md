@@ -316,8 +316,10 @@ com recebida não lida, pelo índice das não lidas + `HAVING`). Teste: `testes/
 
 Sem sinal do computador por mais que o intervalo dele + 2 minutos (pelo menos 3 min: de dia, 3 min; à noite, 7 min;
 `whatsapp_leads.espera_do_computador` usa a `espera` que ele informa, ou a regra do horário se ele não informar), a
-tela mostra "WhatsApp desligado" e o botão de envio avisa em vez de deixar a mensagem esperando sem prazo. Até
-12/11/2026 eram 3 min fixos e, à noite (sinal de 5 em 5 min), a tela dizia "desligado" entre o 3º e o 5º minuto. Senha: `WHATSAPP_PONTE_TOKEN` daqui = `PROSPECCAO_TOKEN` do WhatsApp Leads (no servidor, em `/etc/whatsapp-leads/ambiente`; na época da Vercel, o token do `ligar_nuvem.bat`).
+tela mostra "O WhatsApp Leads não está respondendo" e o botão de envio avisa em vez de deixar a mensagem esperando
+sem prazo. Até 12/11/2026 eram 3 min fixos e, à noite (sinal de 5 em 5 min), a tela dizia "desligado" entre o 3º e o
+5º minuto. Senha: `WHATSAPP_PONTE_TOKEN` daqui = `PROSPECCAO_TOKEN` do WhatsApp Leads (no servidor, em
+`/etc/whatsapp-leads/ambiente`; na época da Vercel, o token do `ligar_nuvem.bat`).
 
 ## Passo a passo
 

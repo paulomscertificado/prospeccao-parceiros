@@ -540,13 +540,13 @@ async def testar(request: Request, usuario: Usuario = Depends(exige("renovacao.g
             avisar(request, f"Atenção: o número {r['numero']} está em MODO TESTE. O WhatsApp Leads só simula o envio, "
                             "e a mensagem NÃO chega de verdade. Escolha um número conectado por QR code.", "alerta")
         if r["arte"]:
-            texto += (" Com a arte: o computador do WhatsApp Leads desenha e manda em até 1 minuto."
+            texto += (" Com a arte: o WhatsApp Leads desenha e manda em até 1 minuto."
                       if canal == "whatsapp" else " Com a arte do teste de WhatsApp deste cliente.")
         elif r["arte_pedida"] and r["certificados"] > 1:
             texto += (f" Sem a arte: este contato tem {r['certificados']} certificados, e no envio de verdade ele recebe "
                       "a lista no texto (a arte é de um certificado só).")
         elif r["arte_pedida"] and canal == "email":
-            texto += (" Sem a arte: quem desenha a arte é o computador do WhatsApp Leads. Mande antes o teste no "
+            texto += (" Sem a arte: quem desenha a arte é o WhatsApp Leads. Mande antes o teste no "
                       "WhatsApp deste cliente; em 1 minuto a arte volta e o teste de e-mail já sai com ela.")
         elif r["arte_pedida"]:
             texto += " Sem a arte (o certificado não é A1 nem A3, ou o sistema não está na nuvem)."

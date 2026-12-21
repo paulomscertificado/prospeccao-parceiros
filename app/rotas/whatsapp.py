@@ -463,9 +463,9 @@ async def comando_whatsapp(request: Request, acao: str = Form(...), numero: str 
     registrar_log(db, usuario, "whatsapp_" + acao, "whatsapp", None, json.dumps(dados, ensure_ascii=False)[:200], request)
     db.commit()
     if not whatsapp_leads.status(usar_cache=False).get("disponivel"):
-        avisar(request, "Pedido guardado. Ele será feito quando o computador com o WhatsApp Leads ligar.", "alerta")
+        avisar(request, "Pedido guardado. Ele será feito quando o WhatsApp Leads voltar a responder.", "alerta")
     else:
-        avisar(request, f"{ACOES[acao]}: pedido enviado ao computador do WhatsApp. Leva alguns segundos.")
+        avisar(request, f"{ACOES[acao]}: pedido enviado ao WhatsApp Leads. Leva alguns segundos.")
     return voltar("/whatsapp")
 
 

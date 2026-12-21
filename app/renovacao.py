@@ -2359,7 +2359,7 @@ def numero_do_envio(db, remetente: Usuario | None, escolhido: str = "", teste: b
         return numero_automatico(db, remetente)
     base = whatsapp_leads.status()
     if not base.get("disponivel"):
-        raise conexoes.SemNumero(base.get("erro") or "O computador com o WhatsApp Leads está desligado.")
+        raise conexoes.SemNumero(base.get("erro") or "O WhatsApp Leads não está respondendo.")
     if not conexoes.situacao(c.id, base).get("conectado"):
         raise conexoes.SemNumero(f"O número {c.nome or c.id} está desconectado. Conecte em WhatsApp ou escolha outro.")
     return c.id

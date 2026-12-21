@@ -96,13 +96,13 @@ def _status_da_ponte(db=None) -> dict:
         visto = datetime.fromisoformat(dados.pop("visto_em"))
     except (ValueError, KeyError, TypeError):
         return {"disponivel": False, "conectado": False,
-                "erro": "O computador com o WhatsApp Leads ainda não se conectou ao sistema na nuvem."}
+                "erro": "O WhatsApp Leads ainda não se conectou ao sistema."}
     # o computador dá sinal de 1 em 1 min de dia e de 5 em 5 min à noite: antes, com 3 min fixos, toda noite a tela
     # dizia "desligado" entre o 3º e o 5º minuto (e o envio manual era recusado nesse intervalo)
     limite = max(SEGUNDOS_SEM_SINAL, espera_do_computador(dados, visto) + FOLGA_DO_SINAL)
     if (datetime.now() - visto).total_seconds() > limite:
         return {"disponivel": False, "conectado": False,
-                "erro": f"O computador com o WhatsApp Leads está desligado ou sem internet (último sinal: {visto:%d/%m %H:%M})."}
+                "erro": f"O WhatsApp Leads não está respondendo (último sinal: {visto:%d/%m %H:%M})."}
     return {"disponivel": True, **dados, "erro": ""}
 
 

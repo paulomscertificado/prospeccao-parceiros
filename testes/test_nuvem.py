@@ -1,12 +1,15 @@
 """Testes do modo nuvem (Vercel): trabalhos em etapas, agendador, ponte com o WhatsApp Leads e e-mail no banco.
 Tudo roda neste computador, sem internet."""
 
+import json
+import re
 import zipfile
+from pathlib import Path
 
 import pytest
 from sqlalchemy import delete, select
 
-from app import arquivo_env, base_receita, campanhas, config, mensagens, pesquisa, sdr, trabalhos
+from app import arquivo_env, base_receita, campanhas, conexoes, config, mensagens, pesquisa, sdr, trabalhos
 from app.banco import gravar_config, ler_config, sessao
 from app.integracoes import whatsapp_leads
 from app.leads_servico import criar_lead
@@ -144,7 +147,7 @@ def test_ponte_whatsapp_leva_mensagem_e_traz_resposta(cliente, nuvem, monkeypatc
     with sessao() as db:
         lead, _ = criar_lead(db, {"empresa": "Contábil Ponte Nuvem", "whatsapp": "(81) 99876-0001"}, _admin(db))
         lead_id = lead.id
-        # Computador desligado: o sistema avisa em vez de deixar a mensagem esperando sem prazo
+        # Sem sinal do WhatsApp Leads: o sistema avisa em vez de deixar a mensagem esperando sem prazo
         with pytest.raises(sdr.EnvioRecusado, match="WhatsApp Leads"):
             sdr.enviar_whatsapp_conectado(db, "Olá! Teste da ponte.", _admin(db), lead=lead)
 
@@ -373,3 +376,23 @@ def test_conversa_de_celular_antigo_fica_com_o_9(cliente, nuvem):
         assert db.get(ContatoWhatsApp, "81986660006").nome == "Nome Escolhido"
         assert db.get(ContatoWhatsApp, "8186660006") is None
         assert migrar_conversas_com_nono(db) == 0  # rodar de novo não muda nada
+
+
+def test_avisos_do_whatsapp_leads_fora_do_ar(nuvem):
+    """O WhatsApp Leads roda no servidor (desde 17/11/2026): os avisos falam dele, não de um computador. As palavras
+    "WhatsApp Leads" ficam no texto: com elas, a fila e o Disparar param para todos (campanhas.py)."""
+    with sessao() as db:
+        db.execute(delete(Configuracao).where(Configuracao.chave == "wl_status"))
+        db.commit()
+    assert whatsapp_leads.status(usar_cache=False)["erro"] == "O WhatsApp Leads ainda não se conectou ao sistema."
+    with sessao() as db:
+        gravar_config(db, "wl_status", json.dumps({"conectado": True, "visto_em": "2026-12-01T10:00:00"}))
+        db.commit()
+    base = whatsapp_leads.status(usar_cache=False)
+    assert not base["disponivel"]
+    assert base["erro"] == "O WhatsApp Leads não está respondendo (último sinal: 01/12 10:00)."
+    assert conexoes.situacao("principal", base)["estado"] == "WhatsApp Leads fora do ar"
+    pasta = Path(config.__file__).parent / "templates"
+    for nome in ("whatsapp.html", "conversas.html", "fila.html", "renovacao.html"):
+        texto = (pasta / nome).read_text(encoding="utf-8")
+        assert not re.search(r"computador (do|com o) WhatsApp|Computador desligado", texto), nome
