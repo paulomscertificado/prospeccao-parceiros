@@ -30,6 +30,8 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
 - 22/12/2026, por causa da noite de 21/12, em que o WhatsApp recusou a versão do WhatsApp Leads e dois números pararam:
   - o aviso de número desconectado passou a dizer o motivo e a mandar ler o QR code só quando é isso mesmo. Naquela
     noite ele mandou ler o QR code dos dois números, e eles voltaram sem isso, só com o programa atualizado;
+  - o sistema passou a avisar a MS umas 3 semanas antes de a versão do WhatsApp Leads vencer, para atualizar sem os
+    números pararem;
   - o sininho da fila ("A IA SDR tem mensagens de WhatsApp esperando") deixou de mandar conectar um número que está
     voltando sozinho ou com problema: manda ver a situação dele na tela WhatsApp;
   - o `instalar_sistema.sh` passou a usar o próprio `umask` e a conferir o Caddyfile novo com o usuário do Caddy. Chamado

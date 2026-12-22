@@ -1306,7 +1306,7 @@ permissão, a conta para de enviar na hora.
 | "Avisos saíram sem a arte" (Renovação) | O WhatsApp Leads (no servidor) não conseguiu desenhar a arte. Avise quem cuida do sistema: o motivo aparece em `journalctl -u whatsapp-leads` (o **Google Chrome** do servidor é instalado pelo `instalar_servidor.sh`) |
 | Cliente da Renovação "Sem WhatsApp e sem e-mail" | A planilha não tem celular nem e-mail dele. Corrija o cadastro no sistema da certificadora e importe o relatório de novo |
 | "Sai sozinho depois do WhatsApp desta empresa" | Empresas novas: o e-mail espera o WhatsApp da mesma empresa sair primeiro (o WhatsApp tem prioridade). Não precisa fazer nada |
-| E-mail "[Prospecção MS] ⚠️ ..." | Aviso automático de problema: o próprio e-mail diz o que fazer. Quando resolver, chega o "✅ Resolvido" |
+| E-mail "[Prospecção] ⚠️ ..." | Aviso automático de problema: o próprio e-mail diz o que fazer. Quando resolver, chega o "✅ Resolvido" |
 | (site na internet) "O WhatsApp Leads não está respondendo" ou o selo "WhatsApp Leads fora do ar" | O WhatsApp Leads do servidor não está respondendo: avise quem cuida do sistema (no servidor: `systemctl status whatsapp-leads`). A conferência diária do servidor (07:15) também tenta religar. Não abra o WhatsApp Leads em outro computador |
 | (site na internet) Campanha ou busca parada em "Na fila" | Espere 1 minuto. Se continuar, avise quem cuida do sistema: o relógio do servidor (`prospeccao-relogio`) pode estar parado (veja **Configurações > Integrações > Relógio das filas**) |
 | A IA não escreve as mensagens | Sem a chave da IA, o sistema usa os templates. Veja `docs/configuracao.md` |
@@ -1364,6 +1364,12 @@ a conta bloqueada), uma rotina dá erro 3 vezes seguidas, o banco chega a 80% do
 - **WhatsApp Leads parado:** o aviso ("WhatsApp parado: o WhatsApp Leads não responde") manda avisar quem cuida do
   sistema, para conferir o serviço `whatsapp-leads` no servidor. Não abra o WhatsApp Leads num computador: dois
   ligados disputam os mesmos números.
+- **WhatsApp Leads perto de vencer:** o WhatsApp recusa as versões antigas do WhatsApp Leads, como na noite de
+  21/12/2026, em que dois números pararam. Umas 3 semanas antes da data estimada sai o aviso "O WhatsApp Leads precisa
+  ser atualizado até ...", só para a MS (o Admin Master e os administradores da AR MS), com um lembrete por semana. Até
+  lá tudo deve continuar funcionando, mas a data é uma estimativa: peça logo a atualização a quem cuida do sistema, para
+  ela estar no ar antes desse dia. Se a data chegar, ou se o WhatsApp recusar a versão antes dela, o título passa a
+  dizer "agora": os números podem parar a qualquer hora, e a atualização é urgente.
 - **Caixa de e-mail recusando:** o aviso da caixa de uma pessoa vai para os administradores da marca dela (e para a
   plataforma); o da caixa principal, só para a plataforma.
 - **Tamanho máximo do banco:** se a tela mostrar **500** (valor antigo do plano grátis do Supabase, que ficou gravado
@@ -1378,10 +1384,11 @@ a conta bloqueada), uma rotina dá erro 3 vezes seguidas, o banco chega a 80% do
   os avisos de dentro do sistema também param (eles rodam junto com o relógio): quem avisa é o **vigia do GitHub**,
   porque o `/api/saude` passa a responder 503 (revisão de 05/12/2026).
 
-Vem um lembrete a cada 12 horas enquanto o problema durar e outro e-mail quando volta ao normal. O aviso também aparece
-no sino. Quem recebe: os administradores, ou a lista em **Configurações > Geral > Avisos e LGPD > "Quem recebe os avisos
-de problema"**. Para testar: **Configurações > Integrações > Mandar e-mail de teste do aviso**. Quem é de uma marca vê
-ali só os administradores da marca dele, e o e-mail de teste vai só para eles.
+Vem um lembrete a cada 12 horas (o do WhatsApp Leads perto de vencer, por semana) enquanto o problema durar e outro
+e-mail quando volta ao normal. O aviso também aparece no sino. Quem recebe: os administradores, ou a lista em
+**Configurações > Geral > Avisos e LGPD > "Quem recebe os avisos de problema"**. Para testar: **Configurações >
+Integrações > Mandar e-mail de teste do aviso**. Quem é de uma marca vê ali só os administradores da marca dele, e o
+e-mail de teste vai só para eles.
 
 Testes automáticos: dois cliques em `testar.bat` (não mexe nos seus dados).
 

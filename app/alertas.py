@@ -4,6 +4,8 @@ sem ninguém saber).
 A cada 5 minutos (rotinas.rodada) o sistema confere:
 - o WhatsApp Leads (a ponte, serviço whatsapp-leads do servidor desde 18/11/2026) parado há mais de 15 minutos;
 - número de WhatsApp em uso desconectado há mais de 15 minutos;
+- a versão do WhatsApp Leads perto de ser recusada pelo WhatsApp (desde 22/12/2026; avisa 3 semanas antes, com lembrete
+  por semana, e só para a MS: Admin Master e administradores da AR MS);
 - o banco perto de encher (80% do limite_banco_mb de Configurações > Geral; ele divide o disco do servidor);
 - uma rotina (fila de e-mail, fila do WhatsApp, leitura de respostas...) falhando 3 vezes seguidas;
 - e-mails da fila falhando (5 ou mais na última hora) ou a caixa de envio recusando os e-mails da fila automática há
@@ -56,6 +58,8 @@ COPIAS_FORA_ATRASADAS = timedelta(hours=84)
 REPETIR = timedelta(hours=12)    # lembrete enquanto o problema durar
 ESPERA_PONTE = timedelta(minutes=15)
 ESPERA_NUMERO = timedelta(minutes=15)
+VERSAO_AVISAR_ANTES = timedelta(days=21)  # a versão do WhatsApp Leads vai vencer: avisa 3 semanas antes
+VERSAO_REPETIR = timedelta(days=7)        # e lembra por semana, porque nada parou ainda
 FALHAS_SEGUIDAS = 3
 BURACO_DO_AGENDADOR = timedelta(minutes=30)
 BACKUP_ATRASADO = timedelta(hours=84)  # 3 dias e meio (o fim de semana sem backup não avisa)
@@ -153,6 +157,38 @@ def _numero_desconectado(nome: str, dados: dict) -> tuple[str, str]:
         fazer = ("abrir a tela WhatsApp do sistema e, no cartão deste número, clicar em Conectar com QR code. Se "
                  "aparecer um QR code, ler com o celular desse número.")
     return titulo, f"{numero}{motivo}. {paradas}\n\nO que fazer: {fazer}"
+
+
+def _versao_vencendo(db, status: dict, agora_: datetime) -> dict[str, dict]:
+    """O WhatsApp recusa as versões antigas do WhatsApp Leads sem avisar (em 21/12/2026 os números caíram à noite).
+    Quem estima a data é o WhatsApp Leads ("versao_vence_em", NEONIZE_VENCE_EM no config.py dele), e o aviso acaba
+    quando ele passa a informar a data de uma versão nova. Vale o último status recebido, mesmo com a ponte parada:
+    senão sairia um "resolvido" sem ninguém ter atualizado. Só para a MS, que cuida do programa."""
+    vence = _data_local(status.get("versao_vence_em"))
+    if vence is None or agora_ < vence - VERSAO_AVISAR_ANTES:
+        return {}
+    numeros = (status.get("conexoes") or {}).values()
+    titulo, comeco, quando = "agora", "", "o quanto antes"
+    if any((n or {}).get("motivo") == "versao" for n in numeros):  # o WhatsApp recusou antes do que se estimava
+        prazo = "A de hoje já foi recusada em pelo menos um número: os outros"
+    elif agora_ >= vence:
+        prazo = f"O prazo estimado da versão de hoje era {vence:%d/%m/%Y}: os"
+    else:
+        titulo, quando = f"até {vence:%d/%m}", "antes dessa data"
+        comeco = "Este é um aviso antecipado: nada parou por causa disso.\n\n"
+        prazo = (f"A de hoje deve ser aceita só até {vence:%d/%m/%Y} (estimativa: o WhatsApp não informa a data). "
+                 "Depois disso, os")
+    return {"versao": {
+        "titulo": f"O WhatsApp Leads precisa ser atualizado {titulo}",
+        "texto": f"{comeco}O WhatsApp só aceita versões recentes do WhatsApp Leads, o programa do servidor que mantém "
+        f"os números conectados. {prazo} números podem desconectar a qualquer hora. Se isso acontecer, nenhum "
+        "WhatsApp sai nem chega por eles até a atualização.\n\nO que fazer: pedir a quem cuida do sistema para "
+        f"atualizar o WhatsApp Leads {quando} (passo a passo em whatsapp-leads/docs/arquitetura.md, \"Quando a neonize "
+        "vence\"). Não precisa mexer no celular nem ler o QR code.",
+        "resolvido": ("O WhatsApp Leads foi atualizado", "A versão nova já está no ar. Se alguém pausou ou desligou "
+                      "algum número nesse meio-tempo, ele não volta sozinho: é só clicar em Conectar com QR code no "
+                      "cartão dele, na tela WhatsApp."),
+        "link": "/configuracoes?aba=integracoes#avisos", "repetir": VERSAO_REPETIR, "ar": _ar_ms(db)}}
 
 
 def tamanho_do_banco_mb(db) -> float | None:
@@ -330,6 +366,7 @@ def problemas_agora(db) -> dict[str, dict]:
 
     if config.WHATSAPP_PONTE:
         status = ler_config_json(db, "wl_status", {}) or {}
+        achados.update(_versao_vencendo(db, status, agora_))
         visto = _ler_data(status.get("visto_em"))
         if visto is None or agora_ - visto > ESPERA_PONTE:
             achados["ponte"] = {
@@ -531,16 +568,22 @@ def verificar(db=None) -> dict:
         anterior = estado.get(chave) or {}
         desde = _ler_data(anterior.get("desde")) or _ler_data(p.get("desde")) or agora_
         espera = p.get("espera") or timedelta(0)
+        saiu = anterior.get("saiu", True)  # o último e-mail; se não saiu, tenta de novo em 12 h também no aviso semanal
+        repetir = saiu and p.get("repetir") or REPETIR
         registro = {"titulo": p["titulo"], "texto": p["texto"], "link": p["link"], "desde": desde.isoformat(),
-                    "avisado_em": anterior.get("avisado_em", ""), "ar": p.get("ar"), "todos": p.get("todos", False)}
+                    "avisado_em": anterior.get("avisado_em", ""), "ar": p.get("ar"), "todos": p.get("todos", False),
+                    "resolvido": p.get("resolvido"), "saiu": saiu}
         avisado = _ler_data(registro["avisado_em"])
         if avisado is None and agora_ - desde >= espera:
-            _avisar(db, f"⚠️ {p['titulo']}", p["texto"], p["link"], p.get("ar"), p.get("todos", False))
+            registro["saiu"] = _avisar(db, f"⚠️ {p['titulo']}", p["texto"], p["link"], p.get("ar"),
+                                       p.get("todos", False))
             registro["avisado_em"] = agora_.isoformat()
             feito["novos"] += 1
-        elif avisado is not None and agora_ - avisado >= REPETIR and not chave.startswith(SEM_LEMBRETE):
-            _avisar(db, f"⚠️ Continua: {p['titulo']}", f"Começou há {_duracao(desde, agora_)}.\n\n{p['texto']}", p["link"],
-                    p.get("ar"), p.get("todos", False))
+        elif avisado is not None and agora_ - avisado >= repetir and not chave.startswith(SEM_LEMBRETE):
+            comeco = "O primeiro aviso saiu" if p.get("repetir") else "Começou"  # com ritmo próprio: nada parou ainda
+            registro["saiu"] = _avisar(db, f"⚠️ Continua: {p['titulo']}",
+                                       f"{comeco} há {_duracao(desde, agora_)}.\n\n{p['texto']}", p["link"],
+                                       p.get("ar"), p.get("todos", False))
             registro["avisado_em"] = agora_.isoformat()
             feito["lembretes"] += 1
         estado[chave] = registro
@@ -548,9 +591,11 @@ def verificar(db=None) -> dict:
         anterior = estado.pop(chave)
         if anterior.get("avisado_em") and not chave.startswith(SEM_RESOLVIDO):
             desde = _ler_data(anterior.get("desde")) or agora_
-            _avisar(db, f"✅ Resolvido: {anterior['titulo']}",
-                    f"Voltou ao normal às {agora_:%H:%M} de {agora_:%d/%m} (durou {_duracao(desde, agora_)}).",
-                    anterior.get("link", "/"), anterior.get("ar"), anterior.get("todos", False))
+            titulo, texto = anterior.get("resolvido") or (
+                anterior["titulo"],
+                f"Voltou ao normal às {agora_:%H:%M} de {agora_:%d/%m} (durou {_duracao(desde, agora_)}).")
+            _avisar(db, f"✅ Resolvido: {titulo}", texto, anterior.get("link", "/"), anterior.get("ar"),
+                    anterior.get("todos", False))
             feito["resolvidos"] += 1
     gravar_config(db, ESTADO, estado)
     db.commit()

@@ -188,8 +188,9 @@ número; WhatsApp Leads parado vai para todos os administradores (afeta todas as
 relógio e e-mails da fila vão para a plataforma (Admin Master ou a lista). Caixa de envio recusando a fila automática
 há mais de 1 hora (revisão de 04/12/2026, `alertas.caixa_com_erro`): a caixa de uma pessoa vai para os administradores
 da AR dela (`contas_email._ar_da_conta`), a principal vai para a plataforma. O "resolvido" segue o mesmo caminho.
-API de licenças do Assinador MS parada (26/11/2026, `alertas.conferir_licencas`) é da AR MS: Admin Master (ou a lista)
-e os administradores da AR MS, nunca as outras ARs. No quadro "Problemas abertos agora" (Configurações > Integrações)
+API de licenças do Assinador MS parada (26/11/2026, `alertas.conferir_licencas`) e versão do WhatsApp Leads perto de
+vencer (22/12/2026, `alertas._versao_vencendo`) são da AR MS: Admin Master (ou a lista) e os administradores da AR MS,
+nunca as outras ARs. No quadro "Problemas abertos agora" (Configurações > Integrações)
 quem é de uma AR vê só os da plataforma e os da AR dele (`alertas.ativos(db, ar)`). Em "Recebem" ele vê só os
 administradores da AR dele, e o "Mandar e-mail de teste do aviso" vai só para eles (`admin._recebem_os_avisos`; até a
 revisão de 04/12/2026 a marca via a lista da plataforma ou o e-mail do Admin Master e mandava o teste para eles).

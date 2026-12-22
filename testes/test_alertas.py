@@ -193,6 +193,117 @@ def test_versao_recusada_pelo_whatsapp_no_email_e_no_sininho(cliente, caixa, mon
     assert "✅ Resolvido: WhatsApp desconectado: u-versao" in caixa[-1][1]
 
 
+@pytest.fixture()
+def admins(cliente):
+    """Um administrador da AR MS e um de outra marca, para os avisos que são só da MS. {marca: (id, e-mail)}."""
+    with sessao() as db:
+        ids = {slug: id_ for id_, slug in db.execute(select(Tenant.id, Tenant.slug))}
+        pessoas = {marca: Usuario(nome=f"Admin prazo {marca}", email=f"prazo.{marca}@teste.com.br", perfil="admin",
+                                  senha_hash=resumir_senha(SENHA), tenant_id=ids[marca])
+                   for marca in ("ms", "grupo-certy")}
+        db.add_all(pessoas.values())
+        db.flush()
+        criados = {marca: (p.id, p.email) for marca, p in pessoas.items()}
+    yield criados
+    with sessao() as db:
+        so_eles = [id_ for id_, _ in criados.values()]
+        db.execute(delete(Notificacao).where(Notificacao.usuario_id.in_(so_eles)))
+        db.execute(delete(Usuario).where(Usuario.id.in_(so_eles)))
+
+
+def test_versao_do_whatsapp_leads_perto_de_vencer(cliente, caixa, admins, monkeypatch):
+    """O WhatsApp recusa as versões antigas do WhatsApp Leads sem avisar (21/12/2026). Com a data que ele estima: aviso
+    3 semanas antes, só para a MS, lembrete por semana (não de 12 em 12 h) e "resolvido" quando chega a versão nova."""
+    monkeypatch.setattr(alertas.config, "WHATSAPP_PONTE", True)
+    monkeypatch.setattr(alertas.config, "WHATSAPP_PONTE_TOKEN", "token-prazo")
+    vence = (agora() + timedelta(days=60)).replace(hour=0, minute=0, second=0, microsecond=0)
+    comeca = vence - timedelta(days=21)
+
+    def informa(data, **conexoes):  # pela rota de verdade: o SDR só guarda os campos de api.CAMPOS_STATUS
+        status = {"conectado": True, "conexoes": conexoes, "versao_vence_em": f"{data:%Y-%m-%d}"}
+        assert cliente.post("/api/ponte/troca", headers={"x-token": "token-prazo"},
+                            json={"status": status}).status_code == 200
+
+    def saiu_em(momento) -> list:  # os e-mails deste aviso que saíram na conferência daquele momento
+        antes = len(caixa)
+        _relogio(monkeypatch, momento)
+        alertas.verificar()
+        return [e for e in caixa[antes:] if "O WhatsApp Leads " in e[1]]  # "WhatsApp parado: o WhatsApp Leads..." não
+
+    informa(vence)
+    assert saiu_em(comeca - timedelta(minutes=5)) == []
+    avisos = saiu_em(comeca)
+    with sessao() as db:
+        master = db.execute(select(Usuario.email).where(Usuario.master.is_(True))).scalars().first()
+        no_sino = set(db.execute(select(Notificacao.usuario_id).where(
+            Notificacao.texto == f"⚠️ O WhatsApp Leads precisa ser atualizado até {vence:%d/%m}")).scalars())
+        na_tela = {marca: {p["chave"] for p in alertas.ativos(db, db.get(Usuario, id_).tenant_id)}
+                   for marca, (id_, _) in admins.items()}
+    para = {destino for destino, _, _ in avisos}
+    assert master in para and admins["ms"][1] in para and admins["grupo-certy"][1] not in para
+    assert admins["ms"][0] in no_sino and admins["grupo-certy"][0] not in no_sino
+    assert "versao" in na_tela["ms"] and "versao" not in na_tela["grupo-certy"]
+    _, assunto, corpo = avisos[0]
+    assert assunto == f"[Prospecção] ⚠️ O WhatsApp Leads precisa ser atualizado até {vence:%d/%m}"
+    assert "aviso antecipado" in corpo and f"{vence:%d/%m/%Y} (estimativa" in corpo and "antes dessa data" in corpo
+    # o último sinal da ponte já ficou para trás neste relógio: com ela parada, o aviso não pode virar "resolvido"
+    assert any("WhatsApp parado" in a for _, a, _ in caixa)
+    assert saiu_em(comeca + timedelta(hours=12, minutes=5)) == []
+    lembrete = saiu_em(comeca + timedelta(days=7))
+    assert lembrete and lembrete[0][1].startswith("[Prospecção] ⚠️ Continua: ")
+    assert lembrete[0][2].startswith("O primeiro aviso saiu há 7 dias.")
+    assert saiu_em(comeca + timedelta(days=13, hours=23)) == []  # o próximo, só com mais uma semana inteira
+    # o WhatsApp recusou antes da data estimada: o lembrete não pode dizer que ainda há prazo
+    informa(vence, u9={"motivo": "versao", "estado_codigo": "erro"})
+    _, assunto, corpo = saiu_em(comeca + timedelta(days=14))[0]
+    assert assunto.endswith("O WhatsApp Leads precisa ser atualizado agora")
+    assert "já foi recusada" in corpo and "aviso antecipado" not in corpo and f"{vence:%d/%m}" not in corpo
+    informa(vence, u9={"motivo": "", "estado_codigo": "conectado"})
+    _, assunto, corpo = saiu_em(vence)[0]  # chegou a data e ninguém atualizou
+    assert assunto.endswith("O WhatsApp Leads precisa ser atualizado agora")
+    assert "aviso antecipado" not in corpo and f"era {vence:%d/%m/%Y}" in corpo and "Se isso acontecer" in corpo
+    informa(vence + timedelta(days=60))  # atualizaram: a versão nova vale até outra data
+    _, assunto, corpo = saiu_em(vence + timedelta(days=1))[0]
+    assert assunto == "[Prospecção] ✅ Resolvido: O WhatsApp Leads foi atualizado"  # no sino só sai o título
+    assert "Conectar com QR code" in corpo and "durou" not in corpo  # nada tinha parado
+    assert saiu_em(vence + timedelta(days=2)) == []
+
+
+def test_aviso_semanal_com_o_envio_fora_do_ar_tenta_de_novo_em_12_h(cliente, caixa, monkeypatch):
+    """Esperar o lembrete da semana seguinte tiraria 7 dos 21 dias do prazo."""
+    from app.integracoes import email_smtp
+
+    monkeypatch.setattr(alertas.config, "WHATSAPP_PONTE", True)
+    vence = (agora() + timedelta(days=60)).replace(hour=0, minute=0, second=0, microsecond=0)
+    with sessao() as db:
+        gravar_config(db, "wl_status", {"versao_vence_em": f"{vence:%Y-%m-%d}"})
+
+    def fora_do_ar(*_, **__):
+        raise email_smtp.ErroEmail("fora do ar")
+
+    def avisos_apos(horas) -> int:
+        antes = len(caixa)
+        _relogio(monkeypatch, vence - timedelta(days=21) + timedelta(hours=horas))
+        alertas.verificar()
+        return len([e for e in caixa[antes:] if "O WhatsApp Leads " in e[1]])
+
+    with monkeypatch.context() as m:
+        m.setattr(email_smtp, "enviar", fora_do_ar)
+        assert avisos_apos(0) == 0
+    with sessao() as db:
+        assert "versao" in {p["chave"] for p in alertas.ativos(db)}  # o aviso abriu, só o e-mail não saiu
+    assert avisos_apos(11) == 0 and avisos_apos(12) > 0
+    assert avisos_apos(24) == 0 and avisos_apos(12 + 7 * 24) > 0  # saiu: volta ao ritmo de uma semana
+
+
+@pytest.mark.parametrize("data", [None, "", "sem data", "2099-01-01", "2099-01-01T00:00:00+00:00"])
+def test_versao_sem_data_ou_longe_de_vencer_nao_avisa(cliente, data):
+    """WhatsApp Leads antigo não informa a data."""
+    with sessao() as db:
+        assert alertas._versao_vencendo(db, {"versao_vence_em": data}, agora()) == {}
+        assert alertas._versao_vencendo(db, {}, agora()) == {}
+
+
 def test_rotina_com_erro_seguido_e_emails_falhando(cliente, caixa):
     for _ in range(2):
         alertas.falhou("fila_email", RuntimeError("SMTP recusou a senha"))

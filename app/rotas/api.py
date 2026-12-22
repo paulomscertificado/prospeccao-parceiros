@@ -497,7 +497,8 @@ async def ponte_troca(request: Request):
 
 CAMPOS_STATUS = ("conectado", "tipo", "estado", "numero", "enviadas_hoje", "limite_diario", "dentro_do_horario",
                  "horario", "estado_codigo", "erro", "qr", "regras", "conexoes",
-                 "espera")  # de quantos em quantos segundos o computador dá sinal (1 min de dia, 5 min à noite)
+                 "espera",  # de quantos em quantos segundos o computador dá sinal (1 min de dia, 5 min à noite)
+                 "versao_vence_em")  # até quando o WhatsApp deve aceitar a versão dele (alertas._versao_vencendo)
 
 
 STATUS_IGUAL_SEG = 50  # status igual ao gravado: só grava de novo (para o "visto_em") depois disto

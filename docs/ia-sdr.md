@@ -978,6 +978,17 @@ para editar ou refazer campanha."
   pausar nem desligar o número. O sininho da fila, para o dono do número, segue a mesma regra
   (`campanhas._avisar_para_conectar`). Testes: `testes/test_alertas.py`, `testes/test_revisao_sdr_a1.py`
   (caixa recusando) e `testes/test_revisao_sdr_a2.py` (textos do servidor e relógio parado).
+- **Versão do WhatsApp Leads perto de vencer (22/12/2026).** O WhatsApp recusa as versões antigas da biblioteca do
+  WhatsApp Leads sem informar a data (em 21/12/2026 dois números pararam à noite). O WhatsApp Leads estima até quando a
+  dele vale e manda na ponte (`versao_vence_em` no status, AAAA-MM-DD; o cálculo e a data ficam no `app/config.py` de
+  lá). A partir de 3 semanas antes (`VERSAO_AVISAR_ANTES`), `alertas._versao_vencendo` abre a chave `versao`: "O
+  WhatsApp Leads precisa ser atualizado até dd/mm" e, chegando a data ou com a versão já recusada em algum número
+  (`motivo` = `versao`), "... agora". Lembrete por semana (`VERSAO_REPETIR`; se o e-mail não saiu, nova tentativa em
+  12 h) e "✅ Resolvido: O WhatsApp Leads foi atualizado" quando chega a data de uma versão nova. Um problema pode ter o
+  próprio ritmo de lembrete (`"repetir"`) e o próprio título e texto do "✅ Resolvido" (`"resolvido"`). Vale o último
+  status recebido, mesmo com a ponte parada. Vai só para a MS (`ar` = AR MS). Sem o campo (WhatsApp Leads antigo) não
+  avisa. A ponte só guarda os campos de `CAMPOS_STATUS` (`app/rotas/api.py`): campo novo no status entra lá também.
+  Testes: `testes/test_alertas.py`.
 - **API de licenças do Assinador MS (26/11/2026).** O Assinador MS virou produto com conta e licença, conferidas pela
   API `assinador-ms/api_licencas` (serviço `assinador-licencas`, 127.0.0.1:8040, no MESMO servidor). A cada 5 minutos
   `alertas.verificar` chama `conferir_licencas`: `GET config.LICENCAS_READY_URL` (padrão na nuvem
