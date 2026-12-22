@@ -1848,7 +1848,8 @@ def _ja_comecou():
 
 
 def _avisar_para_conectar(db, lead: Lead, tarefa: Tarefa) -> None:
-    """A IA SDR tem mensagem para sair, mas o responsável não conectou o WhatsApp: avisa uma vez por dia."""
+    """A IA SDR tem mensagem para sair, mas o responsável está sem WhatsApp conectado: avisa uma vez por dia. Número que
+    está voltando sozinho ou com problema: manda ver a situação, porque conectar de novo não resolve."""
     from . import conexoes
     from .banco import gravar_config
     from .modelos import Notificacao
@@ -1860,8 +1861,13 @@ def _avisar_para_conectar(db, lead: Lead, tarefa: Tarefa) -> None:
     if ler_config(db, chave) == date.today().isoformat():
         return
     gravar_config(db, chave, date.today().isoformat())
+    # o que a tela mostra em Meu WhatsApp: o número próprio ou, para o dono dele, o principal
+    dele = conexoes.minha(db, quem) or next((c for c in conexoes.todas(db) if c.dono_id == quem.id), None)
+    estado = conexoes.situacao(dele.id).get("estado_codigo") if dele else ""
+    so_ver = estado in ("conectando", "iniciando", "erro")
+    fazer = "o seu número não está conectado agora. Veja a situação dele" if so_ver else "conecte o seu número"
     db.add(Notificacao(usuario_id=quem.id, link="/whatsapp",
-                       texto="A IA SDR tem mensagens de WhatsApp esperando: conecte o seu número em WhatsApp > Meu WhatsApp."))
+                       texto=f"A IA SDR tem mensagens de WhatsApp esperando: {fazer} em WhatsApp > Meu WhatsApp."))
 
 
 def finalizar_cadencias(db) -> int:

@@ -972,7 +972,11 @@ para editar ou refazer campanha."
   `alertas_estado` (config JSON): 1 e-mail por problema, lembrete a cada 12 h, "✅ Resolvido" quando some. Vai para
   `alertas_emails` ou os administradores, e também para o sino. Tela: Configurações > Integrações > "Avisos de problema
   por e-mail" (com e-mail de teste, `POST /configuracoes/alertas/teste`; mostra também a última rodada do relógio e a
-  última vez que a cópia foi para o Google Drive). Testes: `testes/test_alertas.py`, `testes/test_revisao_sdr_a1.py`
+  última vez que a cópia foi para o Google Drive). Desde 22/12/2026 o aviso de número desconectado diz o motivo que o
+  WhatsApp Leads informa (`_numero_desconectado`) e só manda ler o QR code quando é isso mesmo: número voltando sozinho
+  = esperar; `motivo` = `versao` (o WhatsApp recusou a versão do WhatsApp Leads) = pedir a atualização do programa, sem
+  pausar nem desligar o número. O sininho da fila, para o dono do número, segue a mesma regra
+  (`campanhas._avisar_para_conectar`). Testes: `testes/test_alertas.py`, `testes/test_revisao_sdr_a1.py`
   (caixa recusando) e `testes/test_revisao_sdr_a2.py` (textos do servidor e relógio parado).
 - **API de licenças do Assinador MS (26/11/2026).** O Assinador MS virou produto com conta e licença, conferidas pela
   API `assinador-ms/api_licencas` (serviço `assinador-licencas`, 127.0.0.1:8040, no MESMO servidor). A cada 5 minutos

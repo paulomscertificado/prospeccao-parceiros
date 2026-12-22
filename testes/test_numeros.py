@@ -136,6 +136,35 @@ def test_ia_sdr_envia_pelo_numero_do_responsavel(cliente, nuvem, monkeypatch):
         assert item.conexao == f"u{fid}" and item.texto == "Olá, Flávia!"
 
 
+@pytest.mark.parametrize("numero, estado, resolve", [
+    ("proprio", "conectando", False), ("proprio", "iniciando", False), ("proprio", "erro", False),
+    ("proprio", "desconectado", True), ("principal", "erro", False), ("principal", "desconectado", True),
+    ("nenhum", "", True),
+])
+def test_sininho_da_fila_so_manda_conectar_quando_resolve(cliente, nuvem, numero, estado, resolve):
+    """Número voltando sozinho ou com problema (em 21/12/2026, a versão recusada): conectar de novo não resolve. Vale
+    para o que a tela mostra em Meu WhatsApp: o número próprio ou, para o dono dele, o principal."""
+    vid = _usuario(f"sino.{numero}.{estado}@teste.com.br", "vendedor", "Sônia do Sininho")
+    situacoes = {"principal": {"conectado": True, "estado_codigo": "conectado"}}
+    if numero != "nenhum":
+        situacoes["principal" if numero == "principal" else f"u{vid}"] = {"conectado": False, "estado_codigo": estado}
+    _status_ponte(cliente, situacoes)
+    with sessao() as db:
+        principal = conexoes.garantir_principal(db)
+        dono_de_antes = principal.dono_id
+        if numero == "proprio":
+            conexoes.minha(db, db.get(Usuario, vid), criar=True)
+        elif numero == "principal":
+            principal.dono_id = vid
+        db.flush()
+        campanhas._avisar_para_conectar(db, None, Tarefa(usuario_id=vid))
+        principal.dono_id = dono_de_antes
+        db.flush()
+        avisos = db.execute(select(Notificacao.texto).where(Notificacao.usuario_id == vid)).scalars().all()
+    assert len(avisos) == 1
+    assert ("conecte o seu número" in avisos[0], "Veja a situação dele" in avisos[0]) == (resolve, not resolve)
+
+
 def test_numero_compartilhado_serve_para_quem_nao_tem_numero(cliente, nuvem):
     vid = _usuario("vend4@teste.com.br", "vendedor", "Valter Vendedor")
     _status_ponte(cliente, {"principal": {"conectado": True, "estado_codigo": "conectado"}})

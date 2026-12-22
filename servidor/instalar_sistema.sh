@@ -10,6 +10,7 @@
 # WhatsApp Leads pela primeira vez. Os dois só ligam na virada, depois que o computador da MS parou os dele; senão
 # o mesmo envio sairia duas vezes e o mesmo número do WhatsApp ficaria ligado em dois lugares.
 set -euo pipefail
+umask 022   # os serviços leem o que o roteiro cria, seja qual for o umask de quem chama (21/12/2026: ver o passo 5)
 DOMINIO=${1:?Informe o endereço do sistema, ex.: sistema.mscertificados.com.br}
 shift
 ANTIGOS=("$@")   # endereços de antes (18/11/2026: o nome do servidor na Hostinger): levam para o novo, mantendo o caminho
@@ -94,12 +95,14 @@ for antigo in "${ANTIGOS[@]}"; do   # cada endereço antigo leva para o novo, ma
     printf '\n%s {\n\tredir https://%s{uri} 307\n}\n' "$antigo" "$DOMINIO" >> /etc/caddy/Caddyfile.novo
 done
 install -d -o caddy -g caddy /var/log/caddy
+# registro criado pelo root (um validate rodado à mão, por exemplo) volta para o Caddy, que não conseguia abrir e não
+# ligava (17/11/2026, 1ª instalação)
+chown -R caddy:caddy /var/log/caddy
 install -d /etc/caddy/extras   # o Caddyfile importa /etc/caddy/extras/*.caddy (assinador-ms/servidor/instalar.sh põe o dele)
 CADDY_OK=1
-caddy validate --config /etc/caddy/Caddyfile.novo --adapter caddyfile >/dev/null || CADDY_OK=0
-# o validate roda como root e cria o arquivo de registro como root: o Caddy (usuário caddy) não conseguia abrir
-# e não ligava (17/11/2026, 1ª instalação)
-chown -R caddy:caddy /var/log/caddy
+# Confere com o usuário do Caddy, que é quem lê o arquivo no ar. Em 21/12/2026 o roteiro foi chamado com umask 077: o
+# root lia o Caddyfile novo, o Caddy não, e o site ficou 35 s fora do ar.
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile.novo --adapter caddyfile >/dev/null || CADDY_OK=0
 if [ "$CADDY_OK" = 0 ]; then
     rm -f /etc/caddy/Caddyfile.novo
     echo "ERRO no Caddyfile novo (acima): o Caddy segue com o de antes, sem mudança, e o site não foi reiniciado."

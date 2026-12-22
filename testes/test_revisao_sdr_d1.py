@@ -469,15 +469,28 @@ def test_instalar_sistema_recusa_endereco_estranho_antes_de_mexer_em_etc(tmp_pat
     assert rodar("sistema.exemplo.com.br", "srv1.exemplo-hospedagem.cloud").returncode == 0
 
 
+def test_instalar_sistema_nao_depende_do_umask_de_quem_chama(tmp_path):
+    """21/12/2026: chamado com umask 077, o roteiro deixou o Caddyfile e as bibliotecas fechados para os serviços."""
+    roteiro = (SERVIDOR / "instalar_sistema.sh").read_text(encoding="utf-8")
+    comeco = tmp_path / "comeco.sh"
+    comeco.write_bytes((roteiro[:roteiro.index("[ -s /etc/prospeccao/senha_postgres ]")] + "umask\n").encode("utf-8"))
+    r = subprocess.run([_bash(), "-c", 'umask 077; umask; bash "$0" sistema.exemplo.com.br', comeco.as_posix()],
+                       capture_output=True, text=True, encoding="utf-8")
+    assert (r.returncode, r.stdout.split()) == (0, ["0077", "0022"]), r.stderr
+
+
 def test_instalar_sistema_confere_o_caddyfile_novo_antes_de_trocar():
     roteiro = (SERVIDOR / "instalar_sistema.sh").read_text(encoding="utf-8")
     assert not re.search(r">>?\s*/etc/caddy/Caddyfile\s*$", roteiro, re.M)  # nada grava direto no do ar
-    validar = roteiro.index("caddy validate --config /etc/caddy/Caddyfile.novo")
+    # quem confere é o usuário que lê o do ar (21/12/2026: o root lia um arquivo que o Caddy não conseguia abrir)
+    validar = roteiro.index("\nsudo -u caddy caddy validate --config /etc/caddy/Caddyfile.novo")
+    assert roteiro.count("caddy validate --") == 1
     trocar = roteiro.index("mv -f /etc/caddy/Caddyfile.novo /etc/caddy/Caddyfile")
     assert roteiro.index("> /etc/caddy/Caddyfile.novo") < validar < trocar < roteiro.index("systemctl reload caddy")
     erro = roteiro.index('if [ "$CADDY_OK" = 0 ]; then')
     assert validar < erro < trocar and "exit 1" in roteiro[erro:trocar]
-    assert roteiro.index("chown -R caddy:caddy /var/log/caddy") < erro  # o registro volta para o Caddy mesmo com erro
+    # o registro volta para o Caddy antes da conferência (senão ela falharia por ele) e, assim, mesmo com erro
+    assert roteiro.index("chown -R caddy:caddy /var/log/caddy") < validar
 
 
 def test_instalar_sistema_termina_com_erro_se_o_site_nao_voltar():

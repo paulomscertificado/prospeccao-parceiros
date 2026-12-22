@@ -125,6 +125,36 @@ def _nomes_dos_numeros(db) -> dict[str, str]:
     return {c.id: c.nome or c.id for c in db.execute(select(ConexaoWhatsApp)).scalars()}
 
 
+def _numero_desconectado(nome: str, dados: dict) -> tuple[str, str]:
+    """(título, texto) do aviso de um número desconectado, com o motivo que o WhatsApp Leads informa. Só manda ler o QR
+    code quando é isso mesmo: em 21/12/2026 o WhatsApp deixou de aceitar a versão do programa, e o aviso mandou ler o QR
+    code de dois números que voltaram sozinhos depois da atualização."""
+    titulo, situacao = f"WhatsApp desconectado: {nome}", dados.get("estado_codigo") or "desconectado"
+    numero = f"O número \"{nome}\" está desconectado"
+    paradas = "As mensagens deste número ficam paradas até ele voltar."
+    motivo = f". Motivo: {str(dados['erro']).rstrip('.')}" if dados.get("erro") else ""
+    if dados.get("motivo") == "versao":
+        return f"{titulo} (programa desatualizado)", (
+            f"{numero} porque o WhatsApp deixou de aceitar a versão do WhatsApp Leads, o programa do servidor que "
+            f"mantém os números conectados. O problema não é no celular, e ler o QR code não resolve. {paradas}\n\n"
+            "O que fazer: avisar quem cuida do sistema para atualizar o WhatsApp Leads (passo a passo em "
+            "whatsapp-leads/docs/arquitetura.md, \"Quando a neonize vence\"). Até lá, não clicar em Pausar, Desligar "
+            "nem Remover na tela WhatsApp: depois da atualização, o número volta sozinho (se ele tinha sido desligado, "
+            "será preciso ler o QR code).")
+    if situacao in ("conectando", "iniciando"):
+        fazer = ("esperar, porque o sistema tenta de novo sozinho. Não precisa ler o QR code. Se o número não voltar "
+                 "em 1 hora, avisar quem cuida do sistema para conferir o registro do WhatsApp Leads no servidor "
+                 "(journalctl -u whatsapp-leads -n 50).")
+        motivo = motivo or ": a conexão caiu e ainda não voltou"
+    elif situacao == "erro":
+        fazer = ("seguir o que diz o motivo. Se ele não disser o que fazer, avisar quem cuida do sistema antes de "
+                 "desligar o número ou de ler o QR code de novo.")
+    else:  # pausado, desligado, tirado pelo celular ou com o QR code esperando a leitura
+        fazer = ("abrir a tela WhatsApp do sistema e, no cartão deste número, clicar em Conectar com QR code. Se "
+                 "aparecer um QR code, ler com o celular desse número.")
+    return titulo, f"{numero}{motivo}. {paradas}\n\nO que fazer: {fazer}"
+
+
 def tamanho_do_banco_mb(db) -> float | None:
     if db.get_bind().dialect.name != "postgresql":
         return None
@@ -327,13 +357,10 @@ def problemas_agora(db) -> dict[str, dict]:
             for id_conexao in sorted(vigiados):
                 dados = listados.get(id_conexao) or {}
                 if not dados.get("conectado"):
-                    nome = nomes.get(id_conexao, id_conexao)
+                    titulo, texto = _numero_desconectado(nomes.get(id_conexao, id_conexao), dados)
                     achados[f"numero:{id_conexao}"] = {
-                        "titulo": f"WhatsApp desconectado: {nome}",
-                        "texto": (f"O número \"{nome}\" está desconectado ({(dados or {}).get('estado') or 'sem conexão'}). "
-                                  "As mensagens dele ficam paradas até ele voltar.\n\nO que fazer: abrir o WhatsApp > "
-                                  "Meu WhatsApp no sistema e ler o QR code de novo com o celular desse número."),
-                        "link": "/whatsapp", "espera": ESPERA_NUMERO, "ar": ar_do_numero.get(id_conexao)}
+                        "titulo": titulo, "texto": texto, "link": "/whatsapp", "espera": ESPERA_NUMERO,
+                        "ar": ar_do_numero.get(id_conexao)}
             pausa = ler_config_int(db, "pausa_frios_sair", 0)
             for id_conexao in sorted(em_uso) if pausa else []:
                 if mensagens.pedidos_para_sair_hoje(db, id_conexao) >= pausa:

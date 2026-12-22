@@ -133,6 +133,66 @@ def test_numero_desconectado_espera_15_minutos(cliente, caixa, monkeypatch):
         assert "numero:u-aviso" not in problemas
 
 
+RECUSADA = {"conectado": False, "estado": "Com problema", "estado_codigo": "erro", "motivo": "versao",
+            "erro": "o WhatsApp deixou de aceitar a versão deste programa (o WhatsApp Leads)"}
+MANDA_CONECTAR = "clicar em Conectar com QR code"
+
+
+@pytest.mark.parametrize("dados, tem, nao_tem", [
+    (RECUSADA,
+     ["ler o QR code não resolve", "atualizar o WhatsApp Leads", "não clicar em Pausar, Desligar nem Remover",
+      "volta sozinho"], [MANDA_CONECTAR]),
+    ({"estado": "Conectando...", "estado_codigo": "conectando"},
+     ["a conexão caiu e ainda não voltou", "tenta de novo sozinho", "Não precisa ler o QR code"], [MANDA_CONECTAR]),
+    ({"estado": "Com problema", "estado_codigo": "erro", "erro": "o WhatsApp bloqueou este número. Pare os envios."},
+     ["Motivo: o WhatsApp bloqueou este número. Pare os envios. As mensagens", "seguir o que diz o motivo"],
+     [MANDA_CONECTAR]),
+    ({"estado": "Desconectado", "estado_codigo": "desconectado", "erro": "o WhatsApp foi desligado pelo celular"},
+     ["Motivo: o WhatsApp foi desligado pelo celular. As mensagens", "no cartão deste número, " + MANDA_CONECTAR], []),
+    ({"estado": "Desconectado", "estado_codigo": "desconectado", "erro": ""},
+     ["está desconectado. As mensagens", MANDA_CONECTAR], ["Motivo"]),
+    ({"estado": "Aguardando leitura do QR code", "estado_codigo": "aguardando_qr"}, [MANDA_CONECTAR], ["Motivo"]),
+    ({}, ["está desconectado. As mensagens", MANDA_CONECTAR], ["Motivo", "None"]),  # versão antiga do WhatsApp Leads
+], ids=["versao", "conectando", "bloqueado", "desligado_no_celular", "pausado", "qr_code", "sem_dados"])
+def test_numero_desconectado_diz_o_motivo_certo(dados, tem, nao_tem):
+    """E só manda ler o QR code quando é isso mesmo."""
+    titulo, texto = alertas._numero_desconectado("WhatsApp de Teste", {"conectado": False, **dados})
+    assert titulo.startswith("WhatsApp desconectado: WhatsApp de Teste")
+    assert ("programa desatualizado" in titulo) == (dados.get("motivo") == "versao")
+    assert texto.startswith('O número "WhatsApp de Teste" está desconectado') and texto.count("O que fazer: ") == 1
+    assert [t for t in tem if t not in texto] == [] and [t for t in nao_tem if t in texto] == [] and ".." not in texto
+
+
+def test_versao_recusada_pelo_whatsapp_no_email_e_no_sininho(cliente, caixa, monkeypatch):
+    """21/12/2026: o WhatsApp deixou de aceitar a versão do programa, e o aviso mandou ler o QR code sem precisar."""
+    monkeypatch.setattr(alertas.config, "WHATSAPP_PONTE", True)
+    inicio = agora()
+
+    def situacao(minutos, dados):
+        momento = inicio + timedelta(minutes=minutos)
+        with sessao() as db:
+            gravar_config(db, "wl_status", {"conectado": True, "visto_em": momento.isoformat(),
+                                            "conexoes": {"principal": {"conectado": True},
+                                                         "u-aviso": {"conectado": True}, "u-versao": dados}})
+        _relogio(monkeypatch, momento)
+        return alertas.verificar()
+
+    with sessao() as db:
+        lead = Lead(empresa="Aviso Versao Ltda", whatsapp="81973000002")
+        db.add(lead)
+        db.flush()
+        db.add(Mensagem(lead_id=lead.id, canal="whatsapp", corpo="Oi", status="enviada", direcao="saida",
+                        conexao="u-versao", criado_em=inicio - timedelta(days=1)))
+    assert situacao(0, RECUSADA)["novos"] == 0 and situacao(16, RECUSADA)["novos"] == 1
+    _, assunto, corpo = caixa[-1]
+    assert assunto.endswith("⚠️ WhatsApp desconectado: u-versao (programa desatualizado)")
+    assert "ler o QR code não resolve" in corpo and MANDA_CONECTAR not in corpo and "/whatsapp" in corpo
+    with sessao() as db:
+        assert db.execute(select(Notificacao).where(Notificacao.texto.like("%u-versao (programa desat%"))).first()
+    assert situacao(17, {"conectado": True})["resolvidos"] == 1
+    assert "✅ Resolvido: WhatsApp desconectado: u-versao" in caixa[-1][1]
+
+
 def test_rotina_com_erro_seguido_e_emails_falhando(cliente, caixa):
     for _ in range(2):
         alertas.falhou("fila_email", RuntimeError("SMTP recusou a senha"))
