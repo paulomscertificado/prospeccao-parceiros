@@ -34,3 +34,7 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
     voltando sozinho ou com problema: manda ver a situação dele na tela WhatsApp;
   - o `instalar_sistema.sh` passou a usar o próprio `umask` e a conferir o Caddyfile novo com o usuário do Caddy. Chamado
     com `umask 077`, ele tinha deixado o arquivo fechado para o Caddy, e o site ficou uns 35 s fora do ar.
+- 22/12/2026: o projeto ganhou o SDR Core (`.claude/agents/sdr-core.md`), agente comercial do Claude Code para todas as
+  marcas, feito a partir da especificação de `<responsável>` (16 seções). A última seção, do administrador da
+  plataforma, chegou cortada e foi completada com o que o Painel master faz hoje. Foi testado em 20 conversas de marcas
+  diferentes: pedido sem marca, preço sem tabela, lead de outra marca, troca de marca no meio e pedido para parar.

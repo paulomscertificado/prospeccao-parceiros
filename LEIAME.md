@@ -146,9 +146,9 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
 | Relatórios e exportação | **Relatórios** (PDF, Excel, CSV). Texto que começa com =, +, - ou @ sai como texto, nunca como fórmula (no CSV aparece com um apóstrofo na frente) |
 | Perguntar sobre o negócio | **IA Comercial** (perguntas prontas funcionam mesmo sem IA). "Quais clientes precisam renovar?" mostra os da Renovação só para quem abre a tela Renovação, e os do módulo Vendas como na tela Vencimentos |
 
-**Vendas, Vencimentos, Comissões e a Agenda ficam ocultos** no menu e no Dashboard (a Agenda: Configurações > Geral >
-Menu > "Mostrar a Agenda de prospecção"). Para mostrar de novo: Configurações > Geral > Menu > ligue
-"Mostrar Vendas, Vencimentos e Comissões" > Salvar alterações.
+**Vendas, Vencimentos, Comissões e a Agenda ficam ocultos** no menu e no Dashboard. Quem mostra é o admin master, marca
+por marca, em **Painel master > Módulos de cada AR**: marque "Vendas, Vencimentos e Comissões" ou "Agenda de
+prospecção" e salve. O administrador de uma marca não vê essas opções nas Configurações.
 
 ### Como criar uma campanha
 1. **Prospecção** → busque a cidade (ou **Leads** → filtre os leads).

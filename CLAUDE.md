@@ -50,6 +50,9 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   `preparar_migracao.py` (`--da-copia` monta as configurações de um servidor novo pela cópia das chaves).
 - `docs/`: `migracao-hostinger.md` (servidor e publicação), `manutencao-servidor.md`, `arquitetura.md`,
   `white-label.md`, `ia-sdr.md`, `renovacao.md`, `whatsapp-oficial.md`, `permissoes.md`, `historico.md`.
+- `.claude/agents/sdr-core.md`: o SDR Core, agente comercial do Claude Code (só lê): escreve campanhas, mensagens e
+  respostas para uma marca por vez ("use o sdr-core para o Grupo Certy..."). Não é a IA SDR do sistema (`app/sdr.py`).
+  Mudou uma tela, regra ou cadência que a seção 12 dele cita? Mude nele junto.
 - Raiz: `.bat`/`.py` de uso no computador (instalar, iniciar, testar, backup, importar...); `api/index.py` e
   `vercel.json` (a Vercel só redireciona o endereço antigo); `.github/workflows/vigia.yml`; `docker-compose.yml` (forma
   alternativa de instalar, que a produção não usa).
