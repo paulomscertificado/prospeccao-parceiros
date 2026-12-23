@@ -46,7 +46,7 @@ Cadastro manual                      ─┘        │
                                                ▼
                        Parceiro (EM ATIVAÇÃO) → 1ª venda → ATIVO → indicações (portal)
                                                ▼
-              Venda → comissão (regra do parceiro ou do produto) → certificado → alertas 90/60/30/15/7 dias
+              Venda → comissão (regra do parceiro ou do produto) → certificado → alertas 90/60/30/15/7 dias (ou os da marca)
                                                ▼
                          Tarefa de renovação → nova venda (renovação) → receita recorrente
 ```

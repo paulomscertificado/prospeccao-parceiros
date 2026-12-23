@@ -130,7 +130,8 @@ Pedido de `<responsável>` em 16/11/2026: "que continue fazendo essa campanha ma
 - **Modelos** (tabela `modelos_whatsapp_oficial`, `modelos.ModeloWhatsAppOficial`, por conta/AR): dois, categoria
   **utilidade** (`UTILITY`; a Meta pode mudar para marketing: `categoria_meta`), idioma `pt_BR`:
   `aviso_vencimento_certificado_arte` (cabeçalho IMAGEM) e `aviso_vencimento_certificado` (só texto; vale para todos e é
-  o que precisa estar aprovado para ligar). Corpo (`whatsapp_oficial.corpo_renovacao`, com o nome da marca da AR):
+  o que precisa estar aprovado para ligar). Corpo (`whatsapp_oficial.corpo_renovacao`, com o nome da marca da AR e a
+  preposição dela: "Aqui é da MS Certificação Digital", "Aqui é do Grupo Certy"; `marca.frase`):
   `{{1}}` primeiro nome do contato, `{{2}}` o certificado ("e-CNPJ A1 em nome de ...") ou a lista numa linha, `{{3}}` o
   vencimento ("21/11/2026 (faltam 5 dias)"); valores sem quebra de linha (`renovacao.valores_do_modelo`, os
   certificados da onda do aviso: `certificados_do_aviso`). Rodapé "Para não receber estes avisos, toque em Parar
@@ -146,28 +147,38 @@ Pedido de `<responsável>` em 16/11/2026: "que continue fazendo essa campanha ma
   com a arte de exemplo; os botões do exemplo não fazem nada.
 - **Ligar** (tela Renovação, quadro 4, só quem escolhe o número: `campanhas.escolher_numero`): "Enviar o WhatsApp dos
   avisos pela API oficial da Meta" grava `renov_envio_oficial` e marca `Campanha.envio_oficial` nas campanhas de
-  renovação em andamento (`renovacao.aplicar_envio_oficial`; campanha nova já nasce com ele em `criar_campanha`). Só
+  renovação em andamento da marca da tela (`renovacao.aplicar_envio_oficial`; fora das marcas, nas da MS; campanha nova já
+  nasce com ele em `criar_campanha`). Só
   liga com `whatsapp_oficial.falta_para_renovacao(ar) == ""` (conta com token, testada, com a chave secreta do app,
   sem a qual o webhook recusa as respostas e os botões, e o modelo só de texto aprovado; o token e a chave que não dá
   mais para ler contam como faltando, e a tela pede de novo). Desligar volta para o QR code.
 - **Fila** (`whatsapp_oficial.processar_fila`, passo `fila_whatsapp_oficial` do relógio, até `POR_RODADA` = 5 avisos por
   minuto): toques pendentes de WhatsApp das campanhas com `envio_oficial`, no horário da AR e da Renovação (segunda a
   sexta, sem feriados), até `DIAS_ATRASO_AUTOMATICO` de atraso, um aviso por vez para cada empresa
-  (`_toque_anterior_pendente`) e nunca dois WhatsApps automáticos em menos de 20 h. Valem opt-out, controle de
+  (`_toque_anterior_pendente`) e nunca dois WhatsApps automáticos em menos de 20 h. A vez reveza entre as marcas, e cada
+  uma tem a sua parte da lista da rodada, como nas outras filas (`revezamento:whatsapp_oficial`; `docs/white-label.md`,
+  "Fila justa"). Valem opt-out, controle de
   frequência e o limite da campanha (`mensagens.bloqueio_de_envio` sem número); o teto de contatos frios e os limites
   por número são do QR code e não valem (o limite é o da Meta: 2.000 conversas por dia no número da MS). A fila do QR
   code (`campanhas.processar_fila_whatsapp`) pula essas campanhas (`Campanha.envio_oficial.is_not(True)`); o clique
   ("Enviar" da Minha fila, "Disparar campanha") também sai pela API (`campanhas._enviar_toque`, `disparar`). A Meta
   recusou um aviso: tenta de novo depois de `NOVA_TENTATIVA_MIN` (30 min), também o de um dia anterior (antes só o de
   hoje era remarcado, e o de ontem voltava a cada minuto); o que perdeu a hora há mais de `DIAS_ATRASO_AUTOMATICO`
-  volta para essa hora e espera o clique, como os outros atrasados (revisão de 04/12/2026). Problema da conta: a
-  rodada para.
+  volta para essa hora e espera o clique, como os outros atrasados (revisão de 04/12/2026). Problema da conta
+  (`problema_da_conta`: não está pronta, ou um erro da Meta que vale para a conta toda, em `CODIGOS_DA_CONTA`: token,
+  bloqueio, número, pagamento, limite de envio): os avisos daquela marca esperam com a mesma hora marcada e tentam na
+  rodada seguinte; os das outras saem. Sem conexão com a Meta, um aviso de cada marca tenta por rodada, e o que tentou
+  volta depois de 30 min. Erro inesperado num aviso: a marca dele para nesta rodada e ele tenta de novo depois de 30 min.
+  Com 3 seguidos na mesma marca, sem nenhum aviso dela ter saído, o Admin Master e os administradores dela recebem o
+  "Erro repetido" (`alertas.da_marca`; a rodada em que nenhum aviso tentou sair não conta), até um sair. Se ela passa 3
+  dias sem nenhum tentar, o problema some da lista sem o "Resolvido". Cada aviso tratado é gravado na hora: o erro no
+  seguinte não desfaz o que já saiu.
   Registro: `Mensagem` com `modo="oficial"`, `status="enviada"`, `id_externo` = wamid (a situação entregue/lida/falhou
   chega pelo webhook), `conexao="oficial:<phone_number_id>"` (Oportunidades mostra "WhatsApp oficial (API da Meta)") e o
   texto preenchido com os botões.
 - **Arte** (`whatsapp_oficial.arte_do_envio`): com o modelo com a arte aprovado e a arte do aviso cabendo
   (`renovacao.arte_do_toque`: AR MS, um certificado), o sistema pede ao WhatsApp Leads um comando
-  `desenhar_arte` (`comandos_whatsapp`, coluna nova `tarefa_id`; até `ARTES_POR_RODADA` por rodada). O WhatsApp Leads
+  `desenhar_arte` (`comandos_whatsapp`, coluna nova `tarefa_id`; até `ARTES_POR_RODADA` de cada marca por rodada). O WhatsApp Leads
   desenha (`ponte_nuvem._arte_pedida`) e devolve em `POST /api/ponte/arte-pedido/{id}` (senha da ponte; vira
   `artes_aviso` com `ponte_id=0`, que o e-mail do mesmo aviso também usa). A rodada seguinte sobe a arte para a Meta
   (`subir_midia`, `POST /{phone_number_id}/media`) e manda o modelo com ela. Sem a arte em `ESPERA_DA_ARTE_MIN` (15 min)
@@ -208,8 +219,9 @@ Pedido de `<responsável>` em 16/11/2026: "que continue fazendo essa campanha ma
   API Oficial mostra o calendário, a escolha e a confirmação. Teste: Configurações > WhatsApp > "Testar o calendário"
   (`/whatsapp/oficial/calendario/teste`; a Meta só entrega para quem escreveu ao número nas últimas 24 h, erro 131047),
   que confirma com "[TESTE]" e não marca reunião. Testes: `testes/test_agenda_renovacao.py`.
-- **Testes**: `testes/test_whatsapp_oficial_renovacao.py` (Meta imitada) e, no WhatsApp Leads,
-  `testes/teste_ponta_a_ponta.py` (pedido `desenhar_arte`).
+- **Testes**: `testes/test_whatsapp_oficial_renovacao.py` (Meta imitada), `testes/test_marcas_prazos_e_filas.py` (as
+  campanhas, a vez e o problema da conta de cada marca) e, no WhatsApp Leads, `testes/teste_ponta_a_ponta.py` (pedido
+  `desenhar_arte`).
 - **Mensagem de teste da tela** (22/11/2026): escrito o nome de um modelo do aviso de vencimento (sem ligar para
   maiúsculas), vai preenchido com os dados de exemplo (`whatsapp_oficial.modelo_do_aviso_pelo_nome` →
   `enviar_teste_renovacao(nome=)`): antes ia sem os 3 campos e a Meta recusava (erro 132000; com maiúscula, 132001, "o
@@ -218,8 +230,8 @@ Pedido de `<responsável>` em 16/11/2026: "que continue fazendo essa campanha ma
   aparece na tela API Oficial.
 - **A chave é de cada marca** (22/11/2026): `renov_envio_oficial` está em `banco.CHAVES_DA_AR` (cada marca liga a dela
   na tela Renovação) e só vale para a marca com a API oficial pronta (`renovacao.envio_oficial_da_ar`, na criação da
-  campanha; `aplicar_envio_oficial` ao ligar pula as campanhas das marcas sem a API pronta). Antes valia para todas: ligada
-  na MS, as campanhas do Grupo Certy (sem API oficial) iriam para o número oficial e os avisos ficariam parados.
+  campanha). Ligar ou desligar muda só as campanhas em andamento da marca da tela (`aplicar_envio_oficial`; fora das
+  marcas, as da MS): as das outras ficam como estão.
 - **Uso decidido por `<responsável>` (22/11/2026):** o número oficial fica só para os avisos de renovação (nada de prospecção
   fria por ele, que é o que mais derruba uma conta oficial; as campanhas de parceiros e Empresas novas continuam no QR code).
 - **Falta (etapa 3b)**: responder o cliente pelo sistema dentro da janela de 24 h (oferecido; `<responsável>` preferiu deixar o

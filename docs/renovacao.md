@@ -65,10 +65,10 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    ou 3 = "Faltam poucos dias", 1 ou vence hoje = "Último aviso"); quem recebe cada aviso no dia certo fica sempre com
    o próprio aviso. Começando por outro aviso, o primeiro contato se apresenta como o 1º aviso: a frase que diz quem
    escreve ("Aqui é {vendedor}, da {minha_empresa}.", tirada do 1º aviso por `_frase_de_apresentacao` e posta depois
-   da saudação por `_com_apresentacao`), com a marca da campanha, no WhatsApp e no e-mail, e no WhatsApp a
-   frase do SAIR (`linha_do_sair`); é o `primeiro=` de `textos_do_contato`. As datas vão prontas para `cadencias.aplicar`
-   (`datas_por_lead`); o "dia" dos passos da cadência só ordena. Cada tarefa guarda em `certificado_id` o certificado
-   que define as datas (`depois_de_montar`).
+   da saudação por `_com_apresentacao`), com a marca da campanha e o artigo dela ("do Grupo Certy"), no WhatsApp e no
+   e-mail, e no WhatsApp a frase do SAIR (`linha_do_sair`); é o `primeiro=` de `textos_do_contato`. As datas vão prontas
+   para `cadencias.aplicar` (`datas_por_lead`); o "dia" dos passos da cadência só ordena. Cada tarefa guarda em
+   `certificado_id` o certificado que define as datas (`depois_de_montar`).
    **Teto por dia** (`agenda`, `datas_da_campanha`): com a planilha de 12/11/2026, 100 contatos teriam o 1º aviso no
    mesmo dia e o número só faz `limite_frios_whatsapp` (20) contatos frios por dia (o excesso atrasaria mais de 2 dias
    e ficaria esperando clique). A agenda põe no máximo `teto_por_dia` WhatsApps de renovação por dia, contando os já
@@ -95,8 +95,9 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    Começa em `primeiro_dia` (hoje, se o horário de envio de hoje não acabou). Quem só tem e-mail não ocupa vaga.
 5. **Textos** (`textos_do_contato`, editáveis na tela, `renov_mensagens`): `{vencimentos}` vira a frase do certificado
    ("O certificado digital e-CNPJ A1 em nome de X vence no dia dd/mm/aaaa." / "O seu certificado..." no e-CPF do
-   próprio), a lista (até 5) ou um resumo (mais de 5). Também `{responsavel}`, `{data}`, `{vendedor}`,
-   `{minha_empresa}`. Sem preço (regra `sdr.texto_sem_spam` ao editar).
+   próprio), a lista (até 5) ou um resumo (mais de 5). Também `{responsavel}`, `{data}`, `{vendedor}` e
+   `{minha_empresa}` ("da {minha_empresa}" sai "do Grupo Certy" na marca que pede "do": `marca.aplicar`). Sem preço
+   (regra `sdr.texto_sem_spam` ao editar).
 6. **Envio**: `renovacao` está em `campanhas.TIPOS_QUE_SAEM_SOZINHOS` e `TIPOS_WHATSAPP_PRIMEIRO` (igual às Empresas
    novas: WhatsApp sozinho depois da aprovação, e-mail ~2 h depois). Na fila do WhatsApp, no mesmo dia, a renovação vem
    antes (`order_by` com `case`): ela e as Empresas novas dividem o limite de contatos frios do número, e nos dias
@@ -157,9 +158,13 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    em `banco.CHAVES_DA_AR` (sem valor próprio, a marca usa o da plataforma). As filas de e-mail e de WhatsApp tiram da
    rodada só os avisos das marcas fora do horário (`renovacao.ars_fora_do_horario` + `das_marcas`); a fila oficial já
    lia por tarefa; `remarcar_feriados` roda marca por marca; Disparar, Minha fila e o planejamento da campanha usam a
-   marca dela (`banco.config_da_ar`); importar e os textos gravam na marca da tela. A campanha automática do dia
-   continua só da AR MS (`rodada_diaria`). A tela das outras marcas diz que tudo ali é delas. Testes:
-   `testes/test_renovacao_por_marca.py`. **Quem assina é uma pessoa da marca** (23/12/2026): o quadro 4 só lista e só
+   marca dela (`banco.config_da_ar`); importar e os textos gravam na marca da tela. O quadro 4 muda só as campanhas em
+   andamento da marca da tela (fora das marcas, as da MS): ligar ou desligar a API oficial e o e-mail em HTML e mudar os
+   feriados (`aplicar_envio_oficial`, `aplicar_email_html` e `remarcar_feriados`, com `ar`). A campanha automática do dia
+   continua só da AR MS (`rodada_diaria`). A tela das outras marcas diz que tudo ali é delas (para o Admin Master, a da
+   MS também), e cada formulário leva a marca em que ela foi aberta: se mudou, nada é feito
+   (`web.aberta_em_outra_marca`). Testes: `testes/test_renovacao_por_marca.py` e, para o quadro 4 e a tela que ficou
+   aberta, `testes/test_marcas_prazos_e_filas.py`. **Quem assina é uma pessoa da marca** (23/12/2026): o quadro 4 só lista e só
    grava gente dela (`conexoes.equipe_da_marca`), e `renovacao.dono` trata quem é de outra marca como ninguém escolhido.
    Sem ninguém no quadro 4, assina quem monta; o Admin Master dentro da marca escolhe a pessoa no quadro 3
    (`campanhas.dono_escolhido`; `docs/white-label.md`, "A campanha já nasce no nome de uma pessoa da marca"). Testes:
@@ -189,8 +194,8 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    AR da tela (`textos_do_contato(ar=)`: o Admin Master dentro do Grupo Certy recebia "da MS"). Testes:
    `testes/test_renovacao_dono_por_ar.py`. `arte_do_toque` e o teste (`enviar_teste(ar=)`, o cliente fictício usa a AR
    da tela) mandam `"url"` junto; o WhatsApp Leads confere de novo (`arte_aviso.endereco_da_arte`) e guarda uma cópia
-   por página. Sem a arte na tela, o "Arte do aviso junto" vai escondido no formulário (salvar o quadro 4 numa AR sem
-   arte não desliga a arte da MS: `renov_arte` é da plataforma). Testes: `testes/test_arte_por_marca.py`.
+   por página. Sem a arte na tela, o "Arte do aviso junto" vai escondido no formulário: salvar o quadro 4 numa marca sem
+   arte guarda a escolha que já valia (`renov_arte` é de cada marca). Testes: `testes/test_arte_por_marca.py`.
 10. **Área de teste** (`POST /renovacao/testar`, `enviar_teste`; pedido de `<responsável>` em 12/11/2026, "igual à da IA SDR",
     com a opção de mandar a arte): manda os avisos (o 1º, um deles ou os 4) para o WhatsApp ou o e-mail de quem testa,
     com "[TESTE · cliente · aviso]" no começo, pelo número/conta de quem assina as campanhas (`dono`, senão quem
@@ -304,12 +309,13 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
 16. **API oficial da Meta** (etapa 2, `docs/whatsapp-oficial.md`): com `renov_envio_oficial` ligado no quadro 4
    (`Campanha.envio_oficial`), o WhatsApp dos avisos sai pelo número oficial com o modelo aprovado
    (`whatsapp_oficial.processar_fila`), a arte desenhada pelo WhatsApp Leads a pedido do sistema e os botões
-   Quero renovar / Já renovei / Parar avisos (`whatsapp_oficial.tratar_botao`). O e-mail do aviso continua igual.
+   Quero renovar / Já renovei / Parar avisos (`whatsapp_oficial.tratar_botao`). O e-mail do aviso continua igual. Ligar
+   ou desligar muda também as campanhas em andamento, só as da marca da tela (`aplicar_envio_oficial`).
 17. **E-mail em HTML com a marca** (17/11/2026): com o módulo "email_html" liberado para a AR, o quadro 4 mostra o botão
-   (`renov_email_html`, padrão "1"; gravado em `Campanha.email_html` por `criar_campanha` e, ao mudar, nas campanhas
-   em andamento por `aplicar_email_html`). Em `campanhas._enviar_email_da_tarefa`, o e-mail que ficou sem a arte do aviso
-   (`email_com_arte` vazio) sai com `visual.html_da_marca` quando `visual.usa_html_da_marca_na_renovacao`: em todos os
-   avisos (cliente, não contato frio). O teste da tela (quadro 1) faz igual.
+   (`renov_email_html`, padrão "1"; gravado em `Campanha.email_html` por `criar_campanha` e, ao mudar, nas campanhas em
+   andamento da marca da tela por `aplicar_email_html`). Em `campanhas._enviar_email_da_tarefa`, o e-mail que ficou sem a
+   arte do aviso (`email_com_arte` vazio) sai com `visual.html_da_marca` quando `visual.usa_html_da_marca_na_renovacao`:
+   em todos os avisos (cliente, não contato frio). O teste da tela (quadro 1) faz igual.
 
 ## Banco
 

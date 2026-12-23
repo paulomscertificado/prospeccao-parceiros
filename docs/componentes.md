@@ -13,7 +13,7 @@ prospeccao-parceiros/
 │   ├── rede.py            endereços que o servidor abre (site do lead, servidor de e-mail): só os da internet
 │   ├── score.py           lead scoring (critérios, pesos, faixas)
 │   ├── leads_servico.py   criar/deduplicar lead, mudar status (histórico + datas do funil), opt-out,
-│   │                      converter em parceiro, anonimização/retensão
+│   │                      converter em parceiro, anonimização, retenção (só os leads da marca da tela)
 │   ├── mensagens.py       variáveis dos templates, limite diário, controle de frequência, palavras de opt-out
 │   ├── cadencias.py       aplica uma cadência → tarefas na agenda
 │   ├── vendas_servico.py  calculadora de comissão, registrar venda (+ certificado), alertas de vencimento
@@ -74,7 +74,9 @@ prospeccao-parceiros/
 | `cadencias.aplicar(db, cadencia, leads, usuario, inicio)` | cadencias | Cria tarefas (pula opt-out, encerrados, quem já está em cadência, fins de semana) |
 | `mensagens.bloqueio_de_envio(db, lead, canal)` | mensagens | Motivo para não enviar (opt-out, frequência, limite diário) |
 | `registrar_venda(...)` | vendas_servico | Venda + comissão + certificado + ativa o parceiro |
-| `processar_vencimentos(db)` | vendas_servico | Tarefas de renovação nas faixas 90/60/30/15/7 dias |
+| `processar_vencimentos(db)` | vendas_servico | Tarefas de renovação nas faixas da marca do certificado (padrão 90/60/30/15/7 dias), para quem `responsavel_padrao` escolher; a pendente com quem saiu ou é de outra marca também passa para essa pessoa |
+| `responsavel_padrao(db, parceiro, ar)` | vendas_servico | Dono da tarefa do certificado que vai vencer ou do cliente indicado: vendedor do parceiro; sem ele, administrador da marca, gestor dela ou o Admin Master |
+| `aberta_em_outra_marca(request, db, da_tela, ar)` | web | A tela ficou aberta e a marca mudou: avisa, e a rota volta sem fazer nada. `da_tela` = o campo `marca` do formulário |
 | `executar_busca(busca_id)` | prospeccao | Fontes → dedup → enriquecimento → score |
 | `ia.gerar_abordagem / proximo_passo / analisar_resposta` | ia | IA com esquema JSON, ou regras sem chave |
 | `metricas.indicadores(db, usuario, periodo)` | metricas | Todos os números do dashboard e relatórios |

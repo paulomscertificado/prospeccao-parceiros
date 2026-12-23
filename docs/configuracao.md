@@ -118,13 +118,14 @@ endereço, login e senha de app criptografada (Google Workspace: smtp.gmail.com:
   pessoa sem que ela (ou o administrador/gestor) compartilhe. A principal conta só como do cadastro do dono dela
   (`garantir_principal` dá o primeiro administrador como dono quando falta): compartilhada, ela não vale para os
   disparos de outras pessoas. Conta própria pausada: o toque espera (não troca para a compartilhada). Sem conta: o toque
-  espera e a pessoa recebe um aviso por dia. A conta é sempre da marca da campanha ou do lead (`conexoes.marca_do_envio`;
-  a principal e a do Admin Master são da MS): quem é de outra marca precisa de uma dela compartilhada com ele pelo nome.
+  espera e a pessoa recebe um aviso por dia. A conta é sempre da marca da campanha ou do lead (sem os dois, da tarefa:
+  `conexoes.marca_do_envio`; a principal e a do Admin Master são da MS): quem é de outra marca precisa de uma dela
+  compartilhada com ele pelo nome.
 - Compartilhar (`pode_compartilhar`): dono, administrador e gestor. Trocar senha, pausar, remover: dono e administrador.
 - Respostas: `rotinas.ler_respostas_por_email` lê todas as caixas com leitura ligada (`para_ler`); conta nova só lê o
   que chegou depois de cadastrada. A resposta automática sai pela mesma conta.
-- `Mensagem.conexao` guarda por onde saiu (`email:principal` ou `email:<id>`). Os limites de e-mail continuam da MS
-  inteira (mesmo domínio, mesma reputação).
+- `Mensagem.conexao` guarda por onde saiu (`email:principal` ou `email:<id>`). Os limites de e-mail são da marca inteira,
+  somando todas as contas dela (mesmo domínio, mesma reputação).
 
 ### Domínio e servidor próprios (permissão `email.outro_dominio`, padrão: admin e gestor)
 - Tela E-mail > **Onde fica este e-mail?**: Google Workspace (smtp.gmail.com/imap.gmail.com, senha de app de 16
@@ -153,6 +154,10 @@ endereço, login e senha de app criptografada (Google Workspace: smtp.gmail.com:
   da conta (responsável pelo lead e, na principal, quem tem `email.gerenciar_todas`) recebe **um aviso por dia**
   (`campanhas._avisar_caixa_com_erro`, marca `aviso_caixa_email:<conta>:<usuário>`). No envio por clique o erro
   continua aparecendo na hora e fica registrado.
+- Erro inesperado (senha com acento, o banco não aceitou o registro do envio): o mesmo aviso, mas a conta pausa só 4
+  minutos, como entre dois e-mails, e segue com as outras empresas. A que deu erro espera 30 minutos, porque o e-mail
+  pode ter saído, e fica no fim da fila até o dia seguinte (`fila_email_em_espera`: {dia: {lead: até quando}}). O toque
+  continua com o dia e a hora dele.
 
 ### Regras do WhatsApp para a IA SDR
 - Primeiro contato com quem **não autorizou** receber mensagens: a SDR prepara a mensagem e a pessoa envia com

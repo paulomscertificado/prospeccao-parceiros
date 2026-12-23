@@ -66,6 +66,20 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   - as Empresas novas têm uma configuração por marca, como a Renovação: busca automática, horário, estados, quem fica de
     fora, dono, canais e arte. A que valia para todas fica com a MS (copiada na publicação), e as outras marcas começam
     com a busca automática desligada. A conta da CNPJá continua uma só para todas.
+- 23/12/2026, a pedido de `<responsável>`: cada marca separada também nas ações em lote, nos prazos e nas filas
+  (`docs/white-label.md`):
+  - ligar ou desligar a API oficial ou o e-mail em HTML da Renovação e mudar os feriados do quadro 4 muda só as campanhas
+    em andamento da marca da tela;
+  - "Aplicar retenção agora" vale só para os leads da marca da tela, com o prazo dela, e o quadro diz a marca;
+  - os dias para marcar "Sem resposta" e os dos alertas de vencimento são os da marca também nas rotinas automáticas;
+  - nas filas, cada marca tem a sua parte da lista da rodada; a da API oficial também reveza entre as marcas, e o problema
+    na conta de uma marca para só os avisos dela. Um erro inesperado num e-mail ou num aviso para só a conta dele;
+  - o certificado que vai vencer e o cliente indicado no Portal, sem vendedor, vão para um administrador da marca, e a
+    ficha do parceiro só oferece um vendedor da marca dele;
+  - a Renovação, Configurações > Geral e a retenção não fazem nada se a tela tinha sido aberta em outra marca, como já era
+    nas Empresas novas, e as telas dizem de qual marca são os valores;
+  - os textos e as telas dizem o nome da marca com a preposição certa ("da MS", "do Grupo Certy"), e os modelos da
+    parceria dizem "dos clientes".
 - 23/12/2026, a pedido de `<responsável>` ("um balãozinho [...] flutuante [...] para os usuários utilizarem esse agente
   [...] com a identidade visual de cada marca, além disso, faça um módulo"): o SDR Core entrou no sistema
   (`docs/ia-sdr.md`):

@@ -141,7 +141,7 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
 | Transformar em parceiro | Ficha do lead: **Converter em parceiro** (ou arraste para a coluna "Parceiro") |
 | Achar um cliente pelo nome da empresa ou do responsável | **Clientes**: digite no campo de busca uma parte do nome da empresa, do responsável (pessoa de contato), o CNPJ/CPF, o telefone ou o e-mail e clique em **Filtrar** (não liga para acento nem para maiúsculas). Abaixo da lista aparece também o que a busca achou nos certificados da **Renovação** (com o link para abrir lá) e nos **Leads** (procurando também nos sócios): cada parte só para quem pode ver aquela tela, só com os leads que a pessoa alcança e só da sua marca. O filtro de parceiro e de status vale só para a lista de clientes |
 | Registrar uma venda | **Vendas** (a comissão e o vencimento são calculados sozinhos). Valor com ponto de milhar ("1.500") vale mil e quinhentos. Os quadros do alto somam todas as vendas da seleção (a tabela mostra as 500 mais recentes e avisa). Excluir uma venda de renovação volta o certificado renovado por ela a Ativo e os lembretes dele voltam |
-| Ver quem vai vencer | **Vencimentos** (alertas 90, 60, 30, 15 e 7 dias antes viram tarefas na Agenda). Os certificados da planilha da Renovação ficam só na tela **Renovação** (não aparecem em Vencimentos, na exportação nem no quadro do Dashboard). Ao importar a planilha em Vencimentos, o certificado que já está na Renovação (mesmo documento e vencimento) não entra, e o aviso diz quantos já estavam lá |
+| Ver quem vai vencer | **Vencimentos** (alertas 90, 60, 30, 15 e 7 dias antes, ou nos dias que a sua marca escolher em Configurações > Geral > Acompanhamento, viram tarefas na Agenda: do vendedor do parceiro ou, sem vendedor, de um administrador da marca). Quem importa a planilha vê no quadro dela quais são os dias. Os certificados da planilha da Renovação ficam só na tela **Renovação** (não aparecem em Vencimentos, na exportação nem no quadro do Dashboard). Ao importar a planilha em Vencimentos, o certificado que já está na Renovação (mesmo documento e vencimento) não entra, e o aviso diz quantos já estavam lá |
 | Pagar comissões | **Comissões**: marque e clique em "Marcar como pagas". O total soma todas as comissões da seleção (a tabela mostra as 1000 mais recentes e avisa). Produto com texto no preço, no custo ou na comissão não é salvo: use números (ex.: 150,00 ou 1.500,00) |
 | Pedir ajuda com uma campanha, uma mensagem ou um lead | **O balão** do SDR Core, no canto de baixo de todas as telas ("SDR Core, o agente do balão", abaixo) |
 | Relatórios e exportação | **Relatórios** (PDF, Excel, CSV). Texto que começa com =, +, - ou @ sai como texto, nunca como fórmula (no CSV aparece com um apóstrofo na frente) |
@@ -238,6 +238,11 @@ cliente.
   QR, de quem recebeu o último WhatsApp por eles. O pedido para sair, escrito com qualquer palavra, olha o aviso dessa
   mesma conversa (revisão de 04/12/2026).
 - Cada lead guarda **de onde veio** (fonte) e a **base legal**. Pedido de exclusão: ficha do lead → **Excluir dados (LGPD)**.
+- **Prazo de guarda dos leads:** em **Configurações > LGPD e dados**, o botão **Aplicar retenção agora** apaga os dados
+  pessoais dos leads encerrados (ou que pediram para sair) e sem movimento há mais dias que o prazo. Vale só para os
+  leads da marca escrita no quadro, com o prazo que aparece nele: cada marca tem o seu, em Configurações > Geral >
+  Avisos e LGPD (0 = sem prazo). Fora das marcas, o admin master mexe nos da MS. Não roda sozinho e não tem volta; quem
+  pediu para sair fica só com o mínimo para não ser contatado de novo.
 - O sistema **não inventa dados**: se a fonte não traz telefone ou e-mail, o lead fica sem.
 - **Cópia das conversas do WhatsApp (tela Conversas):** guarda todas as conversas dos números conectados, por um
   **prazo de guarda** (Configurações > Geral > Avisos e LGPD > "Guardar a cópia das conversas do WhatsApp por"; só o
@@ -834,7 +839,7 @@ renovação novo antes, para entrarem os clientes de janeiro).
 - **Datas:** 30, 15, 5 e 1 dia antes do vencimento. Quem entra mais tarde começa pelo aviso que combina com os
   **dias que faltam** (ex.: com 12, 6, 3 e 1 dia, quem vence amanhã recebe só o **Último aviso**, nunca o 1º; faltando
   2 ou 3 dias, o **Faltam poucos dias**). Esse primeiro aviso se apresenta como o 1º ("Olá, Paula! Aqui é Carla,
-  da Grupo Certy. Último aviso: ...", com a marca de quem montou a campanha) e traz a frase do SAIR; depois vêm só os
+  do Grupo Certy. Último aviso: ...", com a marca da campanha) e traz a frase do SAIR; depois vêm só os
   seguintes que ainda cabem (nunca em dias seguidos). Aviso que atrasou (número desconectado, fila parada) também sai com o texto dos dias que faltam no
   dia em que sai, e os avisos repetidos são cancelados sozinhos. Aviso que cairia no sábado ou no domingo vem para a sexta antes;
   quem vence no fim de semana tem o último aviso na sexta (se preciso, o aviso anterior vem um dia antes para caber).
@@ -871,7 +876,8 @@ renovação novo antes, para entrarem os clientes de janeiro).
 - **E-mail em HTML com a marca:** com o módulo liberado para a marca, o quadro 4 mostra o botão **✉️ E-mail em HTML com
   a marca** (vem marcado). Os e-mails dos avisos que vão **sem a arte** (quem tem vários certificados, ou quando a arte
   não fica pronta) saem com o logo e a cor da marca, em **todos** os avisos (quem recebe é cliente, não contato frio).
-  Com a arte, continua indo a arte. Desmarcar vale também para as campanhas em andamento.
+  Com a arte, continua indo a arte. Marcar ou desmarcar vale também para as campanhas em andamento da sua marca; as das
+  outras marcas não mudam.
 - **Arte do aviso:** cada aviso vai com a **arte do site** (mscertificados.com.br/interno/aviso-vencimento)
   preenchida com os dados do cliente: e-CNPJ ou e-CPF, A1 ou A3, razão social ou nome, CNPJ ou CPF, a data de
   vencimento e quantos dias faltam. No WhatsApp a arte vai como imagem e o texto como legenda, **para todos os
@@ -889,9 +895,12 @@ renovação novo antes, para entrarem os clientes de janeiro).
   numa etiqueta branca no alto, ao lado de "AVISO DE VENCIMENTO".
 - **Cada marca com a sua Renovação:** o **dono das campanhas de renovação**, o **número dos disparos** e o resto do
   quadro 4 (dias dos avisos, horários, feriados, canais e arte) são de cada marca, e os textos do quadro 5 também.
-  Salvar dentro de uma marca não muda o da outra. Fora das marcas, o administrador master mexe na Renovação da MS. Em
-  branco: a MS volta para a arte do site da MS, e as outras marcas mandam os avisos só com o texto. O teste do quadro 1
-  já usa a arte da marca em que você está.
+  Salvar dentro de uma marca não muda o das outras. O que você liga, desliga ou muda no quadro 4 (a API oficial, o e-mail
+  em HTML, os feriados) mexe também nas campanhas que já estão andando, só nas da marca da tela. Fora das marcas, o
+  administrador master mexe na Renovação e nas campanhas da MS; o quadro 4 diz de qual marca é a tela. Endereço da arte
+  em branco: a MS volta para a arte do site da MS, e as outras marcas mandam os avisos só com o texto. O teste do quadro 1
+  já usa a arte da marca em que você está. Nos textos do quadro 5, "da {minha_empresa}" sai com o jeito de cada marca: "da MS Certificação Digital", "do
+  Grupo Certy".
 - **Testar antes (quadro 1, "Testar os avisos"):** como o teste da IA SDR. Escolha também **por qual número** o teste
   sai (número em modo teste: a tela avisa que não chega de verdade). Escolha um cliente da planilha (ou o
   cliente fictício), o canal (WhatsApp ou e-mail), digite o **seu** WhatsApp ou e-mail, escolha os avisos (só o 1º, um
@@ -924,8 +933,9 @@ por "envio de spam" depois de 66 mensagens no dia; muda em **Configurações > G
 WhatsApp é de cada número: dois números diferentes mandam ao mesmo tempo, e o mesmo número nunca manda dois em menos
 de 8 minutos. E-mail e WhatsApp têm cada um o seu intervalo. Os envios feitos por clique de uma pessoa não esperam a fila da Prospecção, mas o WhatsApp Leads também
 espera de 3 a 6 minutos entre uma mensagem e outra de cada número (Regras de envio, na tela WhatsApp).
-Com mais de uma marca, a vez **reveza**: o próximo envio é da marca que mandou há mais tempo, e uma marca que chegou ao
-limite dela espera sozinha, sem segurar as outras.
+Com mais de uma marca, a vez **reveza**: o próximo envio é da marca que mandou há mais tempo, também nos avisos da
+Renovação pelo número oficial. A marca com muitos envios esperando não tira a vez das outras, e a que chegou ao limite
+dela, ou está com problema na conta do número oficial, espera sozinha.
 
 ### Empresa reservada (travada) com quem fez a campanha
 
@@ -1088,7 +1098,7 @@ esse número para só aquela renovação. Por enquanto, responda pelo app WhatsA
    avisos**. A Meta costuma responder em minutos (às vezes em até 24 horas); o sistema confere sozinho de hora em hora.
 2. Aprovado, use **Enviar um aviso de exemplo** para ver como chega no seu celular.
 3. Na tela **Renovação**, quadro 4, ligue **Enviar o WhatsApp dos avisos pela API oficial da Meta** e salve. Vale também
-   para as campanhas de renovação em andamento. Para voltar ao número do QR code, é só desligar.
+   para as campanhas de renovação em andamento da sua marca. Para voltar ao número do QR code, é só desligar.
 
 **Onde ver as respostas: menu API Oficial.** O número oficial não abre em celular (ele fica ligado direto na Meta).
 Tudo o que ele manda e tudo o que chega nele aparece no menu **API Oficial**, separado das Conversas: a lista das
@@ -1143,7 +1153,7 @@ calendário até 24 horas depois do toque do cliente.
 | Gestor | O que é dele e o de **quem está abaixo** (funcionários e vendedores), com os indicadores; aprova as campanhas dessas pessoas e configura a Renovação e as Empresas novas (não altera configurações) |
 | Funcionário MS | Quase toda a plataforma (prospecção, campanhas, IA, cadências, templates, categorias, conversas); **vê** o que é dele e o dos vendedores, mas só **mexe** no que é dele e no que for compartilhado com ele; não mexe em Configurações |
 | Vendedor | Só os próprios leads, campanhas, tarefas e vendas |
-| Parceiro | Só o portal: própria carteira, indicações, vendas e comissão |
+| Parceiro | Só o portal: própria carteira, indicações, vendas e comissão. O cliente que ele indica vira uma tarefa para o vendedor dele ou, sem vendedor, para um administrador da marca. O **Vendedor responsável**, na ficha do parceiro, é uma pessoa da marca dele |
 
 **Liberar a Renovação para outra pessoa** (por exemplo, uma vendedora): Configurações > **Exceções por pessoa** >
 escolha a pessoa > Permissão **Renovação · Ver a Renovação** (só ver) e, se ela também for importar a planilha e
@@ -1193,10 +1203,14 @@ os da marca que não tem administrador nem gestor ativo.
 **Configurações de cada marca:** em **Configurações > Geral** (organizada em grupos: Horário de envio, WhatsApp,
 E-mail, Campanhas e IA SDR, Parceria, Acompanhamento, Menu e Avisos e LGPD; chaves de liga/desliga, relógio nos
 horários e um botão "Salvar alterações" sempre à vista), o administrador de uma marca muda só as configurações da
-própria marca (horários e limites de envio, textos da parceria, regras da IA SDR, prazos). Os campos marcados como
-**"da plataforma"** (proteção dos números de WhatsApp, avisos de problema, módulos e banco) só o admin master muda; o que
-ele muda vale para as marcas que não têm valor próprio. A **Renovação** e as **Empresas novas** são de cada marca, nas
-próprias telas; só a conta da CNPJá (a chave, os créditos e a lista das empresas que já vieram) é uma para todas.
+própria marca (horários e limites de envio, textos da parceria, regras da IA SDR, prazos). Os prazos valem também no que
+o sistema faz sozinho: **Marcar SEM RESPOSTA depois de** conta para os leads da marca (no mínimo 1 dia), e **Alertas de
+vencimento**, para os certificados dela. Os da plataforma (proteção dos números de WhatsApp, avisos de problema, módulos
+e banco) só o admin master muda. Fora das marcas, ele muda o valor **padrão**, que vale para as marcas sem valor próprio
+(menos o WhatsApp dos convites, o link e o texto do programa de parceria, que são só de cada marca); dentro de uma marca,
+muda os dela, e os campos com o selo **todas as marcas** mudam para todas. A **Renovação** e as **Empresas novas** são de
+cada marca, nas próprias telas; só a conta da CNPJá (a chave, os créditos e a lista das empresas que já vieram) é uma
+para todas.
 
 **Painel master** (link "Painel master", só para o admin master): mostra as marcas com os números de cada uma; **Entrar
 na AR** pede o motivo (fica registrado) e, até clicar em **Sair da AR** (na faixa amarela do topo) ou por até
@@ -1215,15 +1229,16 @@ O que o admin master faz dentro de uma marca aparece no histórico dela (Configu
 neutra (sem o nome de nenhuma marca); depois de entrar, cada pessoa vê o **nome, o logo, as cores e a fonte da própria
 marca**, e as mensagens dela saem em nome da marca. Quem muda: o administrador da marca, em **Configurações > Marca**
 (nome nas mensagens, nome curto nas telas, "a" ou "o" antes do nome, apresentação curta, site, domínio do e-mail da
-equipe, estado e cidade da marca, cor principal, cor dos detalhes, cor do fundo, fonte e logo). O **estado e a cidade
-da marca** puxam os feriados de quem ainda não informou a própria cidade; ao salvar, os toques que caíam num feriado
-dela mudam de dia. O logo vai no menu colorido: de preferência a
-versão branca, em PNG com fundo transparente, até 300 KB. Se o logo veio num fundo branco ou cinza (JPG) e aparece
-como um retângulo no menu, marque **"Tirar o fundo liso do logo"** e salve (com o arquivo novo ou, sem arquivo, para o
-logo de agora): o fundo some e o logo fica direto na cor do menu. Logo escuro ou colorido pode sumir no menu sem o fundo:
-confira em "Como fica" (o menu de cima em miniatura) e, se não gostar, envie o arquivo de novo sem marcar. Logo comprido
-(como o do Grupo Certy) fica um pouco mais baixo no menu de cima, para caber. Botões e títulos usam a cor principal um pouco mais escura
-quando a original não dá leitura com letra branca. Depois de salvar, as outras pessoas veem a mudança em até 5 minutos.
+equipe, estado e cidade da marca, cor principal, cor dos detalhes, cor do fundo, fonte e logo). O "a" ou "o" faz as
+telas e as mensagens dizerem "da MS" ou "do Grupo Certy". O **estado e a cidade da marca** puxam os feriados de quem
+ainda não informou a própria cidade; ao salvar, os toques que caíam num feriado dela mudam de dia. O logo vai no menu
+colorido: de preferência a versão branca, em PNG com fundo transparente, até 300 KB. Se o logo veio num fundo branco ou
+cinza (JPG) e aparece como um retângulo no menu, marque **"Tirar o fundo liso do logo"** e salve (com o arquivo novo ou,
+sem arquivo, para o logo de agora): o fundo some e o logo fica direto na cor do menu. Logo escuro ou colorido pode sumir
+no menu sem o fundo: confira em "Como fica" (o menu de cima em miniatura) e, se não gostar, envie o arquivo de novo sem
+marcar. Logo comprido (como o do Grupo Certy) fica um pouco mais baixo no menu de cima, para caber. Botões e títulos
+usam a cor principal um pouco mais escura quando a original não dá leitura com letra branca. Depois de salvar, as outras
+pessoas veem a mudança em até 5 minutos.
 O admin master muda o **nome neutro da plataforma** (tela de entrada) em Configurações > Marca, fora das marcas.
 Ali também fica o **logo da plataforma**: ele aparece no alto das telas do admin master fora das marcas, no lugar
 do nome em texto (a tela de entrada continua só com o nome). Envie a versão branca, em PNG com fundo transparente;
@@ -1336,8 +1351,8 @@ de cada pessoa saem pelo e-mail dela, e as respostas chegam na caixa dela (a IA 
 Sem e-mail próprio cadastrado, os e-mails dos leads dela saem por um **e-mail que compartilharam com ela** (o dono
 da conta, o administrador ou o gestor escolhe com quem compartilhar, no cartão da conta) e as respostas chegam nessa
 caixa. Sem nenhum dos dois, os e-mails **esperam** e ela recebe um aviso para cadastrar. O **e-mail principal da MS**
-nunca é usado para os disparos de outras pessoas, mesmo compartilhado (ele é do cadastro do administrador dono dele). Os limites de envio por hora e por dia continuam
-valendo para a MS inteira.
+nunca é usado para os disparos de outras pessoas, mesmo compartilhado (ele é do cadastro do administrador dono dele). Os limites de envio por hora e por dia valem
+para a marca inteira, somando todas as contas dela.
 
 **Gestor com o domínio da própria empresa:** o gestor (e o administrador) pode cadastrar um e-mail de outro domínio,
 por exemplo joao@contabil.exemplo.com.br. Em **Contas de e-mail**:
@@ -1383,7 +1398,7 @@ permissão, a conta para de enviar na hora.
 | Onde envio os WhatsApps da campanha? | Dentro da campanha aprovada, em **WhatsApp de hoje**: um botão por mensagem, sai pelo seu número |
 | "... ainda não conectou um WhatsApp do Grupo Certy" ou "... não tem um e-mail do Grupo Certy" (admin master) | A campanha ou o lead é dessa marca, e o que é de uma marca só sai por um número e um e-mail dela. Na página da campanha, use **Passar esta campanha para uma pessoa do Grupo Certy**, ou peça para alguém de lá compartilhar o número e o e-mail com você |
 | "Escolha de quem é a campanha: uma pessoa do Grupo Certy" (admin master) | Você está fazendo uma campanha dessa marca, e ela sai pelo WhatsApp e pelo e-mail de uma pessoa de lá. Escolha a pessoa em **De quem é a campanha** e clique de novo. Lista vazia: cadastre alguém da marca em Configurações > Usuários |
-| "Nada foi mudado: esta tela tinha sido aberta em outra marca" (Empresas novas, admin master) | A sua entrada na marca acabou (2 horas) ou foi trocada em outra aba, e a tela ainda era a de antes. Nada foi gravado nem buscado. Confira de qual marca é a tela agora e faça de novo |
+| "Nada foi mudado: esta tela tinha sido aberta em outra marca" (Empresas novas, Renovação e Configurações > Geral, admin master) | A sua entrada na marca acabou (2 horas) ou foi trocada em outra aba, e a tela ainda era a de antes. Nada foi gravado, importado, buscado nem enviado. Confira de qual marca é a tela agora e faça de novo. Em Configurações > LGPD e dados o aviso é "Nada foi anonimizado", pelo mesmo motivo |
 | "Escolha quem é o dono das campanhas diárias" (Empresas novas) | A busca automática está ligada, mas ninguém da marca foi escolhido para assinar. Escolha a pessoa no passo 4 e clique em **Salvar configuração** |
 | Como testo uma campanha antes de aprovar? | Na campanha, cartão **Testar antes de aprovar**: escolha a campanha e o canal (WhatsApp ou e-mail); as mensagens chegam no SEU e-mail/WhatsApp com "[TESTE]". Nenhum lead recebe nada e não conta nos limites |
 | Testei e o e-mail chegou só em texto. O HTML não funciona? | Funciona: o **1º e-mail** sai só em texto (com a arte "do 2º toque em diante" e com o e-mail com a marca). No teste, escolha **Todos os 4 toques**: o 1º chega em texto e os outros com a arte. A tela do teste avisa isso. Se a campanha foi criada com o **Visual** em "Só texto (sem visual)", nenhum e-mail leva a arte (só o e-mail com a marca, se estiver ligado) |

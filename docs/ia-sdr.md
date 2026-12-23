@@ -52,7 +52,7 @@ Resposta (webhook WhatsApp · IMAP · registro manual) ──► IA classifica (
         ├─ Objeção / já tem parceiro / não é o responsável ──► oportunidade "morna" para o humano decidir
         ├─ Sem interesse ──► Perdido (Sem interesse)
         └─ Opt-out ──► bloqueio permanente
-Sem resposta após o último toque + N dias ──► Perdido (Sem resposta). Não insiste.
+Sem resposta após o último toque + N dias (o prazo da marca) ──► Perdido (Sem resposta). Não insiste.
         │
         ▼
 Resultado (reunião, parceiro, vendas) ──► Inteligência de Prospecção ──► próxima campanha
@@ -298,9 +298,11 @@ mas não são usados: `<responsável>` pediu para tirar.)
   "Autoridade de Registro ICP-Brasil", tira "presencial em Recife ou por videoconferência"/"em Recife" e troca "a/da/com a MS" (com "do/no/
   pelo" para nomes masculinos como "Grupo ..."). Chamado em `cadencias.aplicar` (tarefas das campanhas),
   `mensagens.montar`, `sdr.gerar_mensagens`, `sdr.enviar_whatsapp_conectado`, `campanhas._enviar_email_da_tarefa`
-  (na hora do envio, com o responsável pelo lead) e no e-mail de teste.
-- A IA SDR escreve como SDR da empresa do usuário. Empresas novas: placeholder `{minha_empresa}` e assinatura
-  `marca.assinatura`; as mensagens de venda não têm preço nem local de validação.
+  (na hora do envio, com o responsável pelo lead) e no e-mail de teste. Acerta também o artigo antes do nome da empresa
+  ou do campo `{minha_empresa}` ("da {minha_empresa}" sai "do Grupo Certy"), inclusive nas mensagens já montadas.
+- A IA SDR escreve como SDR da empresa do usuário. Empresas novas: placeholder `{minha_empresa}`, com o artigo da marca
+  ("da MS Certificação Digital", "do Grupo Certy"), e assinatura `marca.assinatura`; as mensagens de venda não têm preço
+  nem local de validação.
 - `campanhas._trocar_assinatura` não depende mais do nome da MS.
 - Correção (caso "Grupo Certy - Teste 02"): a troca de artigo ignora maiúscula ("A MS faz" → "O Grupo Certy faz",
   com concordância a/o, da/do, na/no, pela/pelo, com a/com o, à/ao, para a/para o); "Parceria/equipe/time MS" também
@@ -310,6 +312,9 @@ mas não são usados: `<responsável>` pediu para tirar.)
   certificado emitido;" (`modelos_segmento.TROCAS_ANTIGAS` corrige os modelos salvos e `marca.aplicar` as tarefas
   já montadas, na hora do envio). Desde 15/12/2026, `marca.aplicar` tira também a frase de saída dos textos guardados
   antes (`banco.sem_frase_de_saida`).
+- `{clientes}` do segmento começa sempre por "os" ou "as": depois de "de", nos modelos por segmento e nos textos de cada
+  tom, escreva `d{clientes}` ("dos clientes do escritório"). `modelos_segmento.dos_clientes` acerta os modelos salvos (em
+  `garantir`, na publicação) e as mensagens já montadas (em `marca.aplicar`).
 - Testes: `testes/test_marca.py`.
 
 ## Empresas novas – venda para empresas recém-abertas (nov/2026)
@@ -434,7 +439,7 @@ seguintes da mesma empresa nunca ficam antes dele). Testes: `testes/test_horario
 `campanhas.processar_fila` (e-mail) e `processar_fila_whatsapp`: um envio automático por rodada e por canal; depois
 de cada envio `_anotar_envio` sorteia o próximo horário liberado (`INTERVALO_AUTOMATICO_SEG` = 150 a 210 s, config
 `proximo_envio_automatico:<canal>`). Com a rodada a cada minuto, cada envio sai 3 ou 4 minutos depois do anterior.
-E-mail recusado pelo destinatário também conta (o servidor foi chamado). Testes desligam com `ESPACAR_ENVIOS=0`
+E-mail recusado pelo destinatário também conta, no intervalo e na vez da marca (o servidor foi chamado). Testes desligam com `ESPACAR_ENVIOS=0`
 (conftest); a regra tem teste próprio em `testes/test_intervalo_envios.py`.
 **WhatsApp mais devagar (17/11/2026):** o WhatsApp restringiu o número de um administrador da AR MS (u3) por "envio de spam" depois
 de 66 mensagens no dia, 65 para quem nunca tinha respondido (50 das campanhas de `<dono do sistema>`, que usa o número
@@ -589,8 +594,9 @@ e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesm
   olha `lead.vendedor_id`) envia pelo WhatsApp/e-mail do dono.
 - Campanhas antigas: `responsaveis_diferentes` mostra o aviso na campanha e `assumir_empresas`
   (`POST /campanhas/{id}/assumir-empresas`) passa as empresas livres para o dono e troca a assinatura nos toques
-  rascunho/pendentes (`_trocar_assinatura`: o nome sozinho na linha antes da última e as frases "Sou <Nome>, da",
-  "Aqui é <Nome>," e "Meu nome é <Nome>,"; alcança todos os textos prontos do sistema).
+  rascunho/pendentes (`_trocar_assinatura`: o nome sozinho na linha antes da última e as frases "Sou <Nome>",
+  "Aqui é <Nome>" e "Meu nome é <Nome>", com ou sem vírgula antes de "da" ou "do", e também o nome composto escrito à
+  mão; alcança os textos prontos da IA SDR, das Empresas novas e da Renovação).
 - **Dono da marca da campanha** (23/12/2026): quem não é da marca (o Admin Master, que faz campanhas dentro delas) escolhe
   ao criar de qual pessoa de lá é a campanha (`campanhas.pedir_dono` e `dono_escolhido`; `docs/white-label.md`, "A
   campanha já nasce no nome de uma pessoa da marca"). A Nova campanha abre com os números, as vagas e as escolhas dessa
@@ -704,12 +710,14 @@ empresas, com as MESMAS colunas da `base_receita`, para reaproveitar `base_recei
 - **Filas sem entupir** (`campanhas.processar_fila` / `processar_fila_whatsapp`): o horário (`_ja_na_hora`) é filtrado no
   banco. No WhatsApp, a consulta já traz só quem pode receber sozinho (campo WhatsApp preenchido e
   `consentimento` ou mensagem recebida). Antes, toques frios ou de mais tarde ocupavam as vagas da consulta e os
-  liberados não saíam.
+  liberados não saíam. A lista da rodada é cortada por marca (`campanhas._da_vez`): a que tem muitos toques prontos não
+  ocupa o lugar das outras (`docs/white-label.md`, "Fila justa").
 - **Limite diário da campanha** (`limite_diario_campanha`): segura só aquela campanha (`_limite_da_campanha`). Antes
   o `break` parava a fila de todas as campanhas.
 - **Aprovar**: só o horário `HH:00` (o 09:00 do passo, em campanha antiga) vira horário natural. Horário escolhido à
   mão (ex.: 10:20) fica.
-- **Fim de cadência** (`finalizar_cadencias`): uma consulta só, em vez de uma por lead a cada hora.
+- **Fim de cadência** (`finalizar_cadencias`): uma consulta por marca, com o `dias_sem_resposta` dela, em vez de uma por
+  lead a cada hora.
 - **Trava da rodada** (`/api/cron`): `SEGUNDOS_DA_TRAVA_DA_RODADA` = 600 s, mais que uma rodada lenta (eram 300 s, o
   tempo máximo da função na Vercel; no servidor nada corta a rodada e a do minuto seguinte entrava junto). Só quem
   pegou a trava a solta (`trabalhos.soltar_trava(nome, dono)`, com o "dono" que `pegar_trava` devolve): a rodada
@@ -1031,7 +1039,8 @@ para editar ou refazer campanha."
   u2 mandou 36 frios das Empresas novas no dia; o u6 chegou a 39 em 03/11. Testes: `testes/test_brecha_whatsapp.py`.
 - **Avisos por e-mail (P0.2).** `app/alertas.py`, chamado por `rotinas.rodada` a cada 5 minutos (só na nuvem ou com
   `ALERTAS_LIGADOS=1`): ponte parada > 15 min, número em uso (enviou nos últimos 7 dias) desconectado > 15 min, banco
-  >= 80% de `limite_banco_mb`, rotina com 3 falhas seguidas (`rotinas._passo` chama `alertas.falhou/funcionou`),
+  >= 80% de `limite_banco_mb`, rotina com 3 falhas seguidas (`rotinas._passo` chama `alertas.falhou/funcionou`; na fila
+  da API oficial cada marca conta as suas, `alertas.da_marca`),
   e-mails falhando (5+ na última hora e metade ou mais), caixa de envio recusando os e-mails da fila automática há
   mais de 1 hora (revisão de 04/12/2026: a fila não grava "Não saiu" nesse caso, o toque só espera, e a senha de app
   revogada deixava as campanhas paradas sem aviso por e-mail; `campanhas._avisar_caixa_com_erro` chama

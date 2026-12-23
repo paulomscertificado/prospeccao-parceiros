@@ -156,7 +156,8 @@ O que não sair agora continua programado. Os próximos toques (Dia 3, 7 e 12) s
 
 ## 7. Se ninguém responder
 
-- Depois do último toque (Dia 12), o sistema espera **3 dias**.
+- Depois do último toque (Dia 12), o sistema espera **3 dias** (ou o prazo que a marca escolher em
+  Configurações > Geral > Campanhas e IA SDR).
 - Sem resposta, o lead vai para **Perdido – Sem resposta**. A campanha não insiste além disso.
 
 ---

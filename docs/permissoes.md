@@ -153,7 +153,7 @@ conhecem não chega a eles sozinho: precisa de um ajuste de uma vez só, guardad
 | Lead, Parceiro, Venda | `vendedor_id` |
 | Cliente, Certificado | vendedor do parceiro (sem parceiro = sem dono; vencimentos sem parceiro aparecem para todos, como antes). Os certificados da planilha da Renovação (`origem` "planilha", sem parceiro) ficam só na tela Renovação: as telas do módulo Vendas (Vencimentos e a mudança de situação, exportação, quadro do Dashboard, renovação pela venda) não os mostram nem mexem neles (`vendas_servico.certificados_visiveis` e `sem_os_da_renovacao`, revisão de 04/12/2026) |
 | Campanha, Busca | `usuario_id` |
-| Tarefa | `usuario_id` ou o vendedor do lead |
+| Tarefa | `usuario_id` ou o vendedor do lead. A do certificado que vai vencer e a do cliente indicado no Portal nascem com o vendedor do parceiro ou, sem ele, com um administrador da marca, um gestor dela ou o Admin Master, nesta ordem (`vendas_servico.responsavel_padrao`); a que ficou pendente com quem saiu ou é de outra marca passa para essa pessoa |
 | Oportunidade | vendedor do lead (sem vendedor = qualquer um da equipe pode assumir, como antes) |
 
 Os números do Dashboard, relatórios e IA Comercial usam o alcance de `painel.ver` (`metricas.NUMEROS`). A exceção é a
