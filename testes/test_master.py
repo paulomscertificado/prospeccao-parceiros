@@ -97,7 +97,7 @@ def test_admin_master_entra_numa_ar_com_motivo_e_sai(cliente, csrf, cenario):
                      data={"csrf": csrf, "motivo": "conferir a campanha da Certy"})
         assert cliente.get(f"/leads/{cenario['lead_ms']}").status_code == 404  # dentro da Certy: só a Certy
         r = cliente.get(f"/leads/{cenario['lead_certy']}")
-        assert r.status_code == 200 and "Você está dentro da" in r.text
+        assert r.status_code == 200 and "Você está dentro <b>do Grupo Certy</b>" in r.text
         with sessao() as db:
             acesso = db.execute(select(AcessoMaster).order_by(AcessoMaster.id.desc())).scalars().first()
             assert acesso.motivo == "conferir a campanha da Certy" and acesso.fim is None

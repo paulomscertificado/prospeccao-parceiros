@@ -11,8 +11,8 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import autorizacao, campanhas, mensagens, util
-from ..banco import agora, ler_config, obter_db
+from .. import autorizacao, campanhas, marca, mensagens, util
+from ..banco import agora, config_da_ar, ler_config, obter_db
 from ..modelos import Campanha, Lead, LogAuditoria, Mensagem, Tarefa, Usuario
 from ..seguranca import exige
 from ..web import tela
@@ -191,22 +191,27 @@ def tela_envios(request: Request, canal: str = "", status: str = "", campanha: s
 
     # ---- Números do topo
     resumo = {
-        "email_hoje": mensagens.enviadas_hoje(db, "email"), "email_limite": mensagens.limite_diario(db, "email"),
-        "whats_hoje": max(mensagens.whatsapp_hoje_por_numero(db).values(), default=0),
-        "whats_limite": mensagens.limite_diario(db, "whatsapp"),
         "falharam": sum(1 for m in todas if m.status == "falhou" and m.criado_em >= desde(periodo)),
         "respostas": sum(1 for m in todas if m.status == "recebida" and m.criado_em >= desde(periodo)),
         "na_fila": sum(1 for m in todas if m.status == "na_fila"),
         "clique": sum(1 for p in proximos if p["situacao"] == "clique" and p["t"].data <= hoje),
     }
-    regras = {chave: ler_config(db, chave) for chave in (
-        "limite_diario_email", "limite_hora_email", "limite_diario_whatsapp", "limite_hora_whatsapp",
-        "limite_diario_campanha", "limite_diario_dominio", "horas_entre_contatos", "horario_envio_inicio",
-        "horario_envio_fim", "enviar_email_automatico", "enviar_whatsapp_automatico", "dias_sem_resposta",
-        "limite_frios_whatsapp")}
-    regras["horas_whatsapp"] = campanhas.horas_minimas_automatico(db, "whatsapp")  # a fila automática: nunca < 20 h
-    regras["horas_email"] = campanhas.horas_minimas_automatico(db, "email")
-    regras["intervalo_whatsapp"] = campanhas.texto_do_intervalo(db, "whatsapp")
+    # os envios de hoje, os limites e as regras da marca da tela; fora das marcas, os da MS (o Admin Master está nela), que
+    # as rotinas usam nos leads dela
+    with config_da_ar(db, marca.ar_da_tela(request, usuario) or marca.ar_padrao(db)):
+        resumo |= {
+            "email_hoje": mensagens.enviadas_hoje(db, "email"), "email_limite": mensagens.limite_diario(db, "email"),
+            "whats_hoje": max(mensagens.whatsapp_hoje_por_numero(db).values(), default=0),
+            "whats_limite": mensagens.limite_diario(db, "whatsapp"),
+        }
+        regras = {chave: ler_config(db, chave) for chave in (
+            "limite_diario_email", "limite_hora_email", "limite_diario_whatsapp", "limite_hora_whatsapp",
+            "limite_diario_campanha", "limite_diario_dominio", "horas_entre_contatos", "horario_envio_inicio",
+            "horario_envio_fim", "enviar_email_automatico", "enviar_whatsapp_automatico", "limite_frios_whatsapp")}
+        regras["dias_sem_resposta"] = campanhas.dias_sem_resposta(db)
+        regras["horas_whatsapp"] = campanhas.horas_minimas_automatico(db, "whatsapp")  # a fila automática: nunca < 20 h
+        regras["horas_email"] = campanhas.horas_minimas_automatico(db, "email")
+        regras["intervalo_whatsapp"] = campanhas.texto_do_intervalo(db, "whatsapp")
     camp_q = select(Campanha).where(Campanha.arquivada.is_(False)).order_by(Campanha.criado_em.desc()).limit(100)
     camp_q = autorizacao.filtrar(camp_q, usuario, "envios.ver", Campanha.usuario_id)
     pessoas = {u.id: u.nome for u in db.execute(select(Usuario)).scalars()}

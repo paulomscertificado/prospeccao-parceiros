@@ -18,11 +18,11 @@ def test_entrada_do_master_na_ar_tem_prazo(cliente, csrf, monkeypatch):
     with sessao() as db:
         certy = db.execute(select(Tenant.id).where(Tenant.slug == "grupo-certy")).scalar()
     r = cliente.post(f"/master/entrar/{certy}", data={"csrf": csrf, "motivo": "conferir o prazo da entrada"})
-    assert "Você está dentro da" in r.text and "(até as " in r.text
+    assert "Você está dentro" in r.text and "(até as " in r.text
     monkeypatch.setattr(master, "PRAZO_ENTRADA_SEG", -60)  # a próxima entrada já nasce vencida
     pagina = cliente.post(f"/master/entrar/{certy}", data={"csrf": csrf, "motivo": "conferir o prazo vencido"}).text
-    assert "terminou (prazo de 2 horas)" in pagina and "Você está dentro da" not in pagina  # a tela seguinte já avisa
-    assert "Você está dentro da" not in cliente.get("/").text
+    assert "terminou (prazo de 2 horas)" in pagina and "Você está dentro" not in pagina  # a tela seguinte já avisa
+    assert "Você está dentro" not in cliente.get("/").text
     with sessao() as db:  # a entrada foi fechada (registro do painel master)
         assert db.execute(select(func.count(AcessoMaster.id)).where(AcessoMaster.fim.is_(None))).scalar() == 0
 

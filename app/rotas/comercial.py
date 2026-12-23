@@ -7,12 +7,12 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, load_only
 
-from .. import autorizacao, config, metricas, planilhas, renovacao, util
-from ..banco import agora, ler_config_int, obter_db
+from .. import autorizacao, conexoes, config, marca, metricas, planilhas, renovacao, util
+from ..banco import agora, config_da_ar, ler_config_int, obter_db
 from ..leads_servico import filtrar_por_usuario
 from ..modelos import Certificado, Cliente, Lead, Parceiro, Produto, Tarefa, Usuario, Venda
 from ..seguranca import criptografar, descriptografar, exige, registrar_log, ve_tudo, verificar_csrf
-from ..vendas_servico import (calcular, certificados_visiveis, descrever_regra, desfazer_renovacao,
+from ..vendas_servico import (calcular, certificados_visiveis, descrever_regra, desfazer_renovacao, niveis_alerta,
                               processar_vencimentos, registrar_venda)
 from ..web import avisar, tela, voltar
 from .renovacao import _na_busca as _certificado_na_busca  # a mesma pesquisa da tela Renovação
@@ -27,6 +27,21 @@ CAMPOS_DO_LEAD = (Lead.id, Lead.empresa, Lead.cnpj, Lead.responsavel, Lead.socio
 def _vendedores(db):
     return list(db.execute(select(Usuario).where(Usuario.perfil.in_(["vendedor", "gestor", "admin"]),
                                                  Usuario.ativo.is_(True)).order_by(Usuario.nome)).scalars())
+
+
+def _vendedores_do_parceiro(db, ar: int | None, atual: int | None = None) -> dict[int, str]:
+    """{id: nome} para a ficha do parceiro da marca `ar`: só as pessoas dela, porque as tarefas dele (indicação e
+    vencimento) são de alguém da marca (vendas_servico.responsavel_padrao). Quem já estava escolhido (`atual`) continua na
+    lista, mesmo de outra marca, funcionário ou inativo: salvar a ficha sem mexer no vendedor não o tira."""
+    nomes = {v.id: v.nome for v in _vendedores(db) if not conexoes.marca_de_fora(db, v, ar)}
+    if atual and atual not in nomes:
+        pessoa = db.execute(select(Usuario).where(Usuario.id == atual)).scalars().first()
+        if pessoa is None:  # dentro de uma marca, a tela não enxerga as pessoas das outras
+            nomes[atual] = "Pessoa de outra marca"
+        else:
+            de_fora = " (de outra marca)" if conexoes.marca_de_fora(db, pessoa, ar) else ""
+            nomes[atual] = pessoa.nome + (de_fora or ("" if pessoa.ativo else " (inativo)"))
+    return nomes
 
 
 def _parceiros_visiveis(db: Session, usuario: Usuario, permissao: str = "parceiros.ver"):
@@ -125,11 +140,17 @@ def parceiros(request: Request, status: str = "", q: str = "", aba: str = "lista
     })
 
 
+def _marca_do_parceiro(db: Session, request: Request, usuario: Usuario, p: Parceiro) -> int | None:
+    """A do parceiro; o novo é da marca da tela (fora das marcas, o Admin Master está na MS)."""
+    return p.tenant_id or marca.ar_da_tela(request, usuario) or marca.ar_padrao(db)
+
+
 @rotas.get("/parceiros/{pid:int}")
 def parceiro_ficha(request: Request, pid: int, usuario: Usuario = Depends(exige("parceiros.ver")), db: Session = Depends(obter_db)):
     if pid == 0:
         p = Parceiro(escritorio="", status="EM ATIVAÇÃO", data_entrada=date.today(), comissao_tipo="", comissao_valor=0)
-        return tela(request, "parceiro.html", {"p": p, "novo": True, "vendedores": _vendedores(db)})
+        return tela(request, "parceiro.html", {"p": p, "novo": True,
+                                               "vendedores": _vendedores_do_parceiro(db, _marca_do_parceiro(db, request, usuario, p))})
     p = _parceiro(db, pid, usuario)
     clientes = db.execute(select(Cliente).where(Cliente.parceiro_id == p.id).order_by(Cliente.criado_em.desc())).scalars().all()
     vendas = db.execute(select(Venda).where(Venda.parceiro_id == p.id).order_by(Venda.data.desc())).scalars().all()
@@ -139,7 +160,8 @@ def parceiro_ficha(request: Request, pid: int, usuario: Usuario = Depends(exige(
     acesso = db.execute(select(Usuario).where(Usuario.parceiro_id == p.id)).scalars().first()
     return tela(request, "parceiro.html", {
         "p": p, "novo": False, "clientes": clientes, "vendas": vendas, "certificados": certificados,
-        "vendedores": _vendedores(db), "chave_pix": descriptografar(p.chave_pix_cripto) if autorizacao.pode(usuario, "parceiros.comercial") else "",
+        "vendedores": _vendedores_do_parceiro(db, _marca_do_parceiro(db, request, usuario, p), p.vendedor_id),
+        "chave_pix": descriptografar(p.chave_pix_cripto) if autorizacao.pode(usuario, "parceiros.comercial") else "",
         "regra": descrever_regra(tipo, valor) if tipo else "Regra padrão de cada produto",
         "totais": {"indicados": len(clientes), "vendidos": len(vendas), "receita": sum(v.valor for v in vendas),
                    "comissao": sum(v.comissao for v in vendas),
@@ -170,7 +192,11 @@ async def parceiro_salvar(request: Request, pid: int, usuario: Usuario = Depends
     if form.get("status") in config.STATUS_PARCEIRO:
         p.status = form.get("status")
     if autorizacao.pode(usuario, "parceiros.comercial"):
-        p.vendedor_id = util.para_int(form.get("vendedor_id"))
+        vendedor, ar = util.para_int(form.get("vendedor_id")), _marca_do_parceiro(db, request, usuario, p)
+        if vendedor and vendedor not in _vendedores_do_parceiro(db, ar, p.vendedor_id):
+            avisar(request, f"Escolha um vendedor {marca.frase(marca.da_ar(db, ar), 'de')}.", "erro")
+            return voltar(f"/parceiros/{pid}")
+        p.vendedor_id = vendedor or None
         tipo = str(form.get("comissao_tipo", ""))
         p.comissao_tipo = tipo if tipo in ("percentual", "fixo") else ""
         p.comissao_valor = util.para_float(form.get("comissao_valor")) if p.comissao_tipo else 0
@@ -448,8 +474,12 @@ def vencimentos(request: Request, janela: str = "30", parceiro: str = "", usuari
         faixas[dias] = sum(1 for c in db.execute(certificados_visiveis(select(Certificado.data_vencimento).where(
             Certificado.status.in_(["Ativo", "Em renovação"]), Certificado.data_vencimento >= hoje,
             Certificado.data_vencimento <= hoje + timedelta(days=dias)), usuario)).all())
+    ar = marca.ar_da_tela(request, usuario) or marca.ar_padrao(db)  # fora das marcas, o Admin Master está na MS
+    with config_da_ar(db, ar):
+        alertas = niveis_alerta(db)  # os que processar_vencimentos usa nos certificados da marca
     return tela(request, "vencimentos.html", {
-        "certs": certs, "janela": janela, "parceiro": parceiro, "faixas": faixas,
+        "certs": certs, "janela": janela, "parceiro": parceiro, "faixas": faixas, "alertas": alertas,
+        "alertas_de_quem": marca.frase(marca.da_ar(db, ar), "de"),
         "parceiros": _parceiros_visiveis(db, usuario, "vencimentos.ver"), "hoje": hoje,
         "tarefas": {t.certificado_id: t for t in db.execute(select(Tarefa).where(
             Tarefa.certificado_id.is_not(None), Tarefa.status == "pendente")).scalars()},

@@ -49,7 +49,7 @@
   {% include "_menu_cima.html" %}
   <main class="conteudo">
     {% if ar_entrada_nome %}<form method="post" action="/master/sair" class="aviso aviso-alerta" style="display:flex;gap:12px;align-items:center">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><span>Você está dentro da <b>{{ ar_entrada_nome }}</b>: vê e mexe só no que é dela{% if ar_entrada_ate %} (até as {{ hora_de(ar_entrada_ate) }}){% endif %}.</span>
+      <input type="hidden" name="csrf" value="{{ csrf }}"><span>Você está dentro <b>{{ marca.frase('de', nome=ar_entrada_nome) }}</b>: vê e mexe só no que é desta AR{% if ar_entrada_ate %} (até as {{ hora_de(ar_entrada_ate) }}){% endif %}.</span>
       <button class="btn">Sair da AR</button></form>{% endif %}
     {% if avisos %}<div class="avisos-da-acao" role="status">{% for tipo, texto in avisos %}<div class="aviso aviso-{{ tipo }}">{{ texto }}<button type="button" class="fechar-aviso" aria-label="Fechar aviso" title="Fechar">×</button></div>{% endfor %}</div>{% endif %}
     {% block conteudo %}{% endblock %}

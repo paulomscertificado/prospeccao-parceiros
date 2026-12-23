@@ -16,14 +16,16 @@ Regras da SDR valem para todos: nada de valores, porcentagem, desconto, exclusiv
 (sdr.texto_seguro); nenhuma mensagem termina com frase de saída (o "se não fizer sentido, é só me avisar que não envio
 mais mensagens" saiu em 15/12/2026: banco.FRASES_DE_SAIDA); nenhum follow-up pergunta "viu minha mensagem?".
 Os textos usam "MS Certificação Digital" e "Autoridade de Registro ICP-Brasil" para que marca.aplicar troque pela
-empresa de quem representa outra empresa."""
+empresa de quem representa outra empresa. {clientes} começa sempre por "os" ou "as": depois de "de", escreva
+"d{clientes}" ("dos clientes do escritório")."""
 
 from . import util
 from .banco import ler_config
+from .modelos_segmento import CLIENTES_GENERICO, SEGMENTOS
 
 # Vocabulário de quando o segmento da empresa não está confirmado (não inventa o ramo)
 VOCAB_GENERICO = dict(
-    quem="empresas que atendem outras empresas", clientes="os clientes de vocês",
+    quem="empresas que atendem outras empresas", clientes=CLIENTES_GENERICO,
     momento="para emitir notas, acessar a Receita e assinar documentos",
     dor="um certificado vencido parando o cliente bem na hora de emitir nota ou enviar uma obrigação",
     ganho="um serviço a mais para os clientes e uma receita extra", papel="vocês já são de confiança dos clientes")
@@ -78,7 +80,7 @@ PRIMEIRA = {
         "cabeça.\n\n{cta}"),
     "formal": (
         "{prezado}\n\nMeu nome é {vendedor} e represento a MS Certificação Digital, Autoridade de Registro "
-        "ICP-Brasil.\n\nGostaríamos de propor à {empresa} uma parceria para o atendimento de {clientes} que "
+        "ICP-Brasil.\n\nGostaríamos de propor à {empresa} uma parceria para o atendimento d{clientes} que "
         "necessitam de certificado digital: a indicação é feita por vocês, e todo o processo (atendimento, "
         "emissão, validação e renovação) fica sob responsabilidade da MS.\n\nSeria possível agendarmos uma breve "
         "conversa?"),
@@ -101,7 +103,7 @@ SEGUINTES = {
                         "(presencial em Recife ou por videoconferência) e avisa antes do vencimento.\n\n"
                         "Faz sentido conversarmos?"),
         "conteudo": ("{ola_curto} Uma dica que tem ajudado {quem}: conferir com antecedência o vencimento dos "
-                     "certificados de {clientes}. Quando ele vence sem aviso, o resultado costuma ser {dor}.\n\n"
+                     "certificados d{clientes}. Quando ele vence sem aviso, o resultado costuma ser {dor}.\n\n"
                      "Na parceria, esse controle fica com a MS: avisamos antes de vencer e cuidamos da renovação. "
                      "Quer que eu explique como funciona?"),
         "receita": ("{ola_curto} Um ponto que chama a atenção dos nossos parceiros: cada certificado indicado gera "
@@ -109,8 +111,8 @@ SEGUINTES = {
                     "Para {quem}, isso vira {ganho}.\n\nQuem seria a pessoa responsável por parcerias aí na "
                     "{empresa}?"),
         "convite": ("{ola} Sou {vendedor}, da MS Certificação Digital, Autoridade de Registro ICP-Brasil.\n\n"
-                    "Criamos uma parceria simples para {quem}: vocês indicam e a MS cuida de todo o atendimento de "
-                    "{clientes}, da emissão à renovação, e vocês são remunerados por cada certificado.\n\n"
+                    "Criamos uma parceria simples para {quem}: vocês indicam e a MS cuida de todo o atendimento "
+                    "d{clientes}, da emissão à renovação, e vocês são remunerados por cada certificado.\n\n"
                     "Se quiser conversar, {convite}"),
         "encerramento": ("{ola_curto} Para não ficar insistindo, este é meu último contato sobre a parceria com a MS "
                          "Certificação Digital. Se em algum momento fizer sentido oferecer certificado digital para "
@@ -123,7 +125,7 @@ SEGUINTES = {
                         "cliente, faz a validação (presencial em Recife ou por videoconferência) e ainda avisa antes "
                         "de vencer. Zero trabalho pra {empresa}.\n\nBora conversar?"),
         "conteudo": ("{oi_curto} Uma dica rápida: certificado digital vencido costuma virar {dor}. Na parceria, a "
-                     "gente controla os vencimentos de {clientes} e avisa antes. Quer que eu te conte como "
+                     "gente controla os vencimentos d{clientes} e avisa antes. Quer que eu te conte como "
                      "funciona?"),
         "receita": ("{oi_curto} Sabia que cada certificado indicado gera remuneração pra quem indica? E nas "
                     "renovações também, porque a gente controla os vencimentos. Com quem eu falo sobre parcerias "
@@ -138,8 +140,8 @@ SEGUINTES = {
         "pergunta": "{ola_curto} Faz sentido falarmos 10 minutos sobre a parceria para {quem}?",
         "praticidade": ("{ola_curto} Resumo da parceria: vocês indicam, a MS atende, valida e avisa antes do "
                         "vencimento. Faz sentido para a {empresa}?"),
-        "conteudo": ("{ola_curto} Certificado vencido costuma virar {dor}. A MS controla os vencimentos de "
-                     "{clientes} e avisa antes. Posso explicar em 10 minutos?"),
+        "conteudo": ("{ola_curto} Certificado vencido costuma virar {dor}. A MS controla os vencimentos "
+                     "d{clientes} e avisa antes. Posso explicar em 10 minutos?"),
         "receita": ("{ola_curto} Cada certificado indicado gera remuneração, inclusive nas renovações. Quem cuida "
                     "de parcerias aí?"),
         "convite": ("{ola} Sou {vendedor}, da MS Certificação Digital. Proposta: vocês indicam {clientes} que "
@@ -154,15 +156,15 @@ SEGUINTES = {
         "praticidade": ("{prezado}\n\nRetomo o contato anterior. Na parceria proposta, a {empresa} apenas indica; a "
                         "MS Certificação Digital realiza o atendimento, a validação (presencial em Recife ou por "
                         "videoconferência) e o aviso prévio de vencimento.\n\nPodemos agendar uma breve conversa?"),
-        "conteudo": ("{prezado}\n\nCompartilho uma observação frequente entre {quem}: o vencimento não acompanhado "
-                     "dos certificados de {clientes} costuma resultar em {dor}.\n\nNa parceria, a MS assume esse "
-                     "acompanhamento e a renovação. Teria interesse em conhecer os detalhes?"),
+        "conteudo": ("{prezado}\n\nCompartilho uma observação frequente entre {quem}: sem o acompanhamento do "
+                     "vencimento dos certificados d{clientes}, o resultado costuma ser {dor}.\n\nNa parceria, a MS "
+                     "assume esse acompanhamento e a renovação. Teria interesse em conhecer os detalhes?"),
         "receita": ("{prezado}\n\nDestaco que cada certificado indicado pela {empresa} gera remuneração, inclusive "
                     "nas renovações dos anos seguintes, cujo controle é feito pela MS.\n\nPoderia me indicar a "
                     "pessoa responsável por parcerias?"),
         "convite": ("{prezado}\n\nMeu nome é {vendedor} e represento a MS Certificação Digital, Autoridade de "
                     "Registro ICP-Brasil. Convidamos a {empresa} a conhecer nossa parceria para {quem}: a "
-                    "indicação é feita por vocês, e todo o atendimento de {clientes}, da emissão à renovação, fica "
+                    "indicação é feita por vocês, e todo o atendimento d{clientes}, da emissão à renovação, fica "
                     "sob responsabilidade da MS.\n\nCaso deseje conversar, {convite}"),
         "encerramento": ("{prezado}\n\nAgradeço a atenção e encerro aqui meus contatos sobre a parceria com a MS "
                          "Certificação Digital. Permanecemos à disposição caso o tema se torne oportuno."),
@@ -175,8 +177,6 @@ REGISTRO = {"consultivo": "neutro", "pergunta": "informal", "parceiro": "neutro"
 
 def vocabulario(lead, confirmado: bool) -> dict:
     """{quem}, {clientes}, {momento}, {dor}, {ganho}, {papel} do segmento (ou genéricos, se o ramo não é certo)."""
-    from .modelos_segmento import SEGMENTOS
-
     cat = lead.categoria
     if confirmado and cat and cat.codigo in SEGMENTOS:
         return {k: v for k, v in SEGMENTOS[cat.codigo].items() if k != "rotulo"}

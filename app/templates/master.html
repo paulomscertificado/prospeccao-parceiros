@@ -20,10 +20,10 @@
         {% if dentro == ar.id %}<span class="selo selo-alerta">você está dentro</span>
         {% else %}<form method="post" action="/master/entrar/{{ ar.id }}" class="filtros">
           <input type="hidden" name="csrf" value="{{ csrf }}">
-          <input name="motivo" placeholder="Motivo de entrar (fica registrado)" required minlength="5" aria-label="Motivo de entrar na {{ ar.nome }}">
+          <input name="motivo" placeholder="Motivo de entrar (fica registrado)" required minlength="5" aria-label="Motivo de entrar {{ fala[ar.id]('em', nome=ar.nome) }}">
           <button class="btn">Entrar na AR</button></form>{% endif %}
         <form method="post" action="/master/ar/{{ ar.id }}/situacao" style="margin-top:6px"
-              onsubmit="return confirm('{{ 'Suspender' if ar.situacao == 'ativa' else 'Reativar' }} a {{ ar.nome }}?{{ ' As pessoas dela não vão conseguir entrar.' if ar.situacao == 'ativa' }}')">
+              onsubmit="return confirm('{{ 'Suspender' if ar.situacao == 'ativa' else 'Reativar' }} {{ fala[ar.id](nome=ar.nome) }}?{{ ' As pessoas desta AR não vão conseguir entrar.' if ar.situacao == 'ativa' }}')">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <input type="hidden" name="acao" value="{{ 'suspender' if ar.situacao == 'ativa' else 'reativar' }}">
           <button class="btn">{{ 'Suspender' if ar.situacao == 'ativa' else 'Reativar' }}</button></form>
@@ -43,7 +43,7 @@
     {% for codigo, nome in nomes_modulos.items() %}
     <label style="margin-right:12px"><input type="checkbox" name="m__{{ codigo }}" {{ 'checked' if modulos[ar.id][codigo] }}> {{ nome }}</label>
     {% endfor %}
-    <button class="btn">Salvar módulos da {{ ar.nome }}</button>
+    <button class="btn">Salvar módulos {{ fala[ar.id]('de', nome=ar.nome) }}</button>
   </form>
   {% endfor %}
 </div>

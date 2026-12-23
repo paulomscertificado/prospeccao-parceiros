@@ -3,9 +3,10 @@
 {% block config %}
 {% if aba == 'geral' %}
 <form class="config-geral" method="post" action="/configuracoes/geral">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  {% if sou_master %}<p class="aviso aviso-info">Você muda os valores <b>padrão da plataforma</b>: valem para as ARs que
-    não têm valor próprio. Quem é de uma AR muda só os da própria AR.</p>
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ marca.ar or 0 }}">
+  {% set dentro = sou_master and not marca.plataforma %}
+  {% if dentro %}<p class="aviso aviso-info">Você muda os valores <b>{{ marca.frase('de') }}</b>: os das outras marcas ficam como estão. Os que têm o selo <small class="selo">todas as marcas</small> são da plataforma e mudam para todas.</p>
+  {% elif sou_master %}<p class="aviso aviso-info">Você muda os valores <b>padrão da plataforma</b>: valem para as ARs que não têm valor próprio (menos o WhatsApp dos convites, o link e o texto do programa de parceria, que são só de cada uma). Quem é de uma AR muda só os da própria AR. Para mudar os de uma marca, entre nela pelo Painel master.</p>
   {% else %}<p class="aviso aviso-info">Estas são as configurações da <b>sua AR</b>.{% if configs_da_plataforma %} As
     outras são da plataforma: só o admin master muda.{% endif %}</p>{% endif %}
   <nav class="config-indice" aria-label="Grupos de configurações">{% for s in secoes_gerais %}<a href="#cfg-{{ s.id }}">{{ s.titulo }}</a>{% endfor %}</nav>
@@ -17,13 +18,13 @@
       {% for c in s.campos %}
       {% if c.tipo == 'sim_nao' %}
       <div class="config-chave">
-        <div class="texto"><b id="r-{{ c.chave }}">{{ c.rotulo }}</b>{% if c.ajuda %}<span>{{ c.ajuda }}</span>{% endif %}</div>
+        <div class="texto"><b id="r-{{ c.chave }}">{{ c.rotulo }}{% if dentro and c.de_todas %} <small class="selo" data-de-todas="{{ c.chave }}">todas as marcas</small>{% endif %}</b>{% if c.ajuda %}<span>{{ c.ajuda }}</span>{% endif %}</div>
         <input type="hidden" name="{{ c.chave }}" value="0">
         <label class="interruptor"><input type="checkbox" name="{{ c.chave }}" value="1" aria-labelledby="r-{{ c.chave }}" {{ 'checked' if c.ligado }}><span class="trilho"></span></label>
       </div>
       {% else %}
       <div class="config-campo{{ ' largo' if c.tipo == 'area' or (c.tipo == 'texto' and c.ajuda|length > 70) }}">
-        <label for="c-{{ c.chave }}">{{ c.rotulo }}</label>
+        <label for="c-{{ c.chave }}">{{ c.rotulo }}{% if dentro and c.de_todas %} <small class="selo" data-de-todas="{{ c.chave }}">todas as marcas</small>{% endif %}</label>
         {% if c.tipo == 'area' %}<textarea id="c-{{ c.chave }}" name="{{ c.chave }}" rows="4">{{ c.valor }}</textarea>
         {% elif c.tipo == 'hora' %}<input id="c-{{ c.chave }}" type="time" name="{{ c.chave }}" value="{{ c.valor }}" class="campo-hora">
         {% elif c.tipo == 'numero' %}<div class="com-unidade"><input id="c-{{ c.chave }}" type="number" min="0" step="any" name="{{ c.chave }}" value="{{ c.valor }}">{% if c.unidade %}<span>{{ c.unidade }}</span>{% endif %}</div>
@@ -510,8 +511,10 @@ document.getElementById('form-lista')?.addEventListener('submit', ev => {
 {% elif aba == 'lgpd' %}
 <div class="grade-2">
   <div class="cartao"><h2>Política de retenção</h2>
-    <p>Leads encerrados ou com opt-out sem movimento há mais de <b>{{ campos|selectattr(0, 'equalto', 'dias_retencao_perdidos')|map(attribute=3)|first }}</b> dias têm os dados pessoais apagados (anonimização). Quem pediu opt-out fica só com o mínimo para não ser contatado de novo.</p>
-    <form method="post" action="/configuracoes/retencao" data-confirmar="Anonimizar agora os leads que passaram do prazo de retenção?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-perigo">Aplicar retenção agora</button></form>
+    {% if retencao.dias %}<p>Leads {{ retencao.de_quem }} encerrados ou com opt-out, sem movimento há mais de <b>{{ retencao.dias }}</b> dias, têm os dados pessoais apagados (anonimização). Quem pediu opt-out fica só com o mínimo para não ser contatado de novo.</p>
+    {% else %}<p>Os leads {{ retencao.de_quem }} estão <b>sem prazo</b> de retenção (0 dias): nenhum é anonimizado.</p>{% endif %}
+    <p class="ajuda">Cada marca tem os seus leads e o seu prazo, que muda em Configurações &gt; Geral &gt; Avisos e LGPD{% if usuario.master %}, dentro da marca. Para os leads de outra marca, entre nela pelo Painel master{% endif %}.</p>
+    {% if retencao.dias %}<form method="post" action="/configuracoes/retencao" data-confirmar="Anonimizar agora os leads {{ retencao.de_quem }} encerrados ou com opt-out e sem movimento há mais de {{ retencao.dias }} dias? Não dá para desfazer."><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ retencao.ar }}"><button class="btn btn-perigo">Aplicar retenção agora</button></form>{% endif %}
   </div>
   <div class="cartao"><h2>Como o sistema protege os dados</h2>
     <ul style="padding-left:18px;margin:0">

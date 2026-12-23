@@ -6,7 +6,7 @@ from collections import Counter
 from datetime import date, timedelta
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -16,7 +16,7 @@ from .. import visual as _visual
 from ..banco import gravar_config, gravar_config_da_ar, ler_config_int, obter_db, usar_config_da_ar
 from ..modelos import Certificado, Tarefa, Usuario
 from ..seguranca import diferencas, exige, registrar_log, verificar_csrf
-from ..web import avisar, tela, voltar
+from ..web import aberta_em_outra_marca, avisar, tela, voltar
 
 rotas = APIRouter()
 
@@ -159,8 +159,10 @@ def tela_renovacao(request: Request, ver: str = "avisar", q: str = "", usuario: 
 
 
 @rotas.post("/renovacao/importar", dependencies=[Depends(verificar_csrf)])
-async def importar(request: Request, arquivo: UploadFile = File(...), usuario: Usuario = Depends(exige("renovacao.gerenciar")),
-                   db: Session = Depends(obter_db)):
+async def importar(request: Request, arquivo: UploadFile = File(...), marca_da_tela: str = Form("", alias="marca"),
+                   usuario: Usuario = Depends(exige("renovacao.gerenciar")), db: Session = Depends(obter_db)):
+    if aberta_em_outra_marca(request, db, marca_da_tela, _ar_da_renovacao(db, request, usuario)):
+        return voltar("/renovacao#importar")
     conteudo = await arquivo.read()
     if not conteudo:
         avisar(request, "Escolha o arquivo da planilha de renovação (Excel .xlsx ou CSV).", "erro")
@@ -201,6 +203,8 @@ async def montar(request: Request, usuario: Usuario = Depends(exige("renovacao.g
                  db: Session = Depends(obter_db)):
     form = await request.form()
     ar = _na_ar_da_renovacao(db, request, usuario)
+    if aberta_em_outra_marca(request, db, form.get("marca"), ar):
+        return voltar("/renovacao#montar")
     # de quem é a campanha: de quem assina os avisos (quadro 4); sem ninguém lá, de quem monta ou, quando ele não é da
     # marca (o Admin Master dentro dela), da pessoa que escolheu no quadro 3
     dono, falta = _campanhas.dono_escolhido(db, usuario, ar, form.get("dono_id"), assina=renovacao.dono(db))
@@ -223,7 +227,7 @@ async def montar(request: Request, usuario: Usuario = Depends(exige("renovacao.g
                           request)
             db.commit()
         if mudou_feriados:  # feriado novo: os avisos já marcados para ele mudam de dia (como no Salvar configuração)
-            renovacao.remarcar_feriados(db)
+            renovacao.remarcar_feriados(db, ar=ar)
             db.commit()
     if form.get("todos"):  # todos os clientes da planilha fora de campanha (pedido da Maria em 26/11/2026)
         camp = renovacao.criar_campanha(db, dono, None, ate=renovacao.ATE_TODOS,
@@ -312,11 +316,12 @@ def _na_ar_da_renovacao(db, request: Request, usuario: Usuario) -> int | None:
 
 
 def _arte_da_marca(db, request: Request, usuario: Usuario) -> dict:
-    """Para os quadros 1 e 4: a página da arte do aviso da marca da tela (vazio: a marca não tem e sai só o texto)."""
+    """De quem é a tela (a marca vai junto em cada formulário) e, para os quadros 1 e 4, a página da arte do aviso dela
+    (vazio: a marca não tem e sai só o texto)."""
     ar = _ar_da_renovacao(db, request, usuario)
     m = marca.da_ar(db, ar)
-    return {"url_da_arte": renovacao.url_da_arte(db, ar), "nome_da_marca_renov": m["nome"],
-            "arte_padrao": renovacao.URL_DA_ARTE if m["e_ms"] else "", "marca_principal": m["e_ms"]}
+    return {"ar_da_tela": ar, "nome_da_marca_renov": m["nome"], "fala_renov": m["frase"], "marca_principal": m["e_ms"],
+            "url_da_arte": renovacao.url_da_arte(db, ar), "arte_padrao": renovacao.URL_DA_ARTE if m["e_ms"] else ""}
 
 
 def _api_oficial(db, request: Request, usuario: Usuario) -> dict:
@@ -341,6 +346,8 @@ async def configurar(request: Request, usuario: Usuario = Depends(exige("renovac
 
 def _configurar(request: Request, usuario: Usuario, db: Session, form):
     ar = _na_ar_da_renovacao(db, request, usuario)
+    if aberta_em_outra_marca(request, db, form.get("marca"), ar):
+        return voltar("/renovacao#configurar")
     # a campanha automática do dia só roda na marca principal (renovacao.automatica_na_ar): nas outras a tela não mostra
     # o liga/desliga, e salvar deixa desligada (o Grupo Certy ligou às 08:45 em 26/11/2026 achando que ia rodar)
     automatica = renovacao.automatica_na_ar(db, ar)
@@ -412,12 +419,13 @@ def _configurar(request: Request, usuario: Usuario, db: Session, form):
                 return voltar("/renovacao#configurar")
         if oficial != antes:
             gravar_config(db, "renov_envio_oficial", "1" if oficial else "0")
-            mudaram = renovacao.aplicar_envio_oficial(db, oficial)
+            mudaram = renovacao.aplicar_envio_oficial(db, ar, oficial)
+            de_quem = marca.frase(marca.da_ar(db, ar), "de")
             registrar_log(db, usuario, "renovacao_api_oficial", "configuracao", None,
-                          ("ligou" if oficial else "desligou") + f" o envio pela API oficial ({mudaram} campanha(s) em "
-                          "andamento)", request)
-            avisar(request, ("Os avisos de WhatsApp passam a sair pela API oficial da Meta" if oficial else
-                             "Os avisos de WhatsApp voltam a sair pelo número do QR code")
+                          ("ligou" if oficial else "desligou") + f" o envio pela API oficial dos avisos {de_quem} "
+                          f"({mudaram} campanha(s) em andamento)", request)
+            avisar(request, f"Os avisos de WhatsApp {de_quem} " + ("passam a sair pela API oficial da Meta" if oficial else
+                                                                  "voltam a sair pelo número do QR code")
                    + (f", também nas {mudaram} campanha(s) em andamento." if mudaram else "."))
         # o calendário para quem toca em "Quero renovar" (pedido da Maria em 23/11/2026)
         ar = _ar_da_renovacao(db, request, usuario)
@@ -443,7 +451,7 @@ def _configurar(request: Request, usuario: Usuario, db: Session, form):
         email_html = bool(form.get("email_html"))
         if email_html != (renovacao.cfg(db, "renov_email_html") != "0"):
             gravar_config(db, "renov_email_html", "1" if email_html else "0")
-            renovacao.aplicar_email_html(db, email_html)  # também nas campanhas em andamento
+            renovacao.aplicar_email_html(db, ar, email_html)  # também nas campanhas em andamento desta marca
     for chave, valor in [("renov_ativo", "1" if ligada else "0"), ("renov_canais", canais),
                          ("renov_arte", "1" if form.get("arte") else "0"), ("renov_dono_id", str(dono_id or ""))]:
         gravar_config(db, chave, valor)
@@ -451,7 +459,7 @@ def _configurar(request: Request, usuario: Usuario, db: Session, form):
     db.commit()
     remarcados = ""
     if mudou_feriados:  # feriado novo: os avisos já marcados para ele mudam de dia
-        r = renovacao.remarcar_feriados(db)
+        r = renovacao.remarcar_feriados(db, ar=ar)
         db.commit()
         if r["remarcados"] or r["cancelados"]:
             remarcados = (f" {r['remarcados']} aviso(s) que caíam em feriado mudaram de dia"
@@ -473,6 +481,9 @@ async def salvar_mensagens(request: Request, usuario: Usuario = Depends(exige("r
     from .. import sdr
 
     form = await request.form()
+    ar = _na_ar_da_renovacao(db, request, usuario)  # os textos dos avisos são de cada marca (24/11/2026)
+    if aberta_em_outra_marca(request, db, form.get("marca"), ar):
+        return voltar("/renovacao#mensagens")
     novas = {}
     for angulo in renovacao.ANGULOS:
         item = {campo: str(form.get(f"{angulo}_{campo}", "")).strip() for campo in ("assunto", "whatsapp", "email")}
@@ -487,7 +498,6 @@ async def salvar_mensagens(request: Request, usuario: Usuario = Depends(exige("r
             avisar(request, "Tire as frases de spam (\"excelente oportunidade\", \"promoção\", \"não perca\"...).", "erro")
             return voltar("/renovacao#mensagens")
         novas[angulo] = item
-    _na_ar_da_renovacao(db, request, usuario)  # os textos dos avisos são de cada marca (24/11/2026)
     gravar_config(db, "renov_mensagens", json.dumps(novas, ensure_ascii=False))
     registrar_log(db, usuario, "editou_mensagens_renovacao", "configuracao", None, request=request)
     db.commit()
@@ -496,9 +506,10 @@ async def salvar_mensagens(request: Request, usuario: Usuario = Depends(exige("r
 
 
 @rotas.post("/renovacao/restaurar-mensagens", dependencies=[Depends(verificar_csrf)])
-def restaurar_mensagens(request: Request, usuario: Usuario = Depends(exige("renovacao.gerenciar")),
-                        db: Session = Depends(obter_db)):
-    _na_ar_da_renovacao(db, request, usuario)
+def restaurar_mensagens(request: Request, marca_da_tela: str = Form("", alias="marca"),
+                        usuario: Usuario = Depends(exige("renovacao.gerenciar")), db: Session = Depends(obter_db)):
+    if aberta_em_outra_marca(request, db, marca_da_tela, _na_ar_da_renovacao(db, request, usuario)):
+        return voltar("/renovacao#mensagens")
     gravar_config(db, "renov_mensagens", "")
     registrar_log(db, usuario, "restaurou_mensagens_renovacao", "configuracao", None, request=request)
     db.commit()
@@ -511,7 +522,9 @@ async def testar(request: Request, usuario: Usuario = Depends(exige("renovacao.g
                  db: Session = Depends(obter_db)):
     """Área de teste (como a da IA SDR): os avisos chegam no WhatsApp ou no e-mail de quem testa, com "[TESTE]"."""
     form = await request.form()
-    _na_ar_da_renovacao(db, request, usuario)
+    ar = _na_ar_da_renovacao(db, request, usuario)
+    if aberta_em_outra_marca(request, db, form.get("marca"), ar):
+        return voltar("/renovacao#testar")
     canal = "email" if form.get("canal") == "email" else "whatsapp"
     if canal == "email":
         destino = str(form.get("email_teste", "")).strip()
@@ -529,7 +542,7 @@ async def testar(request: Request, usuario: Usuario = Depends(exige("renovacao.g
         # o envio (e-mail ou WhatsApp) fica fora do laço de eventos: as outras telas não esperam por ele
         r = await run_in_threadpool(renovacao.enviar_teste, db, usuario, cert_id, canal, destino,
                                     str(form.get("avisos", "renov_aviso")), com_arte=bool(form.get("com_arte")),
-                                    conexao=conexao, ar=_ar_da_renovacao(db, request, usuario))
+                                    conexao=conexao, ar=ar)
     except ValueError as erro:
         avisar(request, str(erro), "erro")
         return voltar("/renovacao#testar")

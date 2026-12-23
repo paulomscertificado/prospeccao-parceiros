@@ -43,14 +43,15 @@
   <a class="btn" href="/fila">Minha fila</a>
 </div>
 
+{% set da_ms = ' da MS' if marca.plataforma else '' %}{# fora das marcas, o Admin Master está na MS #}
 <div class="kpis-envio">
   {% set pe = (100 * resumo.email_hoje / resumo.email_limite)|round|int if resumo.email_limite else 0 %}
   {% set pw = (100 * resumo.whats_hoje / resumo.whats_limite)|round|int if resumo.whats_limite else 0 %}
   <a class="kpi destaque kpi-link" href="{{ url_envios(aba='enviados', periodo='hoje', canal='email', status='', campanha='', busca='') }}" title="Ver os e-mails de hoje">
-    <div class="rotulo">E-mails hoje</div><div class="valor">{{ resumo.email_hoje }} <span style="font-size:.9rem;opacity:.7">/ {{ resumo.email_limite }}</span></div>
+    <div class="rotulo">E-mails hoje{{ da_ms }}</div><div class="valor">{{ resumo.email_hoje }} <span style="font-size:.9rem;opacity:.7">/ {{ resumo.email_limite }}</span></div>
     <div class="barra-limite" style="background:rgba(255,255,255,.2)"><span style="width:{{ [pe, 100]|min }}%"></span></div></a>
   <a class="kpi kpi-link" href="{{ url_envios(aba='enviados', periodo='hoje', canal='whatsapp', status='', campanha='', busca='') }}" title="Ver os WhatsApps de hoje">
-    <div class="rotulo">WhatsApp hoje (número que mais enviou)</div><div class="valor">{{ resumo.whats_hoje }} <span class="suave" style="font-size:.9rem">/ {{ resumo.whats_limite }}</span></div>
+    <div class="rotulo">WhatsApp hoje{{ da_ms }} (número que mais enviou)</div><div class="valor">{{ resumo.whats_hoje }} <span class="suave" style="font-size:.9rem">/ {{ resumo.whats_limite }}</span></div>
     <div class="barra-limite"><span style="width:{{ [pw, 100]|min }}%"></span></div></a>
   <a class="kpi kpi-link" href="{{ url_envios(aba='proximos', quando='todos', situacao='clique', campanha='', busca='') }}" title="Ver o que espera um clique para sair">
     <div class="rotulo">Aguardando seu clique</div><div class="valor" style="{{ 'color:var(--alerta)' if resumo.clique }}">{{ resumo.clique }}</div><div class="detalhe">WhatsApps de hoje e atrasados</div></a>
@@ -160,16 +161,17 @@
 {% if aba == 'regras' %}<section>
 <div class="cartao">
   <h2>Como funcionam os disparos</h2>
+  {% if marca.plataforma %}<p class="pequeno suave">Os prazos, os horários e os limites daqui são os da MS. Cada marca tem os dela: entre nela pelo Painel master para ver. O tempo entre um WhatsApp e outro e os contatos frios por dia são os mesmos para todas.</p>{% endif %}
   <ul class="regras pequeno" style="padding-left:18px;margin-top:10px">
     <li><b>Só depois da aprovação.</b> A campanha monta as mensagens e espera alguém da equipe aprovar.</li>
-    <li><b>4 toques por empresa</b>, cada um com um assunto diferente: dia 1 (apresentação), dia 3, dia 7 e dia 12. Se a empresa responder, os próximos toques são cancelados e o lead vai para Oportunidades. Sem resposta {{ regras.dias_sem_resposta }} dias depois do último, vira "Sem resposta".</li>
+    <li><b>4 toques por empresa</b>, cada um com um assunto diferente: dia 1 (apresentação), dia 3, dia 7 e dia 12. Se a empresa responder, os próximos toques são cancelados e o lead vai para Oportunidades. Sem resposta {{ regras.dias_sem_resposta }} dia{{ 's' if regras.dias_sem_resposta != 1 }} depois do último, vira "Sem resposta".</li>
     <li><b>E-mail sai sozinho</b>{% if regras.enviar_email_automatico != '1' %} (desligado agora em Configurações){% endif %}: a cada minuto o sistema olha a fila e manda o que estiver na hora, em <b>dias úteis das {{ regras.horario_envio_inicio }} às {{ regras.horario_envio_fim }}</b>.</li>
     <li><b>Limites de e-mail:</b> até <b>{{ regras.limite_hora_email }} por hora</b> e <b>{{ regras.limite_diario_email }} por dia</b>; no máximo {{ regras.limite_diario_dominio }} por dia para a mesma empresa (domínio) e {{ regras.limite_diario_campanha }} por dia por campanha.</li>
     <li><b>WhatsApp: a aprovação basta.</b> Nas campanhas da IA SDR (com o <b>WhatsApp automático</b> ligado, o padrão) e nas de Empresas novas, o WhatsApp sai sozinho no horário de cada toque, também para quem nunca conversou {{ marca.frase('com') }}, um de cada vez em cada número, com {{ regras.intervalo_whatsapp }} entre um e outro{% if regras.limite_frios_whatsapp not in ('', '0') %} e até {{ regras.limite_frios_whatsapp }} contatos frios por número por dia{% endif %}. Ao aprovar, cada WhatsApp entra numa vaga do número (o que não cabe no dia vai para o próximo dia com vaga) e o que fica de um dia para o outro volta sozinho para a próxima vaga (em Próximos envios ele aparece como atrasado e "Remarcado", com a hora que perdeu). Campanha com o WhatsApp automático desligado espera <b>1 clique</b> ("Disparar campanha WhatsApp" na campanha ou "Enviar por WhatsApp" na Minha fila) e aparecem como "Aguardando seu clique". Para quem já conversou {{ marca.frase('com') }}, sai sozinho{% if regras.enviar_whatsapp_automatico != '1' %} (desligado agora){% endif %}. Até {{ regras.limite_hora_whatsapp }} por hora{% if regras.limite_diario_whatsapp not in ('', '0') %} e {{ regras.limite_diario_whatsapp }} por dia{% else %} por número (sem limite por dia){% endif %}, com pausas entre uma mensagem e outra.</li>
     <li><b>Teste da campanha:</b> vai só para o número ou e-mail de quem testou, com "[TESTE · nome da empresa]" no começo. Nas Conversas ele aparece no contato de quem testou, não no da empresa.</li>
     <li><b>Nunca insiste:</b> a fila automática manda no máximo 1 WhatsApp a cada {{ regras.horas_whatsapp }} h e 1 e-mail a cada {{ regras.horas_email }} h para a mesma empresa (cada canal com o seu controle); quem pede SAIR não recebe mais nada.</li>
   </ul>
-  <p class="pequeno suave">Os limites ficam em Configurações &gt; Geral (administrador).</p>
+  <p class="pequeno suave">Os limites ficam em Configurações &gt; Geral (administrador{{ ', dentro da marca' if usuario.master }}).</p>
 </div>
 </section>{% endif %}
 {% endblock %}

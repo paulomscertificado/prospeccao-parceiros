@@ -4,8 +4,11 @@ IA SDR (apresentação, praticidade, receita, encerramento).
 Cada modelo é um texto-base com o vocabulário do segmento ({quem}, {clientes}, {momento}, {dor}, {ganho}, {papel})
 e as variáveis normais dos templates ({{nome}}, {{empresa}}, {{cidade}}, {{vendedor}}). Ficam na tabela de templates
 (editáveis em Cadências > Templates), aparecem no lead conforme o segmento dele e dão variedade às campanhas.
+{clientes} começa sempre por "os" ou "as": depois de "de", escreva "d{clientes}" ("dos clientes do escritório").
 Regras da SDR: nada de valores, porcentagem, desconto, exclusividade ou contrato (ver sdr.texto_seguro), e nenhuma
 frase de saída no fim (tirada em 15/12/2026; os modelos já salvos perderam a frase em banco.tirar_frase_de_saida)."""
+
+import re
 
 from sqlalchemy import select
 
@@ -131,14 +134,14 @@ MODELOS = [
      "Olá, {{nome}}! Retomando nosso contato: a ideia da parceria é evitar {dor}.\n\nVocês só indicam; a MS atende, "
      "faz a validação (presencial ou por videoconferência) e avisa antes do vencimento. Posso te mandar como funciona?"),
     ("whatsapp", "praticidade", "",
-     "Oi, {{nome}}! Um detalhe de que os parceiros gostam: a MS controla o vencimento dos certificados de {clientes} "
+     "Oi, {{nome}}! Um detalhe de que os parceiros gostam: a MS controla o vencimento dos certificados d{clientes} "
      "e avisa com antecedência. Ninguém é pego de surpresa e a {{empresa}} não precisa se preocupar com isso.\n\n"
      "Vale uma conversa rápida?"),
     ("whatsapp", "receita", "",
      "Olá, {{nome}}! Cada certificado indicado pela {{empresa}} gera remuneração para vocês, inclusive nas renovações "
      "dos anos seguintes. Para {quem}, isso vira {ganho}.\n\nQuem cuida de parcerias aí?"),
     ("whatsapp", "receita", "",
-     "Oi, {{nome}}! Os certificados de {clientes} são renovados de tempos em tempos. Com a parceria, cada renovação "
+     "Oi, {{nome}}! Os certificados d{clientes} são renovados de tempos em tempos. Com a parceria, cada renovação "
      "também gera remuneração para a {{empresa}}, e a MS faz todo o trabalho.\n\nPosso te explicar os detalhes?"),
     ("whatsapp", "encerramento", "",
      "Olá, {{nome}}! Para não insistir, este é meu último contato sobre a parceria da MS Certificação Digital com "
@@ -168,8 +171,8 @@ MODELOS = [
      "renovações dos anos seguintes também. A MS controla os vencimentos e avisa os clientes.\n\nNa prática, é "
      "{ganho}.\n\nQuem é a pessoa responsável por parcerias na {{empresa}}?"),
     ("email", "receita", "{{empresa}}: uma receita que se repete a cada renovação",
-     "Olá, {{nome}}!\n\nCertificado digital vence, e o cliente precisa renovar. Com a parceria, cada renovação de "
-     "{clientes} indicada pela {{empresa}} volta a gerar remuneração para vocês, sem trabalho extra.\n\nSe quiser, "
+     "Olá, {{nome}}!\n\nCertificado digital vence, e o cliente precisa renovar. Com a parceria, cada renovação "
+     "d{clientes} indicada pela {{empresa}} volta a gerar remuneração para vocês, sem trabalho extra.\n\nSe quiser, "
      "mostro em uma conversa curta como outros parceiros organizam isso."),
     ("email", "encerramento", "Encerrando meu contato — MS Certificação Digital",
      "Olá, {{nome}}!\n\nPara não lotar sua caixa, este é meu último e-mail sobre a parceria da MS Certificação "
@@ -203,15 +206,28 @@ TROCAS_ANTIGAS = [("1. A {{empresa}} indica o cliente;", "1. Vocês indicam o cl
                   ("3. A {{empresa}} é remunerada por certificado emitido;", "3. Vocês são remunerados por cada certificado emitido;")]
 
 
+CLIENTES_GENERICO = "os clientes de vocês"  # quando o segmento da empresa não está confirmado (tons.VOCAB_GENERICO)
+_DE_OS_CLIENTES = re.compile(r"\bde (?=(?:" + "|".join(
+    re.escape(c) for c in (*(s["clientes"] for s in SEGMENTOS.values()), CLIENTES_GENERICO)) + r")\b)")
+
+
+def dos_clientes(texto: str) -> str:
+    """O texto com "de" e "os clientes do escritório" juntos: "dos clientes do escritório". Só com as palavras dos
+    segmentos, como nos textos montados antes de 23/12/2026; o resto do texto fica como está."""
+    return _DE_OS_CLIENTES.sub("d", texto or "")
+
+
 def garantir(db) -> int:
     """Cria os modelos que ainda não existem (pelo nome). Os que a equipe editou ficam como estão, só com as
-    frases antigas corrigidas ("A {{empresa}} indica" ficava estranho quando o nome era de pessoa)."""
+    frases antigas corrigidas ("A {{empresa}} indica" ficava estranho quando o nome era de pessoa; dos_clientes)."""
     from .modelos import Template
 
     for t in db.execute(select(Template).where(Template.categoria != "")).scalars():
+        corpo = dos_clientes(t.corpo)
         for velho, novo in TROCAS_ANTIGAS:
-            if velho in (t.corpo or ""):
-                t.corpo = t.corpo.replace(velho, novo)
+            corpo = corpo.replace(velho, novo)
+        if corpo != (t.corpo or ""):
+            t.corpo = corpo
     existentes = {n for (n,) in db.execute(select(Template.nome).where(Template.categoria != ""))}
     novos = 0
     for codigo in SEGMENTOS:

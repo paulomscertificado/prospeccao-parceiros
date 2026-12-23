@@ -7,7 +7,8 @@ A cada 5 minutos (rotinas.rodada) o sistema confere:
 - a versão do WhatsApp Leads perto de ser recusada pelo WhatsApp (desde 22/12/2026; avisa 3 semanas antes, com lembrete
   por semana, e só para a MS: Admin Master e administradores da AR MS);
 - o banco perto de encher (80% do limite_banco_mb de Configurações > Geral; ele divide o disco do servidor);
-- uma rotina (fila de e-mail, fila do WhatsApp, leitura de respostas...) falhando 3 vezes seguidas;
+- uma rotina (fila de e-mail, fila do WhatsApp, leitura de respostas...) falhando 3 vezes seguidas; na fila dos avisos
+  pela API oficial, cada marca conta as suas (da_marca);
 - e-mails da fila falhando (5 ou mais na última hora) ou a caixa de envio recusando os e-mails da fila automática há
   mais de 1 hora (caixa_com_erro: a fila só espera e não grava "Não saiu");
 - número com os contatos frios pausados por pedidos de SAIR (mensagens.limite_de_frios);
@@ -41,10 +42,11 @@ from .modelos import Mensagem, Notificacao, Tenant, Usuario
 log = logging.getLogger(__name__)
 
 ESTADO = "alertas_estado"        # {chave: {"titulo", "texto", "link", "desde", "avisado_em"}}
-FALHAS = "alertas_falhas"        # {rotina: {"seguidas", "erro", "desde"}}
+FALHAS = "alertas_falhas"        # {rotina: {"seguidas", "erro", "desde", "ultimo"}}; "rotina:marca" = da_marca
 CAIXAS = "alertas_caixas_email"  # {contas_email.chave: {"desde", "ultimo", "erro"}}: caixa recusando a fila de e-mail
 CAIXA_PARADA = timedelta(hours=1)      # a caixa recusa os e-mails da fila há 1 hora: avisa
-CAIXA_ESQUECIDA = timedelta(days=3)    # a fila não tenta mais por ela (nada esperando; cobre o fim de semana): esquece
+# A fila não tenta mais pela caixa (nada esperando; cobre o fim de semana): esquece. Vale também para a marca (da_marca)
+CAIXA_ESQUECIDA = timedelta(days=3)
 LICENCAS = "alertas_licencas"    # {"seguidas", "erro", "desde"}: conferências seguidas da API de licenças sem resposta
 LICENCAS_SEGUIDAS = 2            # 2 conferências seguidas (~10 min): reiniciar ou publicar a API não vira aviso
 TEMPO_LICENCAS = 10              # segundos esperando o /ready responder
@@ -77,6 +79,7 @@ MOTIVOS_DA_CONFERENCIA = {"depois_do_reinicio": "depois do reinício da manuten�
                           "diaria": "conferência diária", "semanal": "manutenção de domingo",
                           "avulsa": "conferência feita à mão"}
 NOMES_ROTINAS = {"fila_email": "fila de e-mails", "fila_whatsapp": "fila do WhatsApp",
+                 "fila_whatsapp_oficial": "fila dos avisos pela API oficial do WhatsApp",
                  "sincronizar_whatsapp": "leitura das respostas do WhatsApp", "ler_emails": "leitura das respostas por e-mail",
                  "empresas_novas": "busca diária de Empresas novas", "renovacao": "campanha diária de Renovação", "rotina_hora": "rotina de hora em hora",
                  "fotos_whatsapp_oficial": "download das fotos que chegam no número oficial",
@@ -361,7 +364,7 @@ def _problemas_da_manutencao(agora_: datetime) -> dict[str, dict]:
 
 def problemas_agora(db) -> dict[str, dict]:
     """{chave: {"titulo", "texto", "link", "desde"}} dos problemas de agora. "desde" = quando começou (se souber)."""
-    from . import mensagens
+    from . import marca, mensagens
 
     agora_ = agora()
     achados: dict[str, dict] = {}
@@ -440,7 +443,12 @@ def problemas_agora(db) -> dict[str, dict]:
 
     for rotina, dados in (ler_config_json(db, FALHAS, {}) or {}).items():
         if (dados or {}).get("seguidas", 0) >= FALHAS_SEGUIDAS:
-            nome = NOMES_ROTINAS.get(rotina, rotina)
+            if _esquecida(rotina, dados, agora_):
+                continue
+            qual, _, da_ar = rotina.partition(":")  # "fila_whatsapp_oficial:2": só a parte da marca 2 (da_marca)
+            nome, ar = NOMES_ROTINAS.get(qual, qual), int(da_ar or 0) or None
+            if da_ar:
+                nome += f" {marca.frase(marca.da_ar(db, ar), 'de', nome=True)}"
             fazer, link = ("avisar quem cuida do sistema (o erro completo fica no registro do serviço prospeccao no "
                            "servidor: journalctl -u prospeccao)."), "/envios"
             if rotina == "agente_ia":
@@ -450,7 +458,7 @@ def problemas_agora(db) -> dict[str, dict]:
                 "titulo": f"Erro repetido na {nome}",
                 "texto": (f"A {nome} falhou {dados['seguidas']} vezes seguidas. Último erro: {dados.get('erro', '')}"
                           f"\n\nO que fazer: {fazer}"),
-                "link": link, "desde": dados.get("desde", "")}
+                "link": link, "desde": dados.get("desde", ""), "ar": ar}
 
     backup = ler_config_json(db, "backup_ultimo", {}) or {}
     feito = _ler_data(backup.get("em"))
@@ -593,8 +601,11 @@ def verificar(db=None) -> dict:
             registro["avisado_em"] = agora_.isoformat()
             feito["lembretes"] += 1
         estado[chave] = registro
+    falhas = ler_config_json(db, FALHAS, {}) or {}
     for chave in [c for c in estado if c not in atuais]:
-        anterior = estado.pop(chave)
+        anterior, rotina = estado.pop(chave), chave.removeprefix("rotina:")
+        if _esquecida(rotina, falhas.get(rotina) or {}, agora_):
+            continue  # nada mais tenta sair por ela, e nada saiu: não dá para dizer que voltou ao normal
         if anterior.get("avisado_em") and not chave.startswith(SEM_RESOLVIDO):
             desde = _ler_data(anterior.get("desde")) or agora_
             titulo, texto = anterior.get("resolvido") or (
@@ -618,14 +629,30 @@ def ativos(db, ar: int | None = None) -> list[dict]:
 
 # ---------------------------------------------------------------- Chamado pelas rotinas
 
+def da_marca(rotina: str, ar: int | None) -> str:
+    """O nome de uma rotina em falhou e funcionou quando a falha é só de uma marca: cada uma conta as suas, e o aviso vai
+    também para os administradores dela."""
+    return f"{rotina}:{ar or 0}"
+
+
+def _esquecida(rotina: str, dados: dict, agora_: datetime) -> bool:
+    """A parte de uma marca (da_marca) só conta quando ela tem o que enviar: passou dias sem nenhuma tentativa, sai da
+    lista dos problemas."""
+    ultimo = _ler_data(dados.get("ultimo"))
+    return ":" in rotina and ultimo is not None and agora_ - ultimo > CAIXA_ESQUECIDA
+
+
 def falhou(rotina: str, erro: Exception) -> None:
     """Uma rotina deu erro: conta as falhas seguidas (3 seguidas = aviso)."""
     if not ligado():
         return
     try:
         with sessao() as db:
-            falhas = ler_config_json(db, FALHAS, {}) or {}
-            dados = falhas.get(rotina) or {"seguidas": 0, "desde": agora().isoformat()}
+            falhas, agora_ = ler_config_json(db, FALHAS, {}) or {}, agora()
+            dados = falhas.get(rotina) or {}
+            if not dados or _esquecida(rotina, dados, agora_):
+                dados = {"seguidas": 0, "desde": agora_.isoformat()}  # é um problema novo
+            dados["ultimo"] = agora_.isoformat()
             dados["seguidas"] = int(dados.get("seguidas", 0)) + 1
             dados["erro"] = (str(erro).splitlines() or [type(erro).__name__])[0][:300] or type(erro).__name__
             falhas[rotina] = dados

@@ -88,7 +88,7 @@ def _conta(db, aprovados: bool = True) -> ContaWhatsAppOficial:
         for uso, nome in whatsapp_oficial.NOMES_DOS_MODELOS.items():
             db.add(ModeloWhatsAppOficial(conta_id=conta.id, uso=uso, nome=nome, status="APPROVED",
                                          com_imagem=uso == whatsapp_oficial.USO_ARTE, tenant_id=ms,
-                                         corpo=whatsapp_oficial.corpo_renovacao("Empresa Teste"),
+                                         corpo=whatsapp_oficial.corpo_renovacao("da Empresa Teste"),
                                          rodape=whatsapp_oficial.RODAPE_RENOVACAO))
         db.flush()
     return conta
@@ -417,8 +417,16 @@ def test_api_oficial_da_renovacao_vale_por_marca(cliente):
                             envio_oficial=False)
         db.add_all([da_ms, da_certy])
         db.flush()
-        renovacao.aplicar_envio_oficial(db, True)
+        assert renovacao.aplicar_envio_oficial(db, certy, True) == 0  # sem a API oficial pronta: continua no QR code
+        assert not da_ms.envio_oficial and not da_certy.envio_oficial
+        assert renovacao.aplicar_envio_oficial(db, ms, True) >= 1
         assert da_ms.envio_oficial and not da_certy.envio_oficial
+        da_certy.envio_oficial = True
+        db.flush()
+        assert renovacao.aplicar_envio_oficial(db, ms, False) >= 1
+        assert not da_ms.envio_oficial and da_certy.envio_oficial  # desligar na MS não mexe na do Grupo Certy
+        assert renovacao.aplicar_envio_oficial(db, certy, False) >= 1  # desligar vale mesmo sem a API oficial pronta
+        assert not da_certy.envio_oficial
         db.rollback()
 
 

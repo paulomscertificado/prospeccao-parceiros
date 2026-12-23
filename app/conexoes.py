@@ -199,10 +199,11 @@ def responsavel(db, lead: Lead | None = None, usuario: Usuario | None = None, ta
 
 
 def marca_do_envio(db, lead: Lead | None = None, tarefa: Tarefa | None = None) -> int | None:
-    """Em nome de qual marca (AR) o envio sai: a da campanha do toque; fora de campanha, a do lead. Dela vêm o número,
-    a caixa de e-mail e o nome da empresa no texto, seja quem for o responsável. None = não se sabe (vale a dele)."""
+    """Em nome de qual marca (AR) o envio sai: a da campanha do toque; fora de campanha, a do lead; sem lead (o cliente
+    indicado no Portal, o certificado que vai vencer), a da tarefa. Dela vêm o número, a caixa de e-mail e o nome da
+    empresa no texto, seja quem for o responsável. None = não se sabe (vale a dele)."""
     camp = db.get(Campanha, tarefa.campanha_id) if tarefa is not None and tarefa.campanha_id else None
-    return (camp.tenant_id if camp is not None else None) or (lead.tenant_id if lead is not None else None)
+    return next((x.tenant_id for x in (camp, lead, tarefa) if x is not None and x.tenant_id), None)
 
 
 def marca_de_fora(db, quem: Usuario, ar: int | None) -> str:

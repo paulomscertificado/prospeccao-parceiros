@@ -231,7 +231,7 @@ def ler_config(db: Session, chave: str) -> str:
 def ler_config_int(db: Session, chave: str, padrao: int = 0) -> int:
     try:
         return int(float(ler_config(db, chave)))
-    except ValueError:
+    except (ValueError, OverflowError):  # texto, ou "inf"
         return padrao
 
 
@@ -657,6 +657,7 @@ AJUSTES_DE_DADOS = (
     "dados:sem-frase-de-saida",           # tirar_frase_de_saida_uma_vez (15/12/2026)
     "dados:linhas-da-plataforma",         # devolver_linhas_da_plataforma (23/12/2026)
     "dados:empresas-novas-por-marca",     # empresas_novas_para_a_ms (23/12/2026)
+    "dados:modelos-dos-clientes",         # modelos_segmento.garantir: "de os clientes" vira "dos clientes" (23/12/2026)
 )
 
 

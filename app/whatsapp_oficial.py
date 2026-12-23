@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import secrets
+from collections import Counter
 from pathlib import Path
 
 from sqlalchemy import and_, or_, select
@@ -576,7 +577,7 @@ EXEMPLO_DOS_VALORES = ["Guilherme", "e-CNPJ A1 em nome de EMPRESA EXEMPLO LTDA",
 IMAGEM_DE_EXEMPLO = Path(__file__).resolve().parent / "static" / "renovacao" / "aviso_exemplo.png"
 ACAO_ARTE = "desenhar_arte"  # pedido ao computador do WhatsApp Leads (comandos_whatsapp): só desenha e devolve a arte
 ESPERA_DA_ARTE_MIN = 15      # sem a arte nesse tempo (computador desligado), o aviso sai com o modelo só de texto
-ARTES_POR_RODADA = 5         # pedidos de arte por rodada do relógio (o computador desenha um por vez)
+ARTES_POR_RODADA = 5         # pedidos de arte de cada marca por rodada do relógio (o computador desenha um por vez)
 POR_RODADA = 5               # avisos pela API em cada rodada do relógio (a cada minuto)
 NOVA_TENTATIVA_MIN = 30      # aviso que a Meta recusou tenta de novo depois disso (sem insistir a cada minuto)
 SITUACOES_DO_MODELO = {"APPROVED": "Aprovado", "PENDING": "Em análise na Meta", "REJECTED": "Recusado",
@@ -586,28 +587,51 @@ CATEGORIAS = {"UTILITY": "Utilidade", "MARKETING": "Marketing", "AUTHENTICATION"
 
 
 class EnvioOficialRecusado(Exception):
-    """O aviso não saiu pela API oficial agora (motivo pronto para a tela)."""
+    """O aviso não saiu pela API oficial agora (motivo pronto para a tela). `codigo`: o do erro da Meta (0 = a recusa não
+    veio dela)."""
+
+    def __init__(self, mensagem: str = "", codigo: int = 0):
+        super().__init__(mensagem)
+        self.codigo = codigo
 
 
 class EsperandoArte(EnvioOficialRecusado):
     """A arte do aviso está sendo desenhada no computador do WhatsApp Leads: o aviso sai na próxima rodada."""
 
 
-def corpo_renovacao(nome_da_marca: str) -> str:
-    """O texto do modelo do aviso ({{1}} nome do contato, {{2}} o certificado ou a lista, {{3}} o vencimento)."""
-    return ("Olá, {{1}}! Aqui é da " + nome_da_marca + ".\n\n"
+# Os erros da Meta que valem para a conta inteira, não só para o aviso (lista dela, conferida em 23/12/2026:
+# developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes)
+CODIGOS_DA_CONTA = frozenset({
+    3, 10, 190, *range(200, 300), 131005,        # o token venceu ou não tem a permissão
+    368, 131031, 130497,                         # conta bloqueada (130497: proibida de falar com o Brasil)
+    33, 131037, 131045, 131057, 133010, 2494100, # número apagado, sem o nome aprovado, sem registro ou em manutenção
+    131042,                                      # pagamento
+    4, 80007, 130429, 131048, 131064})           # chegou a um limite de envio
+
+
+def problema_da_conta(erro: EnvioOficialRecusado) -> bool:
+    """A recusa é da conta (token, bloqueio, limite da Meta...), não deste aviso: os outros avisos dela também não
+    sairiam agora."""
+    texto = str(erro)
+    return erro.codigo in CODIGOS_DA_CONTA or "não está pronta" in texto or "token" in texto.lower()
+
+
+def corpo_renovacao(da_marca: str) -> str:
+    """O texto do modelo do aviso ({{1}} nome do contato, {{2}} o certificado ou a lista, {{3}} o vencimento). `da_marca`:
+    o nome dela com a preposição ("da MS Certificação Digital", "do Grupo Certy": marca.frase)."""
+    return ("Olá, {{1}}! Aqui é " + da_marca + ".\n\n"
             "Aviso de vencimento de certificado digital: {{2}}.\n"
             "Vencimento: {{3}}.\n\n"
             "Para não ficar sem certificado, toque em Quero renovar e a nossa equipe cuida de tudo. "
             "Se você já renovou, toque em Já renovei.")
 
 
-def componentes_renovacao(nome_da_marca: str, codigo_da_imagem: str = "") -> list[dict]:
+def componentes_renovacao(da_marca: str, codigo_da_imagem: str = "") -> list[dict]:
     """As partes do modelo como a Meta pede (com a imagem de exemplo no cabeçalho, no modelo com a arte)."""
     partes = []
     if codigo_da_imagem:
         partes.append({"type": "HEADER", "format": "IMAGE", "example": {"header_handle": [codigo_da_imagem]}})
-    partes.append({"type": "BODY", "text": corpo_renovacao(nome_da_marca),
+    partes.append({"type": "BODY", "text": corpo_renovacao(da_marca),
                    "example": {"body_text": [EXEMPLO_DOS_VALORES]}})
     partes.append({"type": "FOOTER", "text": RODAPE_RENOVACAO})
     partes.append({"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": b} for b in BOTOES_RENOVACAO]})
@@ -714,7 +738,7 @@ def pedir_modelos_renovacao(db, conta: ContaWhatsAppOficial) -> list[str]:
         atualizar_modelos(db, conta)  # pode já existir na Meta (criado antes ou à mão)
     except whatsapp_cloud.ErroWhatsApp as erro:
         return [f"Não consegui falar com a Meta: {erro}"]
-    nome_da_marca = marca.da_ar(db, conta.tenant_id)["nome"]
+    da_marca = marca.frase(marca.da_ar(db, conta.tenant_id), "de", nome=True)
     existentes, problemas, codigo_da_imagem = modelos_da_conta(db, conta), [], ""
     for uso in (USO_ARTE, USO_TEXTO):
         atual = existentes.get(uso)
@@ -726,7 +750,7 @@ def pedir_modelos_renovacao(db, conta: ContaWhatsAppOficial) -> list[str]:
                 if not app_id:
                     raise whatsapp_cloud.ErroWhatsApp("não consegui descobrir o app do token")
                 codigo_da_imagem = whatsapp_cloud.subir_exemplo(app_id, token(conta), IMAGEM_DE_EXEMPLO.read_bytes())
-            partes = componentes_renovacao(nome_da_marca, codigo_da_imagem if uso == USO_ARTE else "")
+            partes = componentes_renovacao(da_marca, codigo_da_imagem if uso == USO_ARTE else "")
             if atual is not None and atual.meta_id and atual.status in ("REJECTED", "PAUSED", "DISABLED"):
                 resposta = whatsapp_cloud.editar_modelo(atual.meta_id, token(conta), "UTILITY", partes)
                 resposta = {"id": atual.meta_id, "status": "PENDING", **{k: v for k, v in resposta.items() if k != "success"}}
@@ -746,7 +770,7 @@ def pedir_modelos_renovacao(db, conta: ContaWhatsAppOficial) -> list[str]:
         m.status, m.motivo = situacao_nova[0], situacao_nova[1]
         m.meta_id = situacao_nova[2] or m.meta_id
         m.categoria_meta = situacao_nova[3] or m.categoria_meta
-        m.corpo, m.rodape = corpo_renovacao(nome_da_marca), RODAPE_RENOVACAO
+        m.corpo, m.rodape = corpo_renovacao(da_marca), RODAPE_RENOVACAO
         m.botoes = json.dumps(BOTOES_RENOVACAO, ensure_ascii=False)
         m.atualizado_em = agora()
     db.flush()
@@ -867,7 +891,7 @@ def enviar_toque(db, t, usuario=None, pode_pedir_arte: bool = True):
                                              modelo.idioma, parametros, imagem_id=imagem_id,
                                              botoes=[f"renov:{acao}:{t.id}" for acao in ACOES_DOS_BOTOES])
     except whatsapp_cloud.ErroWhatsApp as erro:
-        raise EnvioOficialRecusado(str(erro)) from None
+        raise EnvioOficialRecusado(str(erro), erro.codigo) from None
     texto = (preencher(modelo.corpo, parametros) + "\n\n" + (modelo.rodape or RODAPE_RENOVACAO) + "\n"
              + " · ".join(f"[{b}]" for b in BOTOES_RENOVACAO))
     msg = mensagens.registrar(db, lead.id, "whatsapp", texto, usuario, modo="oficial", status="enviada",
@@ -885,19 +909,74 @@ def enviar_toque(db, t, usuario=None, pode_pedir_arte: bool = True):
     return msg
 
 
+def _tentar_mais_tarde(t) -> None:
+    """O aviso tentou sair e não saiu, ou não dá para saber: não insiste a cada minuto, a nova tentativa fica para daqui a
+    30 min, também no aviso de um dia anterior (antes só o de hoje era remarcado e o de ontem voltava a cada rodada;
+    revisão de 04/12/2026)."""
+    from datetime import date, timedelta
+
+    from . import campanhas
+
+    dia_antes, hora_antes = t.data, t.hora
+    mais_tarde = agora() + timedelta(minutes=NOVA_TENTATIVA_MIN)
+    t.data, t.hora = mais_tarde.date(), mais_tarde.strftime("%H:%M")
+    # tentou sair e não saiu: as telas mostram o aviso como atrasado, com a hora perdida (30/11/2026)
+    campanhas.guardar_atraso(t, dia_antes, hora_antes, agora(), falhou=True)
+    perdida = t.atrasado_desde
+    if perdida is not None and perdida.date() < date.today() - timedelta(days=campanhas.DIAS_ATRASO_AUTOMATICO):
+        # perdeu a hora há mais de 2 dias: não sai mais sozinho (como os outros atrasados); volta para a hora que
+        # perdeu e espera o clique da equipe
+        t.data, t.hora, t.atrasado_desde = perdida.date(), perdida.strftime("%H:%M"), None
+
+
+def _aviso_da_fila(db, t, pode_pedir_arte: bool) -> str:
+    """Um aviso da fila, já com as configurações da marca dele. Devolve o que houve: "enviado", "esperando_arte",
+    "recusado", "conta" (o problema é da conta da marca ou da conexão com a Meta: os outros avisos dela esperam a
+    próxima rodada) ou "" (ainda não é a hora dele, ou ele não sai mais)."""
+    from . import feriados, mensagens, renovacao, sdr
+    from .modelos import Campanha
+
+    if not mensagens.dentro_do_horario(db):
+        return ""
+    camp = db.get(Campanha, t.campanha_id)
+    if camp is not None and camp.tipo == renovacao.TIPO_CAMPANHA and renovacao.fora_do_horario(db):
+        return ""
+    if not sdr.recebe_automatico(t.lead, t) or not (t.mensagem or "").strip():
+        return ""  # o cliente pediu SAIR (aviso de renovação: só isso para, 26/11/2026) ou o aviso está sem texto
+    if feriados.adiar_se_feriado(db, t):
+        return ""  # feriado da cidade de quem envia: o aviso passou para o próximo dia de envio
+    if not renovacao.ajustar_a_etapa(db, t):
+        return ""  # o aviso desta etapa já saiu (o modelo já diz quantos dias faltam; os repetidos são cancelados)
+    try:
+        enviar_toque(db, t, None, pode_pedir_arte=pode_pedir_arte)
+    except EsperandoArte:
+        return "esperando_arte"
+    except EnvioOficialRecusado as erro:
+        t.resultado = f"Não saiu pela API oficial: {erro}"[:300]
+        if problema_da_conta(erro):
+            return "conta"  # este também fica na mesma hora: a marca tenta de novo na próxima rodada
+        _tentar_mais_tarde(t)
+        # sem conexão, cada tentativa pode levar 30 s: uma por marca em cada rodada
+        return "conta" if str(erro) == whatsapp_cloud.SEM_CONEXAO else "recusado"
+    return "enviado"
+
+
 def processar_fila(db, maximo: int = POR_RODADA) -> dict:
     """Fila dos avisos que saem pela API oficial (campanhas com envio_oficial): no horário da Renovação (segunda a
     sexta, sem feriados), um aviso por vez para cada empresa, nunca dois WhatsApps automáticos em menos de 20 h, SAIR e
-    opt-out. Sem o teto de contatos frios do QR code: o limite é o da Meta (2.000 conversas por dia no número da MS)."""
+    opt-out. Sem o teto de contatos frios do QR code: o limite é o da Meta (2.000 conversas por dia no número da MS).
+    Cada marca tem a sua conta na Meta e a sua vez na fila: o problema na conta de uma só para os avisos dela, e só
+    nesta rodada. `sairam`: as marcas de que saiu aviso; `inesperados`: {marca: o erro} das que pararam por um erro que
+    não é uma recusa. Os dois contam para o aviso "Erro repetido" (rotinas._fila_whatsapp_oficial)."""
     from datetime import date, timedelta
 
     from sqlalchemy import func
 
-    from . import campanhas, mensagens, renovacao, sdr
+    from . import campanhas, mensagens, renovacao
     from .banco import usar_config_da_ar
     from .modelos import Campanha, Lead, Mensagem, Tarefa
 
-    feito = {"enviados": 0, "esperando_arte": 0, "recusados": 0}
+    feito = {"enviados": 0, "esperando_arte": 0, "recusados": 0, "sairam": set(), "inesperados": {}}
     ativas = db.execute(select(Campanha.id).where(Campanha.envio_oficial.is_(True), Campanha.status == "ativa",
                                                   Campanha.aprovado_em.is_not(None)).limit(1)).first()
     if not ativas:
@@ -909,57 +988,48 @@ def processar_fila(db, maximo: int = POR_RODADA) -> dict:
         Mensagem.lead_id == Lead.id, Mensagem.canal == "whatsapp", Mensagem.direcao == "saida",
         Mensagem.angulo != "resposta", Mensagem.status.in_(mensagens.ENVIADAS),
         Mensagem.criado_em > agora() - timedelta(hours=campanhas.horas_minimas_automatico(db))).exists())
-    consulta = (select(Tarefa.id).join(Campanha, Tarefa.campanha_id == Campanha.id).join(Lead, Tarefa.lead_id == Lead.id)
+    consulta = (select(Tarefa.id, Tarefa.tenant_id).join(Campanha, Tarefa.campanha_id == Campanha.id)
+                .join(Lead, Tarefa.lead_id == Lead.id)
                 .where(Tarefa.status == "pendente", Tarefa.tipo == "prospeccao", Tarefa.canal == "whatsapp",
                        campanhas._ja_na_hora(hoje, hora), Campanha.status == "ativa", Campanha.aprovado_em.is_not(None),
                        Campanha.envio_oficial.is_(True),
                        Tarefa.data >= hoje - timedelta(days=campanhas.DIAS_ATRASO_AUTOMATICO),
-                       func.coalesce(Lead.whatsapp, "") != "", ~campanhas._toque_anterior_pendente(), ~recebeu_ha_pouco)
-                .order_by(Tarefa.data, Tarefa.hora, Tarefa.id).limit(100))
-    artes_pedidas = 0
-    for t in campanhas._em_lotes(db, [i for (i,) in db.execute(consulta).all()]):
+                       func.coalesce(Lead.whatsapp, "") != "", ~campanhas._toque_anterior_pendente(), ~recebeu_ha_pouco))
+    fila = campanhas._da_vez(db, consulta, [Tarefa.data, Tarefa.hora, Tarefa.id], 100)
+    contas_paradas: set = set()  # marcas com problema na conta: só elas esperam a próxima rodada
+    artes_pedidas: Counter = Counter()  # de cada marca
+    for t in campanhas._em_lotes(db, campanhas._revezar(db, "whatsapp_oficial", fila)):
         if feito["enviados"] >= maximo:
             break
-        usar_config_da_ar(db, t.tenant_id)  # o horário de envio da AR da tarefa
-        if not mensagens.dentro_do_horario(db):
+        tarefa_id, ar = t.id, t.tenant_id
+        if ar in contas_paradas:
             continue
-        camp = db.get(Campanha, t.campanha_id)
-        if camp is not None and camp.tipo == renovacao.TIPO_CAMPANHA and renovacao.fora_do_horario(db):
-            continue
-        if not sdr.recebe_automatico(t.lead, t) or not (t.mensagem or "").strip():
-            continue  # o cliente pediu SAIR (aviso de renovação: só isso para, 26/11/2026) ou o aviso está sem texto
-        from . import feriados
-
-        if feriados.adiar_se_feriado(db, t):
-            continue  # feriado da cidade de quem envia: o aviso passou para o próximo dia de envio
-        if not renovacao.ajustar_a_etapa(db, t):
-            continue  # o aviso desta etapa já saiu (o modelo já diz quantos dias faltam; os repetidos são cancelados)
+        usar_config_da_ar(db, ar)  # o horário de envio da AR da tarefa
         try:
-            enviar_toque(db, t, None, pode_pedir_arte=artes_pedidas < ARTES_POR_RODADA)
-        except EsperandoArte:
+            houve = _aviso_da_fila(db, t, artes_pedidas[ar] < ARTES_POR_RODADA)
+            if houve == "enviado":
+                campanhas._anotar_vez(db, "whatsapp_oficial", ar)
+            if houve:
+                db.commit()  # o que saiu fica registrado, mesmo que o aviso seguinte dê erro (senão ele sairia de novo)
+        except Exception as erro:  # noqa: BLE001 — o erro nos avisos de uma marca não para os das outras
+            db.rollback()
+            log.exception("Erro inesperado no aviso %s da API oficial", tarefa_id)
+            feito["inesperados"][ar] = erro
+            t.resultado = f"Não saiu pela API oficial: erro inesperado ({type(erro).__name__})"
+            _tentar_mais_tarde(t)  # a mensagem pode ter saído antes do erro: não repete a cada minuto para o cliente
+            db.commit()
+            contas_paradas.add(ar)
+            continue
+        if houve == "enviado":
+            feito["enviados"] += 1
+            feito["sairam"].add(ar)
+        elif houve == "esperando_arte":
             feito["esperando_arte"] += 1
-            artes_pedidas += 1
-            continue
-        except EnvioOficialRecusado as erro:
+            artes_pedidas[ar] += 1
+        elif houve:
             feito["recusados"] += 1
-            texto = str(erro)
-            t.resultado = f"Não saiu pela API oficial: {texto}"[:300]
-            if "não está pronta" in texto or "token" in texto.lower():
-                break  # problema da conta (vale para todos os avisos dela): tenta de novo na próxima rodada
-            # não insiste a cada minuto no mesmo aviso: a nova tentativa fica para daqui a 30 min, também no aviso de um
-            # dia anterior (antes só o de hoje era remarcado e o de ontem voltava a cada rodada; revisão de 04/12/2026)
-            dia_antes, hora_antes = t.data, t.hora
-            mais_tarde = agora() + timedelta(minutes=NOVA_TENTATIVA_MIN)
-            t.data, t.hora = mais_tarde.date(), mais_tarde.strftime("%H:%M")
-            # tentou sair e não saiu: as telas mostram o aviso como atrasado, com a hora perdida (30/11/2026)
-            campanhas.guardar_atraso(t, dia_antes, hora_antes, agora(), falhou=True)
-            perdida = t.atrasado_desde
-            if perdida is not None and perdida.date() < hoje - timedelta(days=campanhas.DIAS_ATRASO_AUTOMATICO):
-                # perdeu a hora há mais de 2 dias: não sai mais sozinho (como os outros atrasados); volta para a hora
-                # que perdeu e espera o clique da equipe
-                t.data, t.hora, t.atrasado_desde = perdida.date(), perdida.strftime("%H:%M"), None
-            continue
-        feito["enviados"] += 1
+            if houve == "conta":
+                contas_paradas.add(ar)
     usar_config_da_ar(db, None)
     return feito
 

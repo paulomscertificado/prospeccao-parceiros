@@ -7,7 +7,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session, object_session
 
 from . import autorizacao, config, isolamento, score, util
-from .banco import agora, ler_config_int
+from .banco import agora, config_da_ar, ler_config_int
 from .modelos import Campanha, Historico, Lead, Parceiro, Tarefa, Usuario
 
 CAMPOS_TEXTO = ["empresa", "cnpj", "responsavel", "cargo", "telefone", "whatsapp", "email", "site",
@@ -362,12 +362,22 @@ def apagar_conversas_antigas(db: Session, lote: int = 5000) -> int:
     return apagadas
 
 
-def aplicar_retencao(db: Session) -> int:
-    """Anonimiza leads encerrados (ou com opt-out) sem movimento há mais tempo que o configurado."""
-    dias = ler_config_int(db, "dias_retencao_perdidos", 365)
+def dias_de_retencao(db: Session, ar: int | None) -> int:
+    """O prazo da retenção na marca `ar`, em dias: o dela (Configurações > Geral, dentro da marca) ou, sem ele, o da
+    plataforma. 0 = sem prazo: nada é anonimizado."""
+    with config_da_ar(db, ar):
+        return min(max(ler_config_int(db, "dias_retencao_perdidos", 365), 0), 36500)
+
+
+def aplicar_retencao(db: Session, ar: int | None) -> int:
+    """Anonimiza os leads da marca `ar` encerrados (ou com opt-out) e sem movimento há mais tempo que o prazo dela. Só os
+    dela, e nenhum se ela está sem prazo: anonimizar não tem volta."""
+    dias = dias_de_retencao(db, ar)
+    if not ar or not dias:
+        return 0
     limite = agora() - timedelta(days=dias)
     candidatos = db.execute(select(Lead).where(
-        Lead.anonimizado.is_(False),
+        Lead.tenant_id == ar, Lead.anonimizado.is_(False),
         or_(Lead.status.in_(config.STATUS_PERDIDO), Lead.opt_out.is_(True)),
         Lead.atualizado_em < limite,
     )).scalars().all()

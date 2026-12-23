@@ -59,7 +59,7 @@ def test_salvar_dentro_de_outra_ar_nao_apaga_o_dono_nem_o_numero_da_ms(cliente, 
             assert config_propria_da_ar(db, ms, "renov_dono_id") == dono_ms
             assert config_propria_da_ar(db, ms, "renov_conexao") == ""  # "Automático", gravado só na MS
             assert ler_config(db, "renov_conexao") == "principal"  # o da plataforma não mudou
-        assert "Mudar aqui não muda nas outras marcas" not in " ".join(cliente.get("/renovacao").text.split())
+        assert "Tudo na Renovação é só da MS Certificação Digital: dono" in " ".join(cliente.get("/renovacao").text.split())
     finally:
         cliente.post("/master/sair", data={"csrf": csrf})
         _zerar_limite()

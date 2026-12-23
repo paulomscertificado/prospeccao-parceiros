@@ -94,7 +94,8 @@ def tela_whatsapp(request: Request, usuario: Usuario = Depends(exige("whatsapp.v
     modelos = whatsapp_oficial.modelos_da_conta(db, oficial)
     previa = ""
     if oficial is not None:  # o texto do aviso (etapa 2), com os valores de exemplo
-        previa = (whatsapp_oficial.preencher(whatsapp_oficial.corpo_renovacao(marca.da_ar(db, ar_oficial)["nome"]),
+        da_marca = marca.frase(marca.da_ar(db, ar_oficial), "de", nome=True)
+        previa = (whatsapp_oficial.preencher(whatsapp_oficial.corpo_renovacao(da_marca),
                                              whatsapp_oficial.EXEMPLO_DOS_VALORES)
                   + "\n\n" + whatsapp_oficial.RODAPE_RENOVACAO)
     return tela(request, "whatsapp.html", {"secao": "whatsapp", "estado": estado, "regras": estado["regras"], "equipe": equipe_,

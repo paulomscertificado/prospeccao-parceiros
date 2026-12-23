@@ -13,7 +13,7 @@ from ..banco import CHAVES_DA_AR, CHAVES_SO_MASTER, gravar_config, ler_config, l
 from ..integracoes import dns_email, email_imap, email_smtp, whatsapp_cloud, whatsapp_leads
 from ..modelos import Equipe, Lead, LogAuditoria, MarcaAR, Papel, Parceiro, Tenant, Usuario
 from ..seguranca import diferencas, exige, problema_na_senha, registrar_log, resumir_senha, verificar_csrf
-from ..web import avisar, tela, voltar
+from ..web import aberta_em_outra_marca, avisar, tela, voltar
 
 rotas = APIRouter()
 log = logging.getLogger(__name__)
@@ -101,7 +101,8 @@ SECOES_GERAIS = [
           "E-mails separados por vírgula. Em branco = os administradores."),
          ("limite_banco_mb", "Tamanho máximo do banco", "numero", "MB",
           "O aviso sai quando chega em 80%. O banco divide o disco do servidor com os outros sistemas."),
-         ("dias_retencao_perdidos", "Anonimizar leads encerrados ou com SAIR depois de", "numero", "dias", ""),
+         ("dias_retencao_perdidos", "Anonimizar leads encerrados ou com SAIR depois de", "numero", "dias",
+          "Vale para o botão de LGPD e dados, em cada marca. 0 = sem prazo (não anonimiza)."),
          ("guarda_conversas_meses", "Guardar a cópia das conversas do WhatsApp por", "numero", "meses",
           "0 = sem prazo. As originais continuam nos celulares e no WhatsApp Leads."),
      ]},
@@ -111,7 +112,8 @@ CAMPOS_GERAIS = [(c, rotulo, tipo) for secao in SECOES_GERAIS for c, rotulo, tip
 
 def _secoes_gerais(db: Session, usuario: Usuario) -> tuple[list[dict], bool]:
     """As seções da tela Geral com os valores de agora. Quem é de uma AR vê só o que pode mudar (o resto é da
-    plataforma). Devolve (seções, se ficou alguma da plataforma de fora)."""
+    plataforma); para o Admin Master, `de_todas` marca o que, mesmo mudado dentro de uma marca, vale para todas. Devolve
+    (seções, se ficou alguma da plataforma de fora)."""
     master = autorizacao.e_master(usuario)
     secoes, de_fora = [], False
     for secao in SECOES_GERAIS:
@@ -124,7 +126,8 @@ def _secoes_gerais(db: Session, usuario: Usuario) -> tuple[list[dict], bool]:
             if tipo == "hora":
                 valor = util.hora_hhmm(valor)
             campos.append({"chave": chave, "rotulo": rotulo, "tipo": tipo, "unidade": unidade, "ajuda": ajuda,
-                           "valor": valor, "ligado": str(valor or "").strip().lower() in ("1", "1.0", "sim", "true")})
+                           "valor": valor, "ligado": str(valor or "").strip().lower() in ("1", "1.0", "sim", "true"),
+                           "de_todas": chave not in CHAVES_DA_AR})
         if campos:
             secoes.append({**secao, "campos": campos})
     return secoes, de_fora
@@ -260,6 +263,7 @@ def configuracoes(request: Request, aba: str = "geral", usuario: Usuario = Depen
         "dns": dns_email.verificar(dominio_dns) if aba == "email" and dominio_dns else None, "dominio_dns": dominio_dns,
         "marca_ar": marca.da_ar(db, ar_tela) if aba == "marca" else None,
         "marca_linha": db.get(MarcaAR, ar_tela) if aba == "marca" and ar_tela else None,
+        "retencao": _retencao(db, request, usuario) if aba == "lgpd" else None,
         "fontes": marca.FONTES, "tipos_logo": ", ".join(marca.TIPOS_LOGO.values()),
     })
 
@@ -353,6 +357,8 @@ def logo_da_marca(ar: int, assinatura: str, db: Session = Depends(obter_db)):
 @rotas.post("/configuracoes/geral", dependencies=[Depends(verificar_csrf)])
 async def salvar_geral(request: Request, usuario: Usuario = Depends(exige("configuracoes.alterar")), db: Session = Depends(obter_db)):
     form = await request.form()
+    if aberta_em_outra_marca(request, db, form.get("marca"), marca.ar_da_tela(request, usuario)):
+        return voltar("/configuracoes")
     master = autorizacao.e_master(usuario)
     alteraveis = [c for c, _, _ in CAMPOS_GERAIS
                   if c in form and (master or (c in CHAVES_DA_AR and c not in CHAVES_SO_MASTER))]
@@ -905,12 +911,26 @@ def ocultar_receita(request: Request, ocultar: str = Form(""), usuario: Usuario 
 
 # ---------------------------------------------------------------- LGPD e manutenção
 
+def _retencao(db: Session, request: Request, usuario: Usuario) -> dict:
+    """De quem são os leads que o botão da retenção anonimiza e o prazo: os da marca da tela. Fora das marcas, o Admin
+    Master está na MS, como na Renovação e nas Empresas novas."""
+    ar = marca.ar_da_tela(request, usuario) or marca.ar_padrao(db)
+    return {"ar": ar, "de_quem": marca.frase(marca.da_ar(db, ar), "de"), "dias": leads_servico.dias_de_retencao(db, ar)}
+
+
 @rotas.post("/configuracoes/retencao", dependencies=[Depends(verificar_csrf)])
-def aplicar_retencao(request: Request, usuario: Usuario = Depends(exige("configuracoes.alterar")), db: Session = Depends(obter_db)):
-    total = leads_servico.aplicar_retencao(db)
-    registrar_log(db, usuario, "aplicou_retencao", "lead", None, f"{total} anonimizados", request)
+def aplicar_retencao(request: Request, marca_da_tela: str = Form("", alias="marca"),
+                     usuario: Usuario = Depends(exige("configuracoes.alterar")), db: Session = Depends(obter_db)):
+    r = _retencao(db, request, usuario)
+    # não tem volta: a página que não diz a marca (de antes de o campo existir) também não passa
+    if aberta_em_outra_marca(request, db, marca_da_tela or "?", r["ar"], nada="Nada foi anonimizado"):
+        return voltar("/configuracoes?aba=lgpd")
+    total = leads_servico.aplicar_retencao(db, r["ar"])
+    registrar_log(db, usuario, "aplicou_retencao", "lead", None,
+                  f"{total} anonimizados: leads {r['de_quem']}, prazo de {r['dias']} dias", request)
     db.commit()
-    avisar(request, f"Política de retenção aplicada: {total} leads anonimizados.")
+    avisar(request, f"Retenção aplicada nos leads {r['de_quem']}: {total} "
+                    + ("lead anonimizado." if total == 1 else "leads anonimizados."))
     return voltar("/configuracoes?aba=lgpd")
 
 

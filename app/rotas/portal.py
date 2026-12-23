@@ -57,7 +57,8 @@ def indicar(request: Request, nome: str = Form(...), cnpj: str = Form(""), conta
             telefone: str = Form(""), email: str = Form(""), produto: str = Form(""), observacoes: str = Form(""),
             autorizou: str = Form(""), usuario: Usuario = Depends(exige("portal.usar")), db: Session = Depends(obter_db)):
     p = _meu(db, usuario)
-    quem = marca.da_ar(db, usuario.tenant_id or marca.ar_padrao(db))  # a AR do parceiro (white label, Fase 5)
+    ar = usuario.tenant_id or marca.ar_padrao(db)  # a AR do parceiro (white label, Fase 5)
+    quem = marca.da_ar(db, ar)
     if not nome.strip() or not (util.normalizar_telefone(telefone) or util.email_valido(email)):
         avisar(request, "Informe o nome do cliente e um telefone ou e-mail válido.", "erro")
         return voltar("/portal/indicar")
@@ -71,7 +72,7 @@ def indicar(request: Request, nome: str = Form(...), cnpj: str = Form(""), conta
                              "(informado pelo parceiro).").strip())
     db.add(c)
     db.flush()
-    db.add(Tarefa(tipo="indicacao", cliente_id=c.id, parceiro_id=p.id, usuario_id=responsavel_padrao(db, p),
+    db.add(Tarefa(tipo="indicacao", cliente_id=c.id, parceiro_id=p.id, usuario_id=responsavel_padrao(db, p, ar),
                   canal="whatsapp" if c.telefone else "email", data=date.today(), hora="09:00",
                   acao=f"Contatar cliente indicado por {p.escritorio}: {c.nome}" + (f" ({produto})" if produto else ""),
                   mensagem=f"Olá{', ' + util.primeiro_nome(contato) if contato else ''}! "

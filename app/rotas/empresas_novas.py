@@ -12,7 +12,7 @@ from .. import autorizacao, campanhas as _campanhas, conexoes, empresas_novas, m
 from ..banco import gravar_config, ler_config_int, obter_db, usar_config_da_ar
 from ..modelos import Tarefa, Usuario
 from ..seguranca import exige, registrar_log, verificar_csrf
-from ..web import avisar, tela, voltar
+from ..web import aberta_em_outra_marca, avisar, tela, voltar
 
 rotas = APIRouter()
 
@@ -24,16 +24,6 @@ def _na_marca_da_tela(db: Session, request: Request, usuario: Usuario) -> int | 
     ar = marca.ar_da_tela(request, usuario) or marca.ar_padrao(db)
     usar_config_da_ar(db, ar)
     return ar
-
-
-def _aberta_em_outra_marca(request: Request, db: Session, marca_da_tela, ar: int | None) -> bool:
-    """A tela ficou aberta e a marca mudou: a entrada do Admin Master nela venceu (2 h) ou foi trocada em outra aba.
-    Avisa e não deixa gravar a configuração de uma marca por cima da outra, nem buscar por ela."""
-    if not marca_da_tela or str(marca_da_tela) == str(ar or ""):
-        return False
-    avisar(request, "Nada foi mudado: esta tela tinha sido aberta em outra marca. Agora ela mostra o que é "
-                    f"{marca.da_ar(db, ar)['frase']('de')}: confira e faça de novo.", "erro")
-    return True
 
 
 @rotas.get("/empresas-novas")
@@ -100,7 +90,7 @@ def ver_busca(request: Request, busca_id: int, usuario: Usuario = Depends(exige(
 @rotas.post("/empresas-novas/testar", dependencies=[Depends(verificar_csrf)])
 def testar_api(request: Request, marca_da_tela: str = Form("", alias="marca"),
                usuario: Usuario = Depends(exige("campanhas.configurar")), db: Session = Depends(obter_db)):
-    if _aberta_em_outra_marca(request, db, marca_da_tela, _na_marca_da_tela(db, request, usuario)):
+    if aberta_em_outra_marca(request, db, marca_da_tela, _na_marca_da_tela(db, request, usuario)):
         return voltar("/empresas-novas")
     try:
         r = empresas_novas.testar(db, usuario)
@@ -149,7 +139,7 @@ async def configurar(request: Request, usuario: Usuario = Depends(exige("campanh
 
     form = await request.form()
     ar = _na_marca_da_tela(db, request, usuario)
-    if _aberta_em_outra_marca(request, db, form.get("marca"), ar):
+    if aberta_em_outra_marca(request, db, form.get("marca"), ar):
         return voltar("/empresas-novas#configurar")
     # estados marcados (um por caixinha) ou digitados ("PE, PB")
     pedidos = ",".join(str(v) for v in form.getlist("ufs")).replace(";", ",").split(",")
@@ -207,7 +197,7 @@ async def salvar_mensagens(request: Request, usuario: Usuario = Depends(exige("c
 
     form = await request.form()
     ar = _na_marca_da_tela(db, request, usuario)
-    if _aberta_em_outra_marca(request, db, form.get("marca"), ar):
+    if aberta_em_outra_marca(request, db, form.get("marca"), ar):
         return voltar("/empresas-novas#mensagens")
     novas = {}
     for angulo in empresas_novas.ANGULOS:
@@ -231,7 +221,7 @@ async def salvar_mensagens(request: Request, usuario: Usuario = Depends(exige("c
 def restaurar_mensagens(request: Request, marca_da_tela: str = Form("", alias="marca"),
                         usuario: Usuario = Depends(exige("campanhas.configurar")), db: Session = Depends(obter_db)):
     ar = _na_marca_da_tela(db, request, usuario)
-    if _aberta_em_outra_marca(request, db, marca_da_tela, ar):
+    if aberta_em_outra_marca(request, db, marca_da_tela, ar):
         return voltar("/empresas-novas#mensagens")
     gravar_config(db, "novas_mensagens", "")
     db.commit()
@@ -244,7 +234,7 @@ async def buscar_agora(request: Request, usuario: Usuario = Depends(exige("campa
                        db: Session = Depends(obter_db)):
     form = await request.form()
     ar = _na_marca_da_tela(db, request, usuario)
-    if _aberta_em_outra_marca(request, db, form.get("marca"), ar):
+    if aberta_em_outra_marca(request, db, form.get("marca"), ar):
         return voltar("/empresas-novas")
     desde = util.para_data(form.get("desde")) or date.today()
     ate = util.para_data(form.get("ate")) or date.today()

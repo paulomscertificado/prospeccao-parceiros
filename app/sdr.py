@@ -339,9 +339,9 @@ def gerar_mensagens(db, lead: Lead, usuario, cta: str = "", tom: str = "consulti
     vendedor = util.primeiro_nome(usuario.nome) if usuario and usuario.perfil != "parceiro" else "a equipe"
     from . import marca
 
-    empresa_usuario = marca.da_pessoa(usuario, lead.tenant_id)["nome"]
+    da_empresa = marca.frase(marca.da_pessoa(usuario, lead.tenant_id), "de", nome=True)
     pedido = (
-        f"Você é a SDR virtual da {empresa_usuario}. Objetivo do contato: CONSEGUIR UMA RESPOSTA, não vender.\n"
+        f"Você é a SDR virtual {da_empresa}. Objetivo do contato: CONSEGUIR UMA RESPOSTA, não vender.\n"
         "Escreva 4 mensagens (uma por toque da cadência) para ESTA empresa, cada uma com ângulo diferente:\n"
         + "\n".join(f"- {a}: {d}" for a, d in config.ANGULOS.items()) +
         "\nCada mensagem: contexto real da empresa + motivo do contato + benefício potencial + UMA pergunta simples "

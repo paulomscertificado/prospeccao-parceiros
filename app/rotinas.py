@@ -339,12 +339,18 @@ def _fila_whatsapp() -> None:
 
 
 def _fila_whatsapp_oficial() -> None:
-    from . import whatsapp_oficial
+    from . import alertas, whatsapp_oficial
 
     with sessao() as db:  # avisos da Renovação pela API oficial da Meta (campanhas com envio_oficial)
         r = whatsapp_oficial.processar_fila(db)
         if r["enviados"]:
             log.info("API oficial do WhatsApp: %s avisos enviados", r["enviados"])
+    # "Erro repetido": cada marca conta os avisos dela que tentaram sair. A rodada em que nenhum tentou (o que deu erro
+    # espera meia hora) não conta como erro nem como conserto
+    for ar in r["sairam"]:
+        alertas.funcionou(alertas.da_marca("fila_whatsapp_oficial", ar))
+    for ar, erro in r["inesperados"].items():
+        alertas.falhou(alertas.da_marca("fila_whatsapp_oficial", ar), erro)
 
 
 def _agenda_whatsapp_oficial() -> None:

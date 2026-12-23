@@ -277,14 +277,16 @@ def _prazo_da_entrada(request: Request, db: Session, usuario: Usuario) -> None:
         return
     if time.time() <= ate:
         return
+    from . import marca
+
     nome = request.session.pop("ar_entrada_nome", "") or "AR"
-    request.session.pop("ar_entrada", None)
+    onde = marca.frase(marca.da_ar(db, request.session.pop("ar_entrada", None)), "em", nome=nome)
     request.session.pop("ar_entrada_ate", None)
     fechar_entradas(db, usuario)
     registrar_log(db, usuario, "saiu_da_ar", "tenant", None, f"{nome} (prazo de 2 horas)", request)
     db.commit()
     avisos = request.session.get("avisos", [])
-    avisos.append(["alerta", f"Sua entrada na {nome} terminou (prazo de 2 horas). Para continuar, entre de novo pelo "
+    avisos.append(["alerta", f"Sua entrada {onde} terminou (prazo de 2 horas). Para continuar, entre de novo pelo "
                              "Painel master."])
     request.session["avisos"] = avisos[-5:]
 

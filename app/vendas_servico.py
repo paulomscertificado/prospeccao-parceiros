@@ -5,8 +5,8 @@ from datetime import date, timedelta
 from sqlalchemy import false, or_, select
 from sqlalchemy.orm import Session
 
-from . import autorizacao, renovacao, util
-from .banco import agora, ler_config
+from . import autorizacao, marca, renovacao, util
+from .banco import agora, config_da_ar, ler_config
 from .leads_servico import historico
 from .modelos import Certificado, Cliente, Lead, Parceiro, Produto, Tarefa, Usuario, Venda
 
@@ -104,26 +104,43 @@ def ativar_parceiro_na_primeira_venda(db: Session, parceiro: Parceiro, usuario: 
 # ---------------------------------------------------------------- Vencimentos e renovação
 
 def niveis_alerta(db: Session) -> list[int]:
+    """Os dias dos alertas de vencimento da marca em uso, do maior para o menor (até 10 anos: um número enorme não cabe
+    na coluna do certificado)."""
     try:
-        niveis = sorted({int(x) for x in ler_config(db, "alertas_vencimento").split(",") if x.strip()}, reverse=True)
+        niveis = sorted({min(int(x), 3650) for x in ler_config(db, "alertas_vencimento").split(",") if x.strip()},
+                        reverse=True)
     except ValueError:
         niveis = [90, 60, 30, 15, 7]
     return niveis or [90, 60, 30, 15, 7]
 
 
-def responsavel_padrao(db: Session, parceiro: Parceiro | None) -> int | None:
-    if parceiro and parceiro.vendedor_id:
-        return parceiro.vendedor_id
-    admin = db.execute(select(Usuario.id).where(Usuario.perfil == "admin", Usuario.ativo.is_(True))
-                       .order_by(Usuario.id).limit(1)).scalar()
-    return admin
+def _pode_ficar_com(db: Session, pessoa: Usuario | None, ar: int | None) -> bool:
+    """A tarefa da marca `ar` pode ser desta pessoa: ativa e da marca (o Admin Master conta como MS)."""
+    from . import conexoes
+
+    return pessoa is not None and pessoa.ativo and not conexoes.marca_de_fora(db, pessoa, ar)
+
+
+def responsavel_padrao(db: Session, parceiro: Parceiro | None, ar: int | None) -> int | None:
+    """De quem é a tarefa do cliente indicado no Portal ou do certificado que vai vencer, na marca `ar`: do vendedor do
+    parceiro. Sem ele (ou com um que saiu ou é de outra marca), do administrador da marca, do gestor dela ou, por
+    último, do Admin Master: a tarefa sem ninguém não aparece para a equipe (como em sdr_notificar_aprovacao)."""
+    vendedor = db.get(Usuario, parceiro.vendedor_id) if parceiro and parceiro.vendedor_id else None
+    if _pode_ficar_com(db, vendedor, ar):
+        return vendedor.id
+    chefes = db.execute(select(Usuario).where(Usuario.perfil.in_(["admin", "gestor"]), Usuario.ativo.is_(True))
+                        .order_by(Usuario.perfil, Usuario.id)).scalars().all()  # "admin" vem antes de "gestor"
+    escolhido = (next((u for u in chefes if _pode_ficar_com(db, u, ar)), None)
+                 or next((u for u in chefes if u.master), None))
+    return escolhido.id if escolhido else None
 
 
 def processar_vencimentos(db: Session, hoje: date | None = None) -> int:
-    """Gera (ou atualiza) a tarefa de renovação quando o certificado entra em cada faixa de alerta
-    (90, 60, 30, 15 e 7 dias) e marca como vencidos os que passaram da data."""
+    """Gera (ou atualiza) a tarefa de renovação quando o certificado entra em cada faixa de alerta (90, 60, 30, 15 e
+    7 dias, ou as da marca dele) e marca como vencidos os que passaram da data. A marca é sempre a do certificado, a
+    mesma na rotina de hora em hora e nas telas."""
     hoje = hoje or date.today()
-    niveis = niveis_alerta(db)
+    niveis: dict[int | None, list[int]] = {}  # os de cada marca
     criadas = 0
     ativos = db.execute(select(Certificado).where(Certificado.status.in_(["Ativo", "Em renovação"]))).scalars().all()
     for cert in ativos:
@@ -133,7 +150,11 @@ def processar_vencimentos(db: Session, hoje: date | None = None) -> int:
             continue
         if cert.origem == "planilha":
             continue  # tela Renovação: os avisos são a campanha de renovação (app/renovacao.py), não tarefa manual
-        alcancados = [n for n in niveis if dias <= n]
+        ar = cert.tenant_id or marca.ar_padrao(db)
+        if ar not in niveis:
+            with config_da_ar(db, ar):
+                niveis[ar] = niveis_alerta(db)
+        alcancados = [n for n in niveis[ar] if dias <= n]
         if not alcancados:
             continue
         nivel = min(alcancados)
@@ -150,14 +171,33 @@ def processar_vencimentos(db: Session, hoje: date | None = None) -> int:
             telefone = cert.cliente.telefone if cert.cliente else ""
             db.add(Tarefa(
                 tipo="renovacao", certificado_id=cert.id, cliente_id=cert.cliente_id,
-                parceiro_id=cert.parceiro_id, usuario_id=responsavel_padrao(db, parceiro),
+                parceiro_id=cert.parceiro_id, usuario_id=responsavel_padrao(db, parceiro, ar),
                 canal="whatsapp" if telefone else "ligacao", data=hoje, hora="09:00", acao=acao,
                 mensagem=(f"Olá! O certificado digital ({cert.tipo}) de {cert.cliente_nome} vence em "
                           f"{cert.data_vencimento:%d/%m/%Y}. Podemos já agendar a renovação para não ficar sem "
                           f"o certificado?" + (f" Atendimento em parceria com {parceiro.escritorio}." if parceiro else "")),
             ))
             criadas += 1
+    _passar_para_a_marca(db)
     return criadas
+
+
+def _passar_para_a_marca(db: Session) -> None:
+    """A tarefa pendente de vencimento ou de indicação do Portal que está com quem saiu ou é de outra marca vai para quem
+    responsavel_padrao escolher: ninguém da marca a veria na própria Agenda. Confere por marca, pessoa e parceiro, e não
+    tarefa por tarefa: são poucas combinações, e a tela Vencimentos passa por aqui toda vez que abre."""
+    paradas = (Tarefa.tipo.in_(["renovacao", "indicacao"]), Tarefa.status == "pendente", Tarefa.lead_id.is_(None))
+    chaves = (Tarefa.tenant_id, Tarefa.usuario_id, Tarefa.parceiro_id)
+    pessoas = {u.id: u for u in db.execute(select(Usuario)).scalars()}
+    for combinacao in db.execute(select(*chaves).where(*paradas).distinct()).all():
+        da_marca, dona, parceiro = combinacao
+        ar = da_marca or marca.ar_padrao(db)
+        if _pode_ficar_com(db, pessoas.get(dona), ar):
+            continue
+        nova = responsavel_padrao(db, db.get(Parceiro, parceiro) if parceiro else None, ar)
+        if nova != dona:
+            for t in db.execute(select(Tarefa).where(*paradas, *(c == v for c, v in zip(chaves, combinacao)))).scalars():
+                t.usuario_id = nova
 
 
 def sem_os_da_renovacao(consulta):

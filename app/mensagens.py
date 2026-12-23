@@ -73,15 +73,17 @@ def template_padrao(db: Session, canal: str) -> Template | None:
 ENVIADAS = ["copiada", "na_fila", "enviada", "entregue", "lida"]  # na_fila: na fila do WhatsApp conectado
 
 
-def _contar_saida(db: Session, desde: datetime, *condicoes) -> int:
-    # rotina tratando uma AR (banco.usar_config_da_ar): os limites são dela, então conta só os envios dela (white
-    # label, Fase 4: uma AR com muito volume não gasta o limite da outra). Nas telas, o filtro da AR já faz isso.
+def _da_marca_em_uso(db: Session) -> list:
+    """Rotina tratando uma AR (banco.usar_config_da_ar): os limites são dela, então conta só os envios dela (white label,
+    Fase 4: uma AR com muito volume não gasta o limite da outra). Nas telas, o filtro da AR já faz isso."""
     ar = db.info.get("ar_config")
-    if ar:
-        condicoes = (*condicoes, Mensagem.tenant_id == ar)
+    return [Mensagem.tenant_id == ar] if ar else []
+
+
+def _contar_saida(db: Session, desde: datetime, *condicoes) -> int:
     return db.execute(select(func.count(Mensagem.id)).where(
         Mensagem.direcao == "saida", Mensagem.criado_em >= desde, Mensagem.status.in_(ENVIADAS), *condicoes,
-    )).scalar() or 0
+        *_da_marca_em_uso(db))).scalar() or 0
 
 
 def enviadas_hoje(db: Session, canal: str, conexao: str | None = None) -> int:
@@ -100,7 +102,7 @@ def whatsapp_hoje_por_numero(db: Session) -> dict[str, int]:
     inicio = datetime.combine(agora().date(), datetime.min.time())
     return dict(db.execute(select(Mensagem.conexao, func.count(Mensagem.id)).where(
         Mensagem.direcao == "saida", Mensagem.criado_em >= inicio, Mensagem.status.in_(ENVIADAS),
-        Mensagem.canal == "whatsapp", Mensagem.conexao != "").group_by(Mensagem.conexao)).all())
+        Mensagem.canal == "whatsapp", Mensagem.conexao != "", *_da_marca_em_uso(db)).group_by(Mensagem.conexao)).all())
 
 
 def limite_do_numero(db: Session, conexao: str) -> str:

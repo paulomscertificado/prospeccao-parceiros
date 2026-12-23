@@ -1169,7 +1169,7 @@ def textos_do_contato(db, contato: Contato, usuario: Usuario | None, primeiro: s
                       ar: int | None = None) -> dict:
     """Mensagens dos 4 avisos para o contato (WhatsApp, e-mail com a assinatura e assunto). `primeiro`: o aviso que é
     o primeiro contato da campanha quando não é o 1º aviso (entrou tarde ou atrasou; pedido da Maria em 19/11/2026):
-    como o 1º aviso, ele diz quem escreve ("Aqui é Ana, da Grupo Certy.", com a marca da campanha) e, no
+    como o 1º aviso, ele diz quem escreve ("Aqui é Ana, do Grupo Certy.", com a marca da campanha) e, no
     WhatsApp, traz a frase do SAIR. `ar`: a marca das mensagens, a da campanha (o Admin Master também assina campanhas
     e faz testes dentro das marcas)."""
     from . import marca
@@ -1735,17 +1735,18 @@ def _dia_que_cabe(dia: date, vencimento: date, antes: date | None, depois: date 
     return None
 
 
-def remarcar_feriados(db, hoje: date | None = None, aplicar: bool = True) -> dict:
+def remarcar_feriados(db, hoje: date | None = None, aplicar: bool = True, ar: int | None = None) -> dict:
     """Os avisos em aberto marcados para um feriado mudam de dia (ver _remarcar_feriados_da_marca), cada marca com os
-    feriados, o horário e os dias dela (24/11/2026). Devolve as contas de todas juntas."""
+    feriados, o horário e os dias dela (24/11/2026). `ar`: só os da marca que mudou os feriados na tela Renovação; sem
+    ela (o feriado de uma cidade ou de uma pessoa), os de todas. Devolve as contas de todas juntas."""
     from .banco import config_da_ar
 
-    ars = set(db.execute(select(Campanha.tenant_id).where(
+    ars = {ar} if ar else set(db.execute(select(Campanha.tenant_id).where(
         Campanha.tipo == TIPO_CAMPANHA, Campanha.status.in_(("aguardando_aprovacao", "ativa", "pausada")))).scalars())
     feito = {"remarcados": 0, "cancelados": 0, "so_email": 0, "mudancas": Counter()}
-    for ar in sorted(ars, key=lambda a: a or 0):
-        with config_da_ar(db, ar):
-            parte = _remarcar_feriados_da_marca(db, hoje, aplicar, ar)
+    for da_vez in sorted(ars, key=lambda a: a or 0):
+        with config_da_ar(db, da_vez):
+            parte = _remarcar_feriados_da_marca(db, hoje, aplicar, da_vez)
         for chave in ("remarcados", "cancelados", "so_email"):
             feito[chave] += parte[chave]
         feito["mudancas"].update(parte["mudancas"])
@@ -2069,12 +2070,17 @@ def arte_do_toque(db, tarefa: Tarefa | None) -> dict | None:
     return {"tarefa": tarefa.id, **dados, "url": url} if dados else None
 
 
-def aplicar_email_html(db, ligado: bool) -> int:
-    """O botão "E-mail em HTML com a marca" vale também para as campanhas de renovação em andamento (os e-mails que
-    ainda não saíram). Devolve quantas campanhas mudaram."""
+def _em_andamento(ar: int | None):
+    """As campanhas de renovação em andamento da marca `ar`: um botão do quadro 4 muda só as da marca da tela."""
+    return select(Campanha).where(Campanha.tipo == TIPO_CAMPANHA, Campanha.tenant_id == ar,
+                                  Campanha.status.in_(("ativa", "aguardando_aprovacao", "gerando")))
+
+
+def aplicar_email_html(db, ar: int | None, ligado: bool) -> int:
+    """O botão "E-mail em HTML com a marca" vale também para as campanhas de renovação em andamento da marca `ar` (os
+    e-mails que ainda não saíram). Devolve quantas campanhas mudaram."""
     mudaram = 0
-    for camp in db.execute(select(Campanha).where(Campanha.tipo == TIPO_CAMPANHA, Campanha.status.in_(
-            ("ativa", "aguardando_aprovacao", "gerando")))).scalars():
+    for camp in db.execute(_em_andamento(ar)).scalars():
         if (camp.email_html is not False) != ligado:
             camp.email_html = ligado
             mudaram += 1
@@ -2099,20 +2105,16 @@ def envio_oficial_da_ar(db, ar: int | None) -> bool:
     return ligado and not whatsapp_oficial.falta_para_renovacao(db, ar)
 
 
-def aplicar_envio_oficial(db, ligado: bool) -> int:
-    """Liga/desliga a API oficial também nas campanhas de renovação em andamento (os avisos que ainda não saíram passam
-    a sair pelo número oficial, ou voltam para o QR code). Ao ligar, só as campanhas das marcas com a API oficial
-    pronta (as outras continuam no QR code). Devolve quantas campanhas mudaram."""
+def aplicar_envio_oficial(db, ar: int | None, ligado: bool) -> int:
+    """Liga/desliga a API oficial também nas campanhas de renovação em andamento da marca `ar` (os avisos que ainda não
+    saíram passam a sair pelo número oficial, ou voltam para o QR code). Ao ligar, só com a API oficial dela pronta
+    (senão continuam no QR code). Devolve quantas campanhas mudaram."""
     from . import whatsapp_oficial
 
-    mudaram, prontas = 0, {}
-    for camp in db.execute(select(Campanha).where(Campanha.tipo == TIPO_CAMPANHA, Campanha.status.in_(
-            ("ativa", "aguardando_aprovacao", "gerando")))).scalars():
-        if ligado:
-            if camp.tenant_id not in prontas:
-                prontas[camp.tenant_id] = not whatsapp_oficial.falta_para_renovacao(db, camp.tenant_id)
-            if not prontas[camp.tenant_id]:
-                continue  # a marca desta campanha não tem a API oficial pronta: continua no QR code
+    if ligado and whatsapp_oficial.falta_para_renovacao(db, ar):
+        return 0
+    mudaram = 0
+    for camp in db.execute(_em_andamento(ar)).scalars():
         if bool(camp.envio_oficial) != ligado:
             camp.envio_oficial = ligado
             mudaram += 1

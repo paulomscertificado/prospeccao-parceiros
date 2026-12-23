@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import aliased
 
 from . import base_receita, bases_importadas, cadencias, config, contas_email, email_validacao, reservas, ia, mensagens, prospeccao, sdr, trabalhos, util
@@ -21,7 +22,7 @@ from . import textos_prontos
 from .banco import (agora, algum_valor, config_da_ar, gravar_config, ler_config, ler_config_int, ler_config_json,
                     sessao, usar_config_da_ar)
 from .leads_servico import criar_lead, historico, limpar_campos, mudar_status, preencher, registrar_contato
-from .modelos import Cadencia, Campanha, Categoria, Lead, Tarefa, Usuario
+from .modelos import Cadencia, Campanha, Categoria, Lead, Tarefa, Tenant, Usuario
 from .modelos import NOME_CADENCIA_SDR
 
 log = logging.getLogger(__name__)
@@ -926,6 +927,16 @@ def _anotar_vez(db, canal: str, ar) -> None:
     gravar_config(db, f"revezamento:{canal}", ultimos)
 
 
+def _da_vez(db, consulta, ordem: list, por_marca: int):
+    """O que a fila olha nesta rodada, (id da tarefa, AR): os primeiros `por_marca` toques de CADA marca, na `ordem` de
+    sempre, para o _revezar. O corte é por marca, e não um só para todas: a fila cheia de uma não tira a vez das outras.
+    `consulta` pronta, com todos os filtros (Tarefa.id e Tarefa.tenant_id)."""
+    vez = consulta.add_columns(func.row_number().over(partition_by=Tarefa.tenant_id, order_by=ordem).label("na_marca"),
+                               func.row_number().over(order_by=ordem).label("na_fila")).subquery()
+    return db.execute(select(vez.c.id, vez.c.tenant_id).where(vez.c.na_marca <= por_marca)
+                      .order_by(vez.c.na_fila)).all()
+
+
 def _ja_na_hora(hoje: date, hora: str):
     """Filtro SQL: toques de dias anteriores ou de hoje cujo horário já chegou. Antes isso era conferido um a um
     depois da consulta, e os toques de mais tarde ocupavam as vagas da consulta (limit) à toa."""
@@ -965,8 +976,14 @@ def processar_fila(db, maximo: int = 25) -> dict:
                        # Empresas novas: o WhatsApp tem prioridade, o e-mail do toque só sai depois dele
                        ~and_(Campanha.tipo.in_(TIPOS_WHATSAPP_PRIMEIRO), _whatsapp_da_empresa_pendente(date.today())),
                        # nunca dois e-mails automáticos para a mesma empresa em menos de 20 h (17/11/2026)
-                       ~_recebeu_ha_pouco(db, "email", Tarefa.lead_id))
-                .order_by(Tarefa.data, Tarefa.hora, Tarefa.id).limit(max(maximo * 3, 400)))
+                       ~_recebeu_ha_pouco(db, "email", Tarefa.lead_id)))
+    ordem = [Tarefa.data, Tarefa.hora, Tarefa.id]
+    # Empresas cujo e-mail deu um erro inesperado hoje, {o dia: {lead: até quando ela espera}}. Depois da espera, vão para
+    # o fim da fila: as que sempre dão erro não tomam a vez das outras da conta.
+    hoje = agora().date().isoformat()
+    em_espera = (ler_config_json(db, EMPRESAS_EM_ESPERA, {}) or {}).get(hoje, {})
+    if em_espera:
+        ordem.insert(0, case((Tarefa.lead_id.in_([int(lead) for lead in em_espera]), 1), else_=0))
     # Renovação: só de segunda a sexta, no horário e fora dos feriados DA MARCA (pedido da Maria; cada marca o seu
     # desde 24/11/2026): saem da rodada só os avisos das marcas que estão fora do horário agora
     fora = renovacao.ars_fora_do_horario(db)
@@ -976,11 +993,13 @@ def processar_fila(db, maximo: int = 25) -> dict:
     campanhas_no_limite: set[int] = set()
     ars_paradas: set = set()  # AR que chegou ao limite dela nesta rodada: só ela espera (fila justa)
     receberam: set[int] = set()  # empresas que já ganharam e-mail nesta rodada (sem a pausa de 3-4 min: testes)
-    for t in _em_lotes(db, _revezar(db, "email", db.execute(consulta).all())):
+    for t in _em_lotes(db, _revezar(db, "email", _da_vez(db, consulta, ordem, max(maximo * 3, 400)))):
         if feito["enviados"] >= maximo:
             break
         if t.tenant_id in ars_paradas or t.lead_id in receberam:
             continue
+        if em_espera.get(str(t.lead_id), "") > agora().isoformat(timespec="seconds"):
+            continue  # o e-mail desta empresa deu um erro inesperado há pouco: a vez é das outras
         usar_config_da_ar(db, t.tenant_id)  # daqui em diante, as configurações da AR desta tarefa
         if ler_config(db, "enviar_email_automatico") != "1" or not mensagens.dentro_do_horario(db):
             continue  # esta AR desligou o envio sozinho ou está fora do horário dela
@@ -1015,19 +1034,38 @@ def processar_fila(db, maximo: int = 25) -> dict:
         if ler_config(db, _chave_pausa(conta)) > agora().isoformat(timespec="seconds"):
             feito["bloqueados"] += 1
             continue  # esta conta deu erro há pouco: espera antes de tentar de novo (as outras seguem)
-        erro = _enviar_email_da_tarefa(db, t, None, "Enviado automaticamente pela fila", conta,
-                                       registrar_erro_da_caixa=False)
+        pausa = PAUSA_FILA_EMAIL
+        try:
+            erro = _enviar_email_da_tarefa(db, t, None, "Enviado automaticamente pela fila", conta,
+                                           registrar_erro_da_caixa=False)
+            db.flush()  # o banco recusou o registro do envio? o erro aparece aqui, e não no meio da vez de outra marca
+        except Exception as inesperado:  # noqa: BLE001 — a conta de uma marca não para a fila das outras
+            # ex.: senha ou endereço de envio com acento, que o servidor de e-mail nem chega a ver
+            do_banco = isinstance(inesperado, SQLAlchemyError) or not db.is_active
+            if do_banco:
+                db.rollback()  # sem isto, nada mais grava nesta rodada, de marca nenhuma
+            log.error("Erro inesperado no e-mail do toque %s", t.id, exc_info=inesperado)
+            erro = (f"erro inesperado ({type(inesperado).__name__}). "
+                    + ("Avise quem cuida do sistema." if do_banco else "Confira o endereço e a senha da conta de e-mail."))
+            t.resultado = f"Não saiu: {erro}"
+            # O problema pode ser só deste e-mail: a conta espera os 4 min entre dois e-mails (ele pode ter saído) e segue
+            # com as outras empresas. A dele espera 30 min, para não receber o mesmo e-mail de novo logo. O dia e a hora
+            # do toque ficam: o de hoje espera o WhatsApp da empresa, o atrasado não (_whatsapp_da_empresa_pendente), e
+            # com outra data o toque seguinte dela sairia antes dele.
+            pausa = 4
+            em_espera[str(t.lead_id)] = (agora() + timedelta(minutes=30)).isoformat(timespec="seconds")
+            gravar_config(db, EMPRESAS_EM_ESPERA, {hoje: em_espera})
         if erro == DESTINATARIO_RECUSADO:
             feito["erros"] += 1
             if config.ESPACAR_ENVIOS:
+                _anotar_vez(db, "email", t.tenant_id)  # a tentativa valeu a vez desta AR: a próxima é de outra
                 _anotar_envio(db, "email")  # o servidor foi chamado: o próximo também espera o intervalo
                 break
             continue  # só o e-mail deste lead não sai: a fila segue com os outros
         if erro:
             feito["erros"] += 1
-            gravar_config(db, _chave_pausa(conta),
-                          (agora() + timedelta(minutes=PAUSA_FILA_EMAIL)).isoformat(timespec="seconds"))
-            log.warning("Conta de e-mail %s pausada por %s min: %s", contas_email.chave(conta), PAUSA_FILA_EMAIL, erro)
+            gravar_config(db, _chave_pausa(conta), (agora() + timedelta(minutes=pausa)).isoformat(timespec="seconds"))
+            log.warning("Conta de e-mail %s pausada por %s min: %s", contas_email.chave(conta), pausa, erro)
             _avisar_caixa_com_erro(db, t, conta, erro)
             continue  # problema nesta caixa de envio: não insiste nela agora
         feito["enviados"] += 1
@@ -1042,6 +1080,7 @@ def processar_fila(db, maximo: int = 25) -> dict:
 
 DESTINATARIO_RECUSADO = "destinatario"
 PAUSA_FILA_EMAIL = 15  # minutos sem tentar depois de um erro da caixa de envio
+EMPRESAS_EM_ESPERA = "fila_email_em_espera"  # configuração da plataforma: ver processar_fila
 
 
 def _chave_pausa(conta) -> str:
@@ -1365,7 +1404,7 @@ def disparar(db, camp: Campanha, usuario: Usuario, canal: str) -> dict:
                 whatsapp_oficial.enviar_toque(db, t, usuario)
             except whatsapp_oficial.EnvioOficialRecusado as erro:
                 texto_erro = str(erro)
-                if "não está pronta" in texto_erro or "token" in texto_erro.lower():
+                if whatsapp_oficial.problema_da_conta(erro):
                     feito["parou"] = texto_erro
                     break
                 feito["bloqueados"] += 1
@@ -1753,13 +1792,12 @@ def processar_fila_whatsapp(db, maximo: int = 3) -> dict:
                        Campanha.envio_oficial.is_not(True),  # essas saem pela API oficial (whatsapp_oficial)
                        or_(Lead.consentimento.is_(True), conversou, da_campanha_automatica),
                        ~_toque_anterior_pendente(),  # o toque anterior da empresa sai primeiro
-                       ~recebeu_ha_pouco)  # nunca dois WhatsApps automáticos para a mesma empresa em menos de 20 h
-                # no mesmo dia, o aviso de renovação sai antes (tem prazo: o certificado vence) e divide melhor o
-                # limite de contatos frios do número com as Empresas novas; depois, a conversa que já começou (o
-                # toque seguinte) antes do primeiro toque de uma campanha nova (23/11/2026)
-                .order_by(Tarefa.data, case((Campanha.tipo == "renovacao", 0), else_=1),
-                          case((_ja_comecou(), 0), else_=1), Tarefa.hora, Tarefa.id)
-                .limit(200))
+                       ~recebeu_ha_pouco))  # nunca dois WhatsApps automáticos para a mesma empresa em menos de 20 h
+    # no mesmo dia, o aviso de renovação sai antes (tem prazo: o certificado vence) e divide melhor o limite de contatos
+    # frios do número com as Empresas novas; depois, a conversa que já começou (o toque seguinte) antes do primeiro
+    # toque de uma campanha nova (23/11/2026)
+    ordem = [Tarefa.data, case((Campanha.tipo == "renovacao", 0), else_=1), case((_ja_comecou(), 0), else_=1),
+             Tarefa.hora, Tarefa.id]
     # Renovação: só de segunda a sexta, das 10:00 às 18:00 (pedido da Maria em 13/11/2026). O WhatsApp para uns minutos
     # antes do fim: ainda passa pela fila do computador do WhatsApp Leads e precisa chegar dentro do horário.
     # Cada marca com o horário e os feriados dela (24/11/2026).
@@ -1772,7 +1810,7 @@ def processar_fila_whatsapp(db, maximo: int = 3) -> dict:
     ars_paradas: set = set()  # AR que chegou a um limite dela nesta rodada: só ela espera (fila justa)
     numeros: dict = {}  # (responsável, quem criou, campanha) -> número por onde sai
     usados: set = set()  # números que já mandaram nesta rodada (um por número por rodada)
-    for t in _em_lotes(db, _revezar(db, "whatsapp", db.execute(consulta).all())):
+    for t in _em_lotes(db, _revezar(db, "whatsapp", _da_vez(db, consulta, ordem, 200))):
         if feito["enviados"] >= maximo:
             break
         if t.tenant_id in ars_paradas:
@@ -1901,26 +1939,34 @@ def _avisar_para_conectar(db, lead: Lead, tarefa: Tarefa) -> None:
                        texto=f"A IA SDR tem mensagens de WhatsApp esperando: {fazer} em WhatsApp > Meu WhatsApp."))
 
 
+def dias_sem_resposta(db) -> int:
+    """Quantos dias depois do último toque o lead vira "Sem resposta" (Configurações > Geral, de cada marca). No mínimo
+    1: em branco ou 0, o lead não é encerrado logo depois do toque. No máximo 10 anos ("nunca", para quem escreve
+    999999: um número desses estoura a conta das datas)."""
+    return min(max(ler_config_int(db, "dias_sem_resposta", 3), 1), 3650)
+
+
 def finalizar_cadencias(db) -> int:
-    """Depois do último toque sem resposta: 'Perdido – Sem resposta'. Não continua infinitamente."""
-    dias = ler_config_int(db, "dias_sem_resposta", 3)
-    limite = agora() - timedelta(days=dias)
-    # Uma consulta só (antes era 1 + 1 por lead, a cada hora, o que fica lento na nuvem com muitos leads): lead sem
-    # toque em aberto e cujo último toque feito/pulado foi há mais de `dias` dias.
+    """Depois do último toque sem resposta: 'Perdido – Sem resposta'. Não continua infinitamente. Cada marca, também a
+    suspensa, conta os dias dela (dias_sem_resposta)."""
+    # Uma consulta por marca (antes era 1 + 1 por lead, a cada hora, o que fica lento na nuvem com muitos leads): lead
+    # sem toque em aberto e cujo último toque feito/pulado foi antes do limite.
     em_aberto = select(Tarefa.lead_id).where(Tarefa.tipo == "prospeccao", Tarefa.status.in_(["pendente", "rascunho"]),
                                              Tarefa.lead_id.is_not(None))  # sem NULL: o NOT IN não pode falhar
     ultimo = (select(Tarefa.lead_id.label("lead_id"), func.max(Tarefa.concluida_em).label("quando"))
               .where(Tarefa.tipo == "prospeccao", Tarefa.status.in_(["feita", "pulada"]),
                      Tarefa.concluida_em.is_not(None), Tarefa.lead_id.is_not(None))
               .group_by(Tarefa.lead_id).subquery())
-    candidatos = db.execute(select(Lead).join(ultimo, ultimo.c.lead_id == Lead.id).where(
-        Lead.status.in_(["Abordagem criada", "Contatado", "Aguardando resposta"]), Lead.respondeu_em.is_(None),
-        ultimo.c.quando < limite, Lead.id.not_in(em_aberto))).scalars().all()
     total = 0
-    for lead in candidatos:
-        mudar_status(db, lead, "Perdido", None, "Sem resposta")
-        historico(db, lead.id, "sistema", "Cadência concluída sem resposta: lead marcado como SEM RESPOSTA.")
-        total += 1
+    for ar in [None, *db.execute(select(Tenant.id).execution_options(sem_filtro_de_ar=True)).scalars()]:
+        with config_da_ar(db, ar):  # os dias e, na nota que o mudar_status refaz, os pesos da marca do lead
+            limite = agora() - timedelta(days=dias_sem_resposta(db))
+            for lead in db.execute(select(Lead).join(ultimo, ultimo.c.lead_id == Lead.id).where(
+                    Lead.tenant_id == ar, Lead.status.in_(["Abordagem criada", "Contatado", "Aguardando resposta"]),
+                    Lead.respondeu_em.is_(None), ultimo.c.quando < limite, Lead.id.not_in(em_aberto))).scalars().all():
+                mudar_status(db, lead, "Perdido", None, "Sem resposta")
+                historico(db, lead.id, "sistema", "Cadência concluída sem resposta: lead marcado como SEM RESPOSTA.")
+                total += 1
     for camp in db.execute(select(Campanha).where(Campanha.status == "ativa")).scalars():
         pendentes = db.execute(select(func.count(Tarefa.id)).where(Tarefa.campanha_id == camp.id,
                                                                    Tarefa.status == "pendente")).scalar()
@@ -2063,16 +2109,19 @@ def responsaveis_diferentes(db, camp: Campanha) -> list[dict]:
     return itens
 
 
-def _trocar_assinatura(texto: str, velho: str, novo: str) -> str:
-    """O nome de quem escreve nos textos prontos do sistema: a assinatura do e-mail (o nome sozinho na linha antes da
-    última) e as frases "Sou Ana, da...", "Pergunto porque sou Ana, da...", "Aqui é Ana, da..." e "Meu nome é Ana, ..."
-    (ou "... e represento a..."). O nome em outro lugar do texto fica."""
+def _trocar_assinatura(texto: str, velho: str, novo: str, completo: str = "") -> str:
+    """O nome de quem escreve nos textos prontos do sistema e nos da equipe: a assinatura do e-mail (o nome sozinho na
+    linha antes da última) e as frases "Sou Ana, da...", "Pergunto porque sou Ana, da...", "Aqui é Ana, da..." e "Meu
+    nome é Ana, ..." (ou "... e represento a..."), com a vírgula ou sem ela ("Sou Ana do Grupo Certy"). O nome em outro
+    lugar do texto fica. `completo`: o nome do cadastro de quem sai, para o texto escrito à mão com mais de um nome ("Sou
+    Rosa do Carmo, do Grupo Certy")."""
     if not texto or not velho or velho == novo:
         return texto
-    nome = re.escape(velho)
+    partes = completo.split()
+    maiores = [re.escape(" ".join(partes[:n])) for n in range(len(partes), 1, -1)]  # do nome inteiro para o mais curto
+    nome = f"(?:{''.join(f'(?i:{n})|' for n in maiores)}{re.escape(velho)})"
     texto = re.sub(rf"(?<=\n){nome}(?=\n[^\n]+$)", lambda m: novo, texto)
-    texto = re.sub(rf"\b(Meu nome é|Aqui é) {nome}(?=,| e\b)", lambda m: f"{m.group(1)} {novo}", texto)
-    return re.sub(rf"\b([Ss]ou) {nome}(?=,| da\b| e\b)", lambda m: f"{m.group(1)} {novo}", texto)
+    return re.sub(rf"\b(Meu nome é|Aqui é|[Ss]ou) {nome}(?=,| d[ao]\b| e\b)", lambda m: f"{m.group(1)} {novo}", texto)
 
 
 def _passar_toques(db, toques: list[Tarefa], lead: Lead, antigo: Usuario | None, novo: Usuario) -> int:
@@ -2087,9 +2136,10 @@ def _passar_toques(db, toques: list[Tarefa], lead: Lead, antigo: Usuario | None,
         if textos_prontos.do_ritmo(t):  # ritmo humanizado: nome e sobrenome ("Meu nome é ..." e a assinatura)
             para = textos_prontos.quem_se_apresenta(db, lead, novo)
             de = textos_prontos.quem_se_apresenta(db, lead, antigo) if antigo and para else ""  # sem nome: fica
-        t.mensagem = _trocar_assinatura(t.mensagem, de, para)
-        t.mensagem_email = _trocar_assinatura(t.mensagem_email, de, para)
-        t.mensagem_whatsapp = _trocar_assinatura(t.mensagem_whatsapp, de, para)
+        completo = antigo.nome if antigo and antigo.perfil != "parceiro" else ""
+        t.mensagem = _trocar_assinatura(t.mensagem, de, para, completo)
+        t.mensagem_email = _trocar_assinatura(t.mensagem_email, de, para, completo)
+        t.mensagem_whatsapp = _trocar_assinatura(t.mensagem_whatsapp, de, para, completo)
         if antigo is None or t.usuario_id in (None, antigo.id):
             t.usuario_id = novo.id
         mudaram += (t.mensagem, t.mensagem_email, t.mensagem_whatsapp) != antes

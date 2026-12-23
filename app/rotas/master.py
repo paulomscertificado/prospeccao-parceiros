@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import autorizacao
+from .. import autorizacao, marca
 from ..banco import agora, gravar_config, ler_config, obter_db, usar_config_da_ar
 from ..modelos import AcessoMaster, Campanha, ConexaoWhatsApp, Lead, Tenant, Usuario
 from ..seguranca import PRAZO_ENTRADA_SEG, diferencas, exige, fechar_entradas, registrar_log, verificar_csrf
@@ -77,6 +77,8 @@ def painel(request: Request, usuario: Usuario = Depends(PORTEIRO), db: Session =
         "ars": ars, "pessoas": pessoas, "leads": leads, "campanhas": campanhas, "numeros": numeros,
         "admins": admins, "modulos": modulos, "nomes_modulos": {m: n for m, (n, _) in autorizacao.MODULOS.items()},
         "acessos": acessos, "nome_ar": {a.id: a.nome for a in ars},
+        # "Módulos do Grupo Certy", "Suspender a AR MS?": a preposição de cada marca (a `marca` da tela é a de quem vê)
+        "fala": {a.id: marca.da_ar(db, a.id)["frase"] for a in ars},
         "dentro": request.session.get("ar_entrada")})
 
 
@@ -97,7 +99,8 @@ def entrar(request: Request, tid: int, motivo: str = Form(""), usuario: Usuario 
     request.session["ar_entrada_ate"] = int(time.time()) + PRAZO_ENTRADA_SEG  # por até 2 horas
     registrar_log(db, usuario, "entrou_na_ar", "tenant", ar.id, f"{ar.nome}: {motivo[:200]}", request)
     db.commit()
-    avisar(request, f"Você entrou na {ar.nome}: por até 2 horas (ou até sair), vê e mexe só no que é dela.")
+    onde = marca.frase(marca.da_ar(db, ar.id), "em", nome=ar.nome)
+    avisar(request, f"Você entrou {onde}: por até 2 horas (ou até sair), vê e mexe só no que é desta AR.")
     return voltar("/")
 
 
@@ -177,5 +180,5 @@ async def modulos_da_ar(request: Request, tid: int, usuario: Usuario = Depends(P
     registrar_log(db, usuario, "salvou_modulos_da_ar", "tenant", ar.id, ", ".join(ligados)[:200], request,
                   modulo="Módulos", mudancas=diferencas(antes, depois))
     db.commit()
-    avisar(request, f"Módulos da {ar.nome} salvos.")
+    avisar(request, f"Módulos {marca.frase(marca.da_ar(db, ar.id), 'de', nome=ar.nome)} salvos.")
     return voltar("/master")

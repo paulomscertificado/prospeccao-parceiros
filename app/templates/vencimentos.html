@@ -33,6 +33,6 @@
   <p class="suave">Colunas: <b>Cliente</b>, CNPJ, Tipo, Emissão, <b>Vencimento</b> (dd/mm/aaaa), Parceiro (nome ou CNPJ do escritório), Telefone, Email.</p>
   <input type="file" name="arquivo" accept=".csv,.xlsx" required aria-label="Arquivo">
   <button class="btn btn-primario" style="margin-top:10px">Importar</button>
-  <p class="ajuda">Alertas automáticos: 90, 60, 30, 15 e 7 dias antes (ajuste em Configurações). Cada alerta vira uma tarefa "CONTATAR CLIENTE" na agenda.</p>
+  <p class="ajuda">Alertas automáticos {{ alertas_de_quem }}: {{ alertas[:-1]|join(', ') }}{{ ' e ' if alertas|length > 1 }}{{ alertas[-1] }} {{ 'dia' if alertas[-1] == 1 else 'dias' }} antes (ajuste em Configurações &gt; Geral{{ ', dentro da marca' if usuario.master }}). Cada alerta vira uma tarefa "CONTATAR CLIENTE" na agenda.</p>
 </form>{% endif %}
 {% endblock %}

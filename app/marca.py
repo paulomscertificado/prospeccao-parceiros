@@ -52,6 +52,8 @@ COR = re.compile(r"^#[0-9a-fA-F]{6}$")
 DOMINIO = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$")
 MASCULINOS = {"grupo", "escritório", "escritorio", "instituto", "cartório", "cartorio", "centro", "portal", "ponto",
               "banco", "sistema", "núcleo", "nucleo", "consórcio", "consorcio", "sindicato", "conselho"}
+FEMININOS = {"ar", "autoridade", "certificadora", "empresa", "agência", "agencia", "associação", "associacao", "rede",
+             "cooperativa", "central"}
 _CONTRACOES = {("de", "a"): "da", ("de", "o"): "do", ("em", "a"): "na", ("em", "o"): "no",
                ("por", "a"): "pela", ("por", "o"): "pelo", ("a", "a"): "à", ("a", "o"): "ao"}
 _guardadas: dict = {}  # ar -> (até quando, marca); "plataforma" e "ar_ms" também
@@ -64,11 +66,23 @@ def artigo_de(nome: str) -> str:
     return "o" if (nome.split() or [""])[0].lower() in MASCULINOS else "a"
 
 
-def frase(m: dict, prep: str = "", nome: bool = False, maiuscula: bool = False) -> str:
-    """"a MS", "com a MS", "do Grupo Certy", "pela sua empresa"... (prep: "", "de", "em", "com", "para", "por", "a")."""
-    artigo = m["artigo"]
+def _artigo_do_nome(m: dict, nome: str) -> str:
+    """O artigo de um nome por extenso. O que começa pelo nome curto tem o da marca (Configurações > Marca > Como se
+    fala). Os outros, o que a primeira palavra diz ("o Grupo Certy", mesmo com o nome curto Certy; "a AR Fulano") ou,
+    se ela não diz nada, o da marca também."""
+    if f"{nome} ".lower().startswith(f"{m['curto']} ".lower()):
+        return m["artigo"]
+    primeira = (nome.split() or [""])[0].lower()
+    return "o" if primeira in MASCULINOS else "a" if primeira in FEMININOS else m["artigo"]
+
+
+def frase(m: dict, prep: str = "", nome: bool | str = False, maiuscula: bool = False) -> str:
+    """"a MS", "com a MS", "do Grupo Certy", "pela sua empresa"... (prep: "", "de", "em", "com", "para", "por", "a").
+    `nome`: True = com o nome por extenso da marca, e não o curto; um texto = com esse nome (o da AR, no Painel master)."""
+    escrito = (nome if isinstance(nome, str) else m["nome"]) if nome else m["curto"]
+    artigo = _artigo_do_nome(m, escrito) if nome else m["artigo"]
     inicio = _CONTRACOES.get((prep, artigo)) or (f"{prep} {artigo}" if prep else artigo)
-    texto = f"{inicio} {m['nome'] if nome else m['curto']}"
+    texto = f"{inicio} {escrito}"
     return texto[0].upper() + texto[1:] if maiuscula else texto
 
 
@@ -425,36 +439,41 @@ def assinatura(usuario: Usuario | None, vendedor: str, ar: int | None = None) ->
 
 
 def aplicar(texto: str, usuario: Usuario | None, ar: int | None = None) -> str:
-    """Troca a MS pela empresa de quem envia nos textos montados com os modelos do sistema."""
+    """Troca a MS pela empresa de quem envia nos textos montados com os modelos do sistema, e acerta o artigo antes do
+    nome da empresa (ou do campo {minha_empresa}): "da {minha_empresa}" é "do Grupo Certy"."""
     m = da_pessoa(usuario, ar)
     texto = re.sub(r"^1\. A .+? indica o cliente;$", "1. Vocês indicam o cliente;", texto or "", flags=re.M)
     texto = re.sub(r"^3\. A .+? é remunerada por certificado emitido;$",
                    "3. Vocês são remunerados por cada certificado emitido;", texto, flags=re.M)
     from .banco import sem_frase_de_saida
+    from .modelos_segmento import dos_clientes
 
-    # 15/12/2026: texto guardado antes com a frase de saída (toque feito enviado de novo, cópia, modelo) sai sem ela
-    texto = sem_frase_de_saida(texto)
+    # texto guardado antes: com a frase de saída (15/12/2026: toque feito enviado de novo, cópia, modelo), sai sem ela;
+    # com "de os clientes" (23/12/2026), sai "dos clientes"
+    texto = dos_clientes(sem_frase_de_saida(texto))
     if not texto:
         return texto
     t = texto
     if m["propria"]:
         nome = m["nome"]
-        masculino = m["artigo"] == "o"
+        masculino = _artigo_do_nome(m, nome) == "o"
         artigos = {"a": "o", "da": "do", "na": "no", "pela": "pelo", "com a": "com o", "à": "ao", "para a": "para o"}
 
-        def com_artigo(x):
-            artigo = x.group(1)
+        def artigo_certo(artigo: str) -> str:
             novo = artigos.get(artigo.lower(), artigo.lower()) if masculino else artigo.lower()
-            if artigo[0].isupper():
-                novo = novo[0].upper() + novo[1:]
-            return f"{novo} {nome}"
+            return novo[0].upper() + novo[1:] if artigo[0].isupper() else novo
 
         # "A MS faz", "a MS Certificação Digital tem", "da MS", "com a MS"... (maiúscula ou minúscula)
-        t = re.sub(r"\b(para a|com a|pela|da|na|à|a)\s+MS(?:\s+Certificação Digital|\s+Certificados)?\b", com_artigo,
-                   t, flags=re.I)
+        t = re.sub(r"\b(para a|com a|pela|da|na|à|a)\s+MS(?:\s+Certificação Digital|\s+Certificados)?\b",
+                   lambda x: f"{artigo_certo(x.group(1))} {nome}", t, flags=re.I)
         t = t.replace("MS Certificação Digital", nome).replace("MS Certificados", nome)
         # "MS" solto dos modelos (ex.: "Parceria MS + Fulano"); não mexe em "MS" do nome do lead
         t = re.sub(r"\b(Parceria|parceria|equipe|time|Equipe|Time) MS\b", lambda x: f"{x.group(1)} {nome}", t)
+        if masculino:
+            # os textos das Empresas novas, da Renovação e os da equipe: "da {minha_empresa}", "da *Grupo Certy*" (o nome já
+            # escrito é o das mensagens guardadas). Só o artigo muda: a formatação e o resto ficam como estão
+            t = re.sub(r"\b(para a|com a|pela|da|na|à|a)(?=[ \t]+[*_~\"“']*(?:\{minha_empresa\}|"
+                       + re.escape(nome) + r"(?![^\W_])))", lambda x: artigo_certo(x.group(1)), t, flags=re.I)
     if m["site"] != MS["site"]:
         t = t.replace("https://mscertificados.com.br", f"https://{m['site']}" if m["site"] else "")
         t = t.replace("mscertificados.com.br", m["site"])

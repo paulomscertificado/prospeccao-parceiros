@@ -284,6 +284,21 @@ def voltar(destino: str) -> RedirectResponse:
     return RedirectResponse(destino, status_code=303)
 
 
+def aberta_em_outra_marca(request: Request, db, da_tela, ar: int | None, nada: str = "Nada foi mudado") -> bool:
+    """A tela ficou aberta e a marca mudou: a entrada do Admin Master nela venceu (2 h) ou foi trocada em outra aba.
+    Avisa, e quem chama volta sem fazer nada: o clique dado na tela de uma marca não vale para a outra. `da_tela` é o
+    campo escondido "marca" do formulário (0 = a plataforma): só é comparado, nunca escolhe a marca. Sem ele, a página é
+    de antes de o campo existir e passa."""
+    if not da_tela or str(da_tela) == str(ar or 0):
+        return False
+    from . import marca
+
+    de_quem = marca.frase(marca.da_ar(db, ar), "de") if ar else "da plataforma"
+    avisar(request, f"{nada}: esta tela tinha sido aberta em outra marca. Agora ela mostra o que é {de_quem}: confira e "
+                    "faça de novo.", "erro")
+    return True
+
+
 def arquivo(conteudo: bytes, nome: str, tipo: str) -> Response:
     return Response(conteudo, media_type=tipo, headers={"Content-Disposition": f'attachment; filename="{nome}"'})
 

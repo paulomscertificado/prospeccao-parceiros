@@ -29,6 +29,7 @@ class ErroWhatsApp(Exception):
         self.codigo = codigo  # o código de erro da Meta (0 = o erro não veio da Meta)
 
 
+SEM_CONEXAO = "Sem conexão com a API do WhatsApp. Confira a internet."
 CAMPOS_DO_NUMERO = "display_phone_number,verified_name,quality_rating,whatsapp_business_manager_messaging_limit,name_status"
 
 
@@ -66,7 +67,7 @@ def _pedir(metodo: str, caminho: str, token: str, versao: str | None = None, **k
     try:
         r = httpx.request(metodo, _url(caminho, versao), timeout=30, headers={"Authorization": f"Bearer {token}"}, **kw)
     except httpx.HTTPError:
-        raise ErroWhatsApp("Sem conexão com a API do WhatsApp. Confira a internet.") from None
+        raise ErroWhatsApp(SEM_CONEXAO) from None
     if r.status_code >= 400:
         raise ErroWhatsApp(f"A Meta recusou: {_erro_da_meta(r)}", _codigo_do_erro(r))
     try:
@@ -201,7 +202,7 @@ def baixar_midia(midia_id: str, token: str, maximo: int = MAXIMO_DA_MIDIA, versa
     try:
         r = httpx.request("GET", url, timeout=60, follow_redirects=False, headers={"Authorization": f"Bearer {token}"})
     except httpx.HTTPError:
-        raise ErroWhatsApp("Sem conexão com a API do WhatsApp. Confira a internet.") from None
+        raise ErroWhatsApp(SEM_CONEXAO) from None
     if r.status_code != 200:
         raise ErroWhatsApp(f"A Meta não entregou a mídia (situação {r.status_code}).", _codigo_do_erro(r))
     if len(r.content) > maximo:
@@ -294,7 +295,7 @@ def subir_arquivo(app_id: str, token: str, conteudo: bytes, tipo: str, nome: str
         r = httpx.request("POST", _url(str(sessao_envio["id"]), versao), content=conteudo, timeout=60,
                           headers={"Authorization": f"OAuth {token}", "file_offset": "0"})
     except httpx.HTTPError:
-        raise ErroWhatsApp("Sem conexão com a API do WhatsApp. Confira a internet.") from None
+        raise ErroWhatsApp(SEM_CONEXAO) from None
     if r.status_code >= 400:
         raise ErroWhatsApp(f"A Meta recusou a {o_que}: {_erro_da_meta(r)}", _codigo_do_erro(r))
     try:

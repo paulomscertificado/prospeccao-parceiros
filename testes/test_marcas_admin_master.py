@@ -344,6 +344,23 @@ def test_o_lead_do_admin_master_fora_de_campanha_segue_a_marca_do_lead(na_fila, 
         sdr.enviar_whatsapp_conectado(na_fila.db, "Olá!", na_fila.db.get(Usuario, marcas.master_id), lead=na_fila.lead)
 
 
+def test_a_tarefa_sem_lead_segue_a_marca_dela(na_fila, marcas):
+    """O cliente indicado no Portal e o certificado que vai vencer não têm lead nem campanha: vale a marca da tarefa,
+    seja quem for que clica em enviar."""
+    tarefa = Tarefa(tipo="indicacao", canal="whatsapp", data=date.today(), acao="Contatar cliente indicado",
+                    mensagem="Olá!", usuario_id=marcas.master_id, tenant_id=marcas.certy)
+    na_fila.db.add(tarefa)
+    na_fila.db.flush()
+
+    def enviar(quem: int):
+        return sdr.enviar_whatsapp_conectado(na_fila.db, tarefa.mensagem, na_fila.db.get(Usuario, quem), tarefa=tarefa,
+                                             telefone="81967720099", nome="Cliente indicado")
+
+    with pytest.raises(sdr.EnvioRecusado, match="Grupo Certy"):
+        enviar(marcas.master_id)
+    assert enviar(marcas.certy_admin.id).conexao == marcas.numero
+
+
 # ---------------------------------------------------------------- a resposta e o SAIR do que já saiu pela outra marca
 def _ja_recebeu(marcas, n: int, telefone: str, nas_duas: bool = False) -> SimpleNamespace:
     """O lead do Grupo Certy que recebeu um WhatsApp pelo número principal, da MS (campanha de antes desta regra)."""

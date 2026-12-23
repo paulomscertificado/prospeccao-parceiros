@@ -224,7 +224,8 @@ def test_etapa_e_apresentacao_valem_igual_para_todas_as_marcas(cliente):
             assert renovacao.ajustar_a_etapa(db, t), quem
             nome, dono = (nome_ms, "Lucas") if quem == "ms" else (nome_certy, "Thamires")
             assert t.angulo == "renov_ultimo" and t.acao == "Último aviso", quem  # o tipo do aviso também muda
-            assert t.mensagem.startswith(f"Olá! Aqui é {dono}, da {nome}. Último aviso:"), (quem, t.mensagem)
+            de_quem = f"da {nome}" if quem == "ms" else f"do {nome}"
+            assert t.mensagem.startswith(f"Olá! Aqui é {dono}, {de_quem}. Último aviso:"), (quem, t.mensagem)
             assert "SAIR" in t.mensagem and "1º aviso antigo" not in t.mensagem, quem
             outra = nome_ms if quem != "ms" else nome_certy
             assert outra not in t.mensagem, quem  # nunca a marca da outra AR
