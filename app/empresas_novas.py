@@ -422,7 +422,7 @@ def textos_do_lead(db, lead: Lead, usuario: Usuario | None) -> dict:
 
     vendedor = util.primeiro_nome(usuario.nome) if usuario and usuario.perfil != "parceiro" else "a equipe"
     # campanha de uma marca que não é a da pessoa (o Admin Master dentro dela): vale a marca da campanha, sem a empresa
-    # que a pessoa representa na Minha conta, como na Renovação
+    # que a pessoa representa na Minha conta
     ar = getattr(lead, "tenant_id", None)
     quem = None if ar and ar != (getattr(usuario, "tenant_id", None) or marca.ar_padrao(db)) else usuario
     m = marca.da_pessoa(quem, ar)
