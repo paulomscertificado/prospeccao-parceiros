@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_dono_da_campanha.html" import campo_dono %}
 {% block titulo %}Renovação{% endblock %}
 {% block conteudo %}
 {% set quando = dias_aviso[:-1]|join(', ') ~ ' e ' ~ dias_aviso[-1] ~ (' dia' if dias_aviso[-1] == 1 else ' dias') ~ ' antes' %}
@@ -66,8 +67,8 @@
     {% elif usuario.master %}<p class="pequeno suave" style="margin-top:10px">🖼️ {{ nome_da_marca_renov }} ainda não tem a arte do
       aviso: o teste sai só com o texto. <a href="#arte-url">Colocar o endereço da arte</a></p>{% endif %}
     <p class="pequeno suave">Chega com "[TESTE]" e o nome do cliente no começo, assinado por {{ remetente.nome }}
-      (quem assina as campanhas de renovação). O WhatsApp sai pelo número escolhido; número em <b>modo teste</b> só simula
-      o envio e a mensagem não chega. Não muda nada nas campanhas.</p>
+      {%- if dono %} (quem assina as campanhas de renovação){% endif %}. O WhatsApp sai pelo número escolhido; número em
+      <b>modo teste</b> só simula o envio e a mensagem não chega. Não muda nada nas campanhas.</p>
     <button class="btn btn-primario">Enviar teste para mim</button>
   </form>
 </details>
@@ -99,6 +100,7 @@
     {% if not automatica %}<p class="ajuda" style="margin-top:0">As campanhas de renovação {{ marca.frase('de') }} são
       montadas aqui: a campanha automática do dia ainda não está disponível para a marca. Depois de importar a planilha,
       use a opção <b>A</b>.</p>{% endif %}
+    {% if not dono %}{{ campo_dono(pedir_dono) }}{% endif %}
     <div class="opcao-montar" id="montar-todos">
       <b>A. Todos da última planilha</b>
       {% if kpis.todos_contatos %}<p class="ajuda" style="margin:4px 0 8px"><b>{{ kpis.todos_certificados }}
@@ -169,7 +171,7 @@
       <li><b>{{ dias_aviso|length }} avisos</b> para cada certificado: {{ quando }} do vencimento, de segunda a sexta, das
         {{ cfg.renov_hora_inicio or '08:30' }} às {{ cfg.renov_hora_fim or '18:00' }}.</li>
       <li>{% if zap_ligado or email_ligado %}Saem por <b>{% if zap_ligado %}WhatsApp ({{ 'número oficial' if pelo_oficial else 'número QR' }}){% endif %}{{ ' e ' if zap_ligado and email_ligado }}{% if email_ligado %}e-mail{% endif %}</b>{% else %}<b>Nenhum canal ligado</b>: marque o WhatsApp ou o e-mail no bloco 2{% endif %},
-        assinados por <b>{{ dono.nome if dono else 'quem montar a campanha' }}</b>.</li>
+        assinados por <b>{{ dono.nome if dono else 'quem você escolher ao montar a campanha' if pedir_dono else 'quem montar a campanha' }}</b>.</li>
       <li>{% if automatica and cfg.renov_ativo == '1' %}A campanha do dia é montada sozinha às <b>{{ cfg.renov_hora }}</b>
         (até {{ cfg.renov_maximo_dia }} contatos){% else %}As campanhas são montadas no <a href="#montar">quadro 3</a>{% endif %}
         e só saem depois que alguém aprova.</li>
@@ -209,9 +211,9 @@
       </div>
       <label style="max-width:420px;margin-top:14px">Quem assina os avisos (dono das campanhas)<br>
         <select name="dono_id"><option value="">Escolha...</option>
-          {% for u in usuarios %}<option value="{{ u.id }}" {{ 'selected' if dono and dono.id == u.id }}>{{ u.nome }}</option>{% endfor %}</select></label>
+          {% for u in equipe %}<option value="{{ u.id }}" {{ 'selected' if dono and dono.id == u.id }}>{{ u.nome }}</option>{% endfor %}</select></label>
       <p class="ajuda">O nome dele vai nas mensagens, e o e-mail sai pela conta de e-mail dele. Sem ninguém escolhido,
-        assina quem montar a campanha.</p>
+        {{ 'o quadro 3 pergunta de quem é a campanha' if pedir_dono else 'assina quem montar a campanha' }}.</p>
       {% if pode_escolher_numero %}
       <div style="margin-top:14px">
         <label class="interruptor"><input type="checkbox" name="oficial" {{ 'checked' if pelo_oficial }} {{ 'disabled' if falta_oficial and not pelo_oficial }}>

@@ -215,6 +215,14 @@ def marca_de_fora(db, quem: Usuario, ar: int | None) -> str:
     return marca.frase(marca.da_ar(db, ar), "de", nome=True)
 
 
+def equipe_da_marca(db, ar: int | None) -> list[Usuario]:
+    """As pessoas ativas da equipe que são da marca `ar` (o Admin Master conta como MS): quem pode ser escolhido para
+    assinar as campanhas dela nos quadros de configuração (Renovação e Empresas novas)."""
+    pessoas = db.execute(select(Usuario).where(Usuario.ativo.is_(True), Usuario.perfil != "parceiro")
+                         .order_by(Usuario.nome)).scalars()
+    return [p for p in pessoas if not marca_de_fora(db, p, ar)]
+
+
 def em_modo_teste(id_conexao: str, base: dict | None = None) -> bool:
     """O número está em MODO TESTE no WhatsApp Leads: o envio é só simulado e a mensagem NÃO chega."""
     return situacao(id_conexao, base).get("tipo") == "teste"

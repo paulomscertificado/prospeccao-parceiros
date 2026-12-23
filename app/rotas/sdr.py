@@ -619,30 +619,55 @@ def _contexto_da_tela_nova(db: Session, usuario: Usuario, dono: Usuario, base: s
         "whatsapp_sozinho_padrao": ler_config(db, "whatsapp_sozinho_padrao") != "0",
         "vagas": vagas.para_tela(db, dono, ar=ar),  # as vagas de WhatsApp do número de quem é a campanha (23/11/2026)
         "vagas_email": vagas_email.para_tela(db, dono, ar=ar),  # e as de e-mail da marca, com a conta dele (25/11/2026)
-        "corrigir": None, "cta_marcada": "", "cta_livre": "",
+        "corrigir": None, "cta_marcada": "", "cta_livre": "", "trocar_dono": "",
+        "dono_id": dono.id, "dono_nome": dono.nome if dono.id != usuario.id else "",
         # as mesmas regras de sdr.pergunta_segura (porcentagem pode desde 14/12/2026), para a tela avisar antes de
         # enviar (sem perder o que foi preenchido)
         "regras_cta": {"regex": sdr.RE_PERGUNTA.pattern, "frases": sdr.FRASES_PROIBIDAS},
     }
 
 
+def _com(endereco: str, **valores) -> str:
+    """O endereço com os `valores` que não estão vazios."""
+    resto = urlencode({k: v for k, v in valores.items() if v})
+    return f"{endereco}?{resto}" if resto else endereco
+
+
+def _perguntar_o_dono(request: Request, db: Session, quem: Usuario, ar: int | None, endereco: str,
+                      corrigir: Campanha | None = None, **pedido):
+    """A tela que vem antes dos passos da campanha quando `quem` não é da marca dela: de quem é a campanha
+    (campanhas.pedir_dono). Cada pessoa leva a `endereco`, com o que já tinha sido pedido."""
+    pedir = campanhas.pedir_dono(db, quem, ar)
+    return tela(request, "campanha_dono.html", {
+        "da_marca": pedir["da_marca"], "corrigir": corrigir,
+        "pessoas": [(p.nome, _com(endereco, dono=p.id, **pedido)) for p in pedir["pessoas"]]})
+
+
 @rotas.get("/campanhas/nova")
-def nova_campanha(request: Request, pedido: str = "", base: str = "", usuario: Usuario = Depends(exige("campanhas.criar")),
-                  db: Session = Depends(obter_db)):
+def nova_campanha(request: Request, pedido: str = "", base: str = "", dono: str = "",
+                  usuario: Usuario = Depends(exige("campanhas.criar")), db: Session = Depends(obter_db)):
+    """A tela da Nova campanha. `dono`: a pessoa da marca escolhida pelo Admin Master que está dentro dela (23/12/2026):
+    os números, as vagas e o que já vem marcado são os dela."""
     from .. import bases_importadas
 
+    ar = cadencias.marca_da_campanha(db, usuario)
+    pessoa, falta = campanhas.dono_escolhido(db, usuario, ar, dono)
+    if falta:
+        return _perguntar_o_dono(request, db, usuario, ar, "/campanhas/nova", pedido=pedido, base=base)
+    trocar = _com("/campanhas/nova", pedido=pedido, base=base) if pessoa.id != usuario.id else ""
     entendido = campanhas.interpretar_pedido(db, pedido) if pedido else None
-    ultima = db.execute(select(Campanha).where(Campanha.cidade != "", Campanha.usuario_id == usuario.id)
+    ultima = db.execute(select(Campanha).where(Campanha.cidade != "", Campanha.usuario_id == pessoa.id)
                         .order_by(Campanha.criado_em.desc()).limit(1)).scalars().first()
-    # base: a pedida, senão a da última campanha do usuário, senão a primeira disponível
-    ultima_base = db.execute(select(Campanha.base).where(Campanha.usuario_id == usuario.id, Campanha.tipo == "parceiros")
+    # base: a pedida, senão a da última campanha da pessoa, senão a primeira disponível
+    ultima_base = db.execute(select(Campanha.base).where(Campanha.usuario_id == pessoa.id, Campanha.tipo == "parceiros")
                              .order_by(Campanha.criado_em.desc()).limit(1)).scalar()
     base = bases_importadas.escolher(db, base or ultima_base or "")
     # "Como enviar a campanha" vem com a escolha da última campanha da IA SDR da pessoa (23/11/2026)
-    ultima_sdr = db.execute(select(Campanha).where(Campanha.usuario_id == usuario.id, Campanha.tipo == "parceiros")
+    ultima_sdr = db.execute(select(Campanha).where(Campanha.usuario_id == pessoa.id, Campanha.tipo == "parceiros")
                             .order_by(Campanha.criado_em.desc(), Campanha.id.desc()).limit(1)).scalars().first()
     return tela(request, "campanha_nova.html", {
-        **_contexto_da_tela_nova(db, usuario, usuario, base, entendido, ultima, ultima_sdr), "pedido": pedido})
+        **_contexto_da_tela_nova(db, usuario, pessoa, base, entendido, ultima, ultima_sdr), "pedido": pedido,
+        "trocar_dono": trocar})
 
 
 def _cta_da_tela(cta: str) -> dict:
@@ -654,11 +679,12 @@ def _cta_da_tela(cta: str) -> dict:
 
 
 @rotas.get("/campanhas/{cid:int}/corrigir")
-def corrigir_campanha(request: Request, cid: int, usuario: Usuario = Depends(exige("campanhas.criar")),
+def corrigir_campanha(request: Request, cid: int, dono: str = "", usuario: Usuario = Depends(exige("campanhas.criar")),
                       db: Session = Depends(obter_db)):
     """Campanha que não foi montada (cidade sem empresas na base, segmento vazio...): a tela da Nova campanha com tudo
     o que foi escolhido nela, para trocar o que precisa e montar a MESMA campanha de novo (pedido da Maria em
-    24/11/2026: "sugiro uma opção para editar ou refazer campanha"). Quem salva é o POST de /campanhas/nova."""
+    24/11/2026: "sugiro uma opção para editar ou refazer campanha"). Quem salva é o POST de /campanhas/nova. A que está
+    no nome de quem não é da marca passa para a pessoa escolhida (`dono`), como na Nova campanha."""
     from .. import bases_importadas
 
     camp = _campanha(db, cid, usuario, "campanhas.gerenciar")
@@ -666,20 +692,23 @@ def corrigir_campanha(request: Request, cid: int, usuario: Usuario = Depends(exi
         avisar(request, "Só dá para corrigir uma campanha que não conseguiu ser montada.", "alerta")
         return voltar(f"/campanhas/{cid}")
     base = bases_importadas.escolher(db, camp.base or "")
-    dono = (db.get(Usuario, camp.usuario_id) if camp.usuario_id else None) or usuario
+    antigo = (db.get(Usuario, camp.usuario_id) if camp.usuario_id else None) or usuario
+    ar = cadencias.marca_da_campanha(db, antigo, camp)
+    pessoa, falta = campanhas.dono_escolhido(db, antigo, ar, dono)
+    if falta:
+        return _perguntar_o_dono(request, db, antigo, ar, f"/campanhas/{cid}/corrigir", camp)
     entendido = {"cidade": camp.cidade or (TODAS_AS_CIDADES if bases_importadas.e_lista(base) else ""),
                  "estado": camp.estado, "quantidade": camp.quantidade,
                  "categorias": [c for c in (camp.categorias or "").split(",") if c]}
     hoje_ = date.today()
     return tela(request, "campanha_nova.html", {
-        **_contexto_da_tela_nova(db, usuario, dono, base, entendido, None, camp, corrigindo=camp),
-        "pedido": camp.pedido or "",
+        **_contexto_da_tela_nova(db, usuario, pessoa, base, entendido, None, camp, corrigindo=camp),
+        "pedido": camp.pedido or "", "trocar_dono": f"/campanhas/{cid}/corrigir" if pessoa.id != antigo.id else "",
         **_cta_da_tela(camp.cta),
         "corrigir": {"id": camp.id, "nome": camp.nome, "erro": camp.erro or camp.etapa, "tom": camp.tom,
                      "cadencia_id": camp.cadencia_id, "canais": [c for c in (camp.canais or "").split(",") if c],
                      "inicio": max(camp.inicio or hoje_, hoje_), "conexao_id": camp.conexao_id or "",
-                     "objetivo": camp.objetivo or "Encontrar parceiros",
-                     "dono": dono.nome if dono.id != usuario.id else ""},
+                     "objetivo": camp.objetivo or "Encontrar parceiros"},
     })
 
 
@@ -699,7 +728,8 @@ def contagem_cidade(cidade: str = "", uf: str = "", base: str = "", usuario: Usu
 @rotas.post("/campanhas/nova", dependencies=[Depends(verificar_csrf)])
 async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("campanhas.criar")), db: Session = Depends(obter_db)):
     """Cria a campanha da IA SDR e começa a montá-la. Com `corrigir` (o id de uma campanha que não foi montada), troca
-    as escolhas DELA e monta de novo: "Corrigir e montar de novo" (24/11/2026). A campanha continua de quem era."""
+    as escolhas DELA e monta de novo: "Corrigir e montar de novo" (24/11/2026). A campanha continua de quem era. Quem não
+    é da marca (o Admin Master dentro dela) manda em `dono_id` a pessoa de lá de quem é a campanha (23/12/2026)."""
     from .. import bases_importadas
 
     form = await request.form()
@@ -709,8 +739,15 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         if not campanhas.pode_corrigir(corrigida):  # outra aba já mandou montar de novo, por exemplo
             avisar(request, "Esta campanha não está mais com erro: confira a situação dela aqui.", "alerta")
             return voltar(f"/campanhas/{corrigida.id}")
-    de_volta = (f"/campanhas/{corrigida.id}/corrigir" if corrigida
-                else "/campanhas/nova?pedido=" + util.chave_texto(str(form.get("pedido", "")))[:200])
+    endereco = f"/campanhas/{corrigida.id}/corrigir" if corrigida else "/campanhas/nova"
+    pedido = "" if corrigida else util.chave_texto(str(form.get("pedido", "")))[:200]
+    quem = (db.get(Usuario, corrigida.usuario_id) if corrigida and corrigida.usuario_id else None) or usuario
+    ar = cadencias.marca_da_campanha(db, quem, corrigida)
+    dono, falta = campanhas.dono_escolhido(db, quem, ar, form.get("dono_id"))
+    if falta:
+        avisar(request, falta, "erro")
+        return voltar(_com(endereco, pedido=pedido))
+    de_volta = _com(endereco, pedido=pedido, dono=dono.id if dono.id != quem.id else "")
     cats = [c for c in form.getlist("categorias") if c]
     cidade, uf = str(form.get("cidade", "")).strip(), str(form.get("estado", "")).strip().upper()
     base = bases_importadas.escolher(db, str(form.get("base") or ""))
@@ -720,7 +757,6 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         avisar(request, "Informe a região (cidade e estado) e pelo menos um segmento.", "erro")
         return voltar(de_volta)
     canais = [c for c in form.getlist("canais") if c in ("whatsapp", "email", "linkedin")] or ["whatsapp", "email"]
-    dono = (db.get(Usuario, corrigida.usuario_id) if corrigida and corrigida.usuario_id else None) or usuario
     cadencia_id = util.para_int(form.get("cadencia_id"))
     escolhida = next((c for c in _cadencias_da_ia(db, dono, corrigida) if c.id == cadencia_id), None)
     if cadencia_id and escolhida is None:  # de outra marca, ou desligada depois que a tela abriu
@@ -754,12 +790,15 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         "tom": str(form.get("tom")) if str(form.get("tom")) in config.TONS else "consultivo",
         "cta": cta[:config.CTA_MAXIMO], "cadencia_id": cadencia_id,
         # só um número do dono (regra de 13/11/2026), da marca da campanha
-        "conexao_id": _numero_escolhido(db, usuario, form, dono, cadencias.marca_da_campanha(db, dono, corrigida)),
+        "conexao_id": _numero_escolhido(db, usuario, form, dono, ar),
         "inicio": util.para_data(form.get("inicio")) or date.today(),
         "personalizar_ia": ia.disponivel() and not prontos,
     }
     valores["visual_id"], valores["visual_canais"], valores["visual_toques"], valores["email_html"] = escolha
     onde = f"{valores['categorias']} {cidade or 'todas as cidades'}/{uf} ({bases_importadas.nome(db, base)})"
+    if dono.id != quem.id:
+        valores["usuario_id"] = dono.id
+        onde += f", em nome de {dono.nome}"
     if corrigida:
         camp = corrigida
         antes = {campo: getattr(camp, campo) for campo in valores}
@@ -770,9 +809,9 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
                       request, mudancas=diferencas(antes, valores))
         avisar(request, "Campanha corrigida: ela está sendo montada de novo com as novas escolhas.")
     else:
-        camp = Campanha(pedido=str(form.get("pedido", ""))[:2000], usuario_id=usuario.id, status="gerando",
+        camp = Campanha(pedido=str(form.get("pedido", ""))[:2000], status="gerando",
                         whatsapp_sozinho=ler_config(db, "whatsapp_sozinho_padrao") != "0",  # regra desde 12/11/2026
-                        **valores)
+                        **{"usuario_id": usuario.id, **valores})
         db.add(camp)
         db.flush()
         registrar_log(db, usuario, "criou_campanha", "campanha", camp.id, f"{camp.nome}: {onde}", request)

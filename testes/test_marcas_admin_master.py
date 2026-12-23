@@ -3,7 +3,8 @@
 - a campanha que ele faz dentro de uma marca fala por ela e só sai pelo número e pela caixa dela; a resposta e o SAIR
   chegam ao lead que recebeu a mensagem;
 - a montagem da campanha e a busca de empresas usam as configurações da marca, não as da plataforma;
-- papel, cadência e modelo de mensagem da plataforma só mudam fora das marcas.
+- papel, cadência e modelo de mensagem da plataforma só mudam fora das marcas;
+- ao criar uma campanha dentro de uma marca, a tela pede uma pessoa de lá: a campanha é dela (escolha de 23/12/2026).
 
 O Admin Master é o `cliente` (Maria Admin), dono também do número e da caixa principais, que são da MS. De mentira, só
 a pesquisa na internet e o servidor de e-mail."""
@@ -17,8 +18,8 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import delete, func, select, update
 
-from app import (autorizacao, banco, campanhas, conexoes, config, contas_email, feriados, isolamento, marca, mensagens,
-                 prospeccao, renovacao, rotinas, sdr, trabalhos)
+from app import (autorizacao, banco, cadencias, campanhas, conexoes, config, contas_email, feriados, isolamento, marca,
+                 mensagens, prospeccao, renovacao, rotinas, sdr, trabalhos)
 from app.banco import agora, config_propria_da_ar, gravar_config, gravar_config_da_ar, ler_config, sessao
 from app.bases_importadas import BaseDados, EmpresaBase
 from app.integracoes import email_smtp, whatsapp_leads
@@ -28,7 +29,7 @@ from app.modelos import (Busca, Cadencia, Campanha, Configuracao, ConfiguracaoAR
                          Tarefa, Template, Tenant, Usuario)
 from app.seguranca import resumir_senha
 from conftest import SENHA, csrf_de, no_horario_de_envio
-from test_marcas_separadas import PONTE, _como_no_servidor, _empresa, _lista
+from test_marcas_separadas import PONTE, _como_no_servidor, _empresa, _lista, _logar
 from test_renovacao import _SemLinha, _limpar, _linha
 from test_renovacao_ar import _importar, _montar_pelo_trabalho
 
@@ -724,4 +725,255 @@ def test_a_cadencia_da_marca_com_o_nome_de_uma_da_plataforma_fica(marcas):
         assert _remover_cadencias_repetidas(db) == 1
         ficaram = db.execute(select(Cadencia.id).where(Cadencia.nome == "Cadência Copiada")).scalars().all()
         assert sorted(ficaram) == [da_plataforma.id, da_marca.id]
+        db.rollback()
+
+
+# ---------------------------------------------------------------- 4. a campanha que ele cria é de uma pessoa da marca
+def _pessoas(tela: str, formulario: str) -> set[int]:
+    """Quem o formulário oferece na lista de pessoas (vazio: ele não pergunta)."""
+    dentro = tela.split(f'action="{formulario}"')[1].split("</form>")[0]
+    lista = re.search(r'<select name="dono_id"[^>]*>(.*?)</select>', dentro, flags=re.S)
+    return {int(i) for i in re.findall(r'<option value="(\d+)"', lista.group(1))} if lista else set()
+
+
+def _so_da_marca(ids: set[int], marcas) -> bool:
+    """As pessoas oferecidas são do Grupo Certy, e quem é de lá está entre elas."""
+    with sessao() as db:
+        return ({marcas.certy_admin.id, marcas.certy_vendedor.id} <= ids
+                and {db.get(Usuario, i).tenant_id for i in ids} == {marcas.certy})
+
+
+def _campanhas_novas(antes: int) -> list[SimpleNamespace]:
+    with sessao() as db:
+        return [SimpleNamespace(id=c.id, dono=c.usuario_id, ar=c.tenant_id) for c in db.execute(
+            select(Campanha).where(Campanha.id > antes).order_by(Campanha.id)).scalars()]
+
+
+def _ultima_campanha() -> int:
+    with sessao() as db:
+        return db.execute(select(func.max(Campanha.id))).scalar() or 0
+
+
+def _escolhas(csrf: str, base_id: int, **dados) -> dict:
+    """A Nova campanha preenchida, como a tela manda."""
+    return {"csrf": csrf, "pedido": "", "base": f"lista:{base_id}", "estado": "PE", "cidade": "Recife",
+            "categorias": ["contabil"], "quantidade": "20", "tom": "consultivo", "cta": "", "cta_livre": "",
+            "envio_html": "texto", "canais": ["whatsapp", "email"], "inicio": date.today().isoformat(),
+            "objetivo": "Encontrar parceiros"} | dados
+
+
+def test_a_nova_campanha_dentro_da_marca_pede_uma_pessoa_dela(cliente, marcas, monkeypatch):
+    """O Admin Master não é da marca: a tela mostra as pessoas dela, e a campanha já nasce em nome da escolhida."""
+    _como_no_servidor(monkeypatch)
+    _ligados(cliente, "principal", marcas.numero)
+    with sessao() as db:
+        base_id = _lista(db, "Lista de dentro 59", {59: "Contabil Dentro 59"})
+    tais, antes = marcas.certy_admin, _ultima_campanha()
+    with _dentro(cliente, marcas.certy) as csrf:
+        tela = cliente.get("/campanhas/nova?pedido=contabilidade%20em%20Recife").text
+        assert 'id="assistente"' not in tela  # primeiro de quem é, depois os passos
+        links = re.findall(r'href="/campanhas/nova\?([^"]*)"', tela)
+        assert links and all("pedido=" in x for x in links)  # o que já tinha sido pedido não se perde
+        assert _so_da_marca({int(i) for x in links for i in re.findall(r"dono=(\d+)", x)}, marcas)
+
+        tela = cliente.get(f"/campanhas/nova?dono={tais.id}").text
+        assert 'id="assistente"' in tela and f"Vagas de WhatsApp no número de {tais.nome}" in tela
+        numeros = tela.split('name="conexao_id"')[1].split("</select>")[0]
+        assert f'value="{marcas.numero}"' in numeros and 'value="principal"' not in numeros
+
+        for de_fora in ("", marcas.master_id, marcas.ms_admin.id):  # sem escolher uma pessoa da marca, nada é criado
+            r = cliente.post("/campanhas/nova", data=_escolhas(csrf, base_id, nome="Sem dono", dono_id=de_fora))
+            assert not _campanhas_novas(antes) and "de quem é a campanha" in r.text
+        cliente.post("/campanhas/nova", data=_escolhas(csrf, base_id, nome="Campanha de Dentro 59", dono_id=tais.id))
+    camp, = _campanhas_novas(antes)
+    assert (camp.dono, camp.ar) == (tais.id, marcas.certy)
+    _montar_pelo_trabalho(camp.id)
+    with sessao() as db:
+        toques = db.execute(select(Tarefa).where(Tarefa.campanha_id == camp.id)).scalars().all()
+        assert toques and {t.usuario_id for t in toques} == {tais.id}
+        for t in toques:
+            assert conexoes.do_envio(db, t.lead, None, t) == marcas.numero
+        assert contas_email.para_enviar(db, db.get(Usuario, tais.id), marcas.certy).id == marcas.caixa
+    textos = _textos(camp.id)
+    assert any("Tais" in t for t in textos) and not [t for t in textos if DA_MS.search(t) or "Maria" in t]
+
+
+def test_ao_corrigir_a_que_ficou_no_nome_dele_a_tela_tambem_pede(cliente, marcas, monkeypatch):
+    _como_no_servidor(monkeypatch)
+    tais = marcas.certy_admin
+    with sessao() as db:
+        base_id = _lista(db, "Lista de dentro 60", {60: "Contabil Dentro 60"})
+        camp = Campanha(nome="Campanha de Dentro com Erro", usuario_id=marcas.master_id, tenant_id=marcas.certy,
+                        status="erro", erro="Nenhuma empresa na cidade", base=f"lista:{base_id}", categorias="contabil",
+                        estado="PE", cidade="Caruaru", quantidade=5, canais="whatsapp,email")
+        db.add(camp)
+        db.flush()
+        cid = camp.id
+
+    def situacao():
+        with sessao() as db:
+            return db.get(Campanha, cid).usuario_id, db.get(Campanha, cid).status
+
+    corrigir = f"/campanhas/{cid}/corrigir"
+    with _dentro(cliente, marcas.certy) as csrf:
+        tela = cliente.get(corrigir).text
+        assert 'id="assistente"' not in tela
+        assert _so_da_marca({int(i) for i in re.findall(rf'href="{corrigir}\?dono=(\d+)"', tela)}, marcas)
+        assert 'id="assistente"' in cliente.get(f"{corrigir}?dono={tais.id}").text
+        dados = _escolhas(csrf, base_id, nome="Campanha de Dentro Corrigida", corrigir=cid)
+        cliente.post("/campanhas/nova", data=dados)
+        assert situacao() == (marcas.master_id, "erro")
+        cliente.post("/campanhas/nova", data=dados | {"dono_id": tais.id})
+    assert situacao() == (tais.id, "gerando")
+
+
+def test_quem_e_da_marca_so_cria_para_si(cliente, marcas, monkeypatch):
+    """A pergunta é só para quem não é da marca: as outras pessoas criam as próprias campanhas, e só as próprias."""
+    _como_no_servidor(monkeypatch)
+    with sessao() as db:
+        base_id = _lista(db, "Lista de dentro 61", {61: "Contabil Dentro 61"})
+    for quem, outra, c in ((marcas.certy_admin.id, marcas.certy_vendedor.id, _logar(marcas.certy_admin)),
+                           (marcas.master_id, marcas.ms_admin.id, cliente)):  # ele fora das marcas: a campanha é da MS
+        antes, tela = _ultima_campanha(), c.get(f"/campanhas/nova?dono={outra}").text
+        assert 'id="assistente"' in tela and "Vagas de WhatsApp no seu número" in tela
+        c.post("/campanhas/nova", data=_escolhas(csrf_de(tela), base_id, nome="Campanha para si", dono_id=outra))
+        camp, = _campanhas_novas(antes)
+        assert camp.dono == quem
+
+
+def test_a_renovacao_montada_dentro_da_marca_pede_uma_pessoa_dela(cliente, marcas, monkeypatch):
+    """Sem ninguém da marca em "Quem assina os avisos"; com alguém, a campanha é dessa pessoa e a tela não pergunta."""
+    monkeypatch.setattr(trabalhos.threading, "Thread", _SemLinha)
+    _como_no_servidor(monkeypatch)
+    tais, caio = marcas.certy_admin.id, marcas.certy_vendedor.id
+    montar, salvar = "/renovacao/montar", "/renovacao/configurar"
+    with sessao() as db:
+        _limpar(db)
+        quem = db.get(Usuario, tais)
+        isolamento.ligar(db, quem)
+        _importar(db, [_linha(20 + i, f"775006{i}", "e-CPF A1 12 meses", "", "", f"CLIENTE DENTRO {i}", cpf,
+                              f"cliente{i}@renova.exemplo.com.br", f"8196772006{i}")
+                       for i, cpf in enumerate(("11144477735", "15350946056"))], quem)
+        gravar_config_da_ar(db, marcas.certy, "renov_dono_id", str(marcas.master_id))  # escolhido antes desta regra
+    antes = _ultima_campanha()
+    try:
+        with _dentro(cliente, marcas.certy) as csrf:
+            tela = cliente.get("/renovacao").text
+            assert _so_da_marca(_pessoas(tela, montar), marcas) and _so_da_marca(_pessoas(tela, salvar), marcas)
+            for de_fora in ({}, {"dono_id": marcas.ms_admin.id}, {"dono_id": marcas.master_id, "todos": "1"}):
+                r = cliente.post(montar, data={"csrf": csrf, "quantidade": "10"} | de_fora)
+                assert not _campanhas_novas(antes) and "de quem é a campanha" in r.text
+            cliente.post(montar, data={"csrf": csrf, "quantidade": "10", "dono_id": tais})
+            camp, = _campanhas_novas(antes)
+            assert (camp.dono, camp.ar) == (tais, marcas.certy)
+
+            quadro = {"csrf": csrf, "canal_whatsapp": "on", "canal_email": "on", "conexao": ""}
+            for de_fora in (marcas.master_id, marcas.ms_admin.id):  # quem assina também tem de ser da marca
+                cliente.post(salvar, data=quadro | {"dono_id": de_fora})
+                with sessao() as db:
+                    assert config_propria_da_ar(db, marcas.certy, "renov_dono_id") == ""
+            cliente.post(salvar, data=quadro | {"dono_id": caio})
+            assert not _pessoas(cliente.get("/renovacao").text, montar)
+            with sessao() as db:
+                _limpar(db)
+                quem = db.get(Usuario, tais)
+                isolamento.ligar(db, quem)
+                _importar(db, [_linha(20, "7750069", "e-CPF A1 12 meses", "", "", "CLIENTE DENTRO 9", "11144477735",
+                                      "cliente9@renova.exemplo.com.br", "81967720069")], quem)
+            cliente.post(montar, data={"csrf": csrf, "quantidade": "10", "dono_id": tais})
+            assert [c.dono for c in _campanhas_novas(camp.id)] == [caio]
+        # fora das marcas: as pessoas da MS e ele, que conta como MS
+        da_ms = _pessoas(cliente.get("/renovacao").text, salvar)
+        assert {marcas.master_id, marcas.ms_admin.id} <= da_ms and not da_ms & {tais, caio}
+    finally:
+        with sessao() as db:
+            _limpar(db)
+            db.execute(delete(ConfiguracaoAR).where(ConfiguracaoAR.tenant_id == marcas.certy,
+                                                    ConfiguracaoAR.chave.in_(("renov_dono_id", "renov_conexao"))))
+
+
+def test_a_cadencia_dos_leads_dentro_da_marca_pede_uma_pessoa_dela(cliente, marcas):
+    """"Iniciar cadência" (lista de leads, ficha e resultado da busca) também cria uma campanha."""
+    tais, acoes = marcas.certy_admin.id, "/leads/acoes"
+    with sessao() as db:
+        lead = _lead(db, tais, marcas.certy, 62, "Contabil Dentro 62", "81967720062")
+        lead.vendedor_id = None  # sem vendedor: os toques são de quem é a campanha
+        dele = _lead(db, marcas.master_id, marcas.certy, 63, "Contabil Dentro 63", "81967720063")
+        busca = Busca(cidade="Recife", estado="PE", quantidade=10, status="concluida", usuario_id=tais)
+        db.add(busca)
+        db.flush()
+        lead.busca_id = busca.id
+        ids, telas = [lead.id, dele.id], ("/leads", f"/leads/{lead.id}", f"/prospeccao/busca/{busca.id}")
+    antes = _ultima_campanha()
+    with _dentro(cliente, marcas.certy) as csrf:
+        for caminho in telas:
+            assert _so_da_marca(_pessoas(cliente.get(caminho).text, acoes), marcas), caminho
+        tela = cliente.get("/leads").text
+        cadencia = re.search(r'<select name="cadencia_id".*?<option value="(\d+)"', tela, flags=re.S).group(1)
+        dados = {"csrf": csrf, "ids": ids, "acao": "cadencia", "cadencia_id": cadencia}
+        for de_fora in ("", marcas.master_id, marcas.ms_admin.id):
+            r = cliente.post(acoes, data=dados | {"dono_id": de_fora})
+            assert not _campanhas_novas(antes) and "de quem é a campanha" in r.text
+        # a mesma lista serve para as outras ações, que não pedem uma pessoa
+        assert "Score recalculado" in cliente.post(acoes, data=dados | {"acao": "recalcular"}).text
+        cliente.post(acoes, data=dados | {"dono_id": tais})
+    camp, = _campanhas_novas(antes)
+    assert (camp.dono, camp.ar) == (tais, marcas.certy)
+    with sessao() as db:
+        toques = db.execute(select(Tarefa).where(Tarefa.campanha_id == camp.id)).scalars()
+        assert {(t.lead_id, t.usuario_id) for t in toques} == {(i, tais) for i in ids}
+        assert db.get(Lead, ids[1]).vendedor_id == tais  # a que estava com ele também: quem não é da marca não envia
+    for caminho in telas[:2]:  # quem é da marca não vê a pergunta
+        assert not _pessoas(_logar(marcas.certy_admin).get(caminho).text, acoes)
+
+
+def test_fora_das_marcas_a_campanha_segue_a_marca_dos_leads(cliente, marcas):
+    """Lá o Admin Master vê os leads de todas: a campanha é de uma marca só, e a que não é da MS pede uma pessoa dela."""
+    tais, acoes = marcas.certy_admin.id, "/leads/acoes"
+    with sessao() as db:
+        da_certy = _lead(db, tais, marcas.certy, 64, "Contabil Dentro 64", "81967720064").id
+        da_ms = _lead(db, marcas.master_id, marcas.ms, 65, "Contabil Dentro 65", "81967720065").id
+    antes, lista = _ultima_campanha(), cliente.get("/leads").text
+    assert not _pessoas(lista, acoes) and not _pessoas(cliente.get(f"/leads/{da_ms}").text, acoes)
+    assert _so_da_marca(_pessoas(cliente.get(f"/leads/{da_certy}").text, acoes), marcas)
+    cadencia = re.search(r'<select name="cadencia_id".*?<option value="(\d+)"', lista, flags=re.S).group(1)
+    dados = {"csrf": csrf_de(lista), "acao": "cadencia", "cadencia_id": cadencia}
+    r = cliente.post(acoes, data=dados | {"ids": da_certy})
+    assert not _campanhas_novas(antes) and "abra a ficha do lead" in r.text
+
+    def empresas(cid: int) -> set[int]:
+        with sessao() as db:
+            return set(db.execute(select(Tarefa.lead_id).where(Tarefa.campanha_id == cid)).scalars())
+
+    r = cliente.post(acoes, data=dados | {"ids": [da_certy, da_ms]})
+    misturada, = _campanhas_novas(antes)
+    assert (misturada.dono, misturada.ar) == (marcas.master_id, marcas.ms) and "1 lead ficou de fora" in r.text
+    assert empresas(misturada.id) == {da_ms}
+    cliente.post(acoes, data=dados | {"ids": da_certy, "dono_id": tais})
+    dela, = _campanhas_novas(misturada.id)
+    assert (dela.dono, dela.ar) == (tais, marcas.certy) and empresas(dela.id) == {da_certy}
+
+
+def test_a_empresa_que_estava_com_ele_passa_com_o_que_faltava_sair(marcas):
+    """Ex.: o cliente da Renovação que ainda tem toques de uma campanha dele entra na campanha de uma pessoa da marca."""
+    tais, ola = marcas.certy_admin.id, "Olá! Sou {}, do Grupo Certy, e estamos ampliando a rede."
+    with sessao() as db:
+        lead = _lead(db, marcas.master_id, marcas.certy, 66, "Contabil Dentro 66", "81967720066")
+        lead.reservado_por_id, lead.reservado_ate = marcas.master_id, agora() + timedelta(days=30)
+        antiga, nova = (Campanha(nome=nome, usuario_id=dono, tenant_id=marcas.certy, status="ativa", canais="whatsapp")
+                        for nome, dono in (("Dele", marcas.master_id), ("Dela", tais)))
+        db.add_all([antiga, nova])
+        db.flush()
+        toque = Tarefa(tipo="prospeccao", lead_id=lead.id, campanha_id=antiga.id, usuario_id=marcas.master_id,
+                       canal="whatsapp", data=date.today() + timedelta(days=3), status="pendente",
+                       mensagem=ola.format("Maria"))
+        db.add(toque)
+        db.flush()
+        cadencia = db.execute(select(Cadencia).where(Cadencia.tenant_id.is_(None))).scalars().first()
+        cadencias.aplicar(db, cadencia, [lead], db.get(Usuario, tais), campanha_id=nova.id, permitir_em_andamento=True)
+        db.flush()
+        assert (lead.vendedor_id, lead.reservado_por_id) == (tais, tais)
+        assert (toque.usuario_id, toque.mensagem) == (tais, ola.format("Tais"))
+        novos = db.execute(select(Tarefa.usuario_id).where(Tarefa.campanha_id == nova.id)).scalars().all()
+        assert novos and set(novos) == {tais}
         db.rollback()

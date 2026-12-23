@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titulo %}{{ 'Corrigir a campanha' if corrigir else 'Nova campanha' }}{% endblock %}
+{% block conteudo %}
+{# Antes dos passos da campanha, quando quem cria não é da marca (o Admin Master dentro dela): de quem ela é. Os números,
+   as vagas e os textos da tela seguinte são os dessa pessoa (rotas/sdr.py; campanhas.pedir_dono) #}
+<div class="cabecalho"><div><h1>{{ 'Corrigir a campanha' if corrigir else 'Nova campanha' }}</h1>
+  <div class="suave">{% if corrigir %}A campanha "{{ corrigir.nome }}" passa para a pessoa que você escolher.
+    {%- else %}Primeiro, diga de quem é a campanha.{% endif %}</div></div>
+  <a class="btn" href="{{ '/campanhas/' ~ corrigir.id if corrigir else '/campanhas' }}">Voltar</a></div>
+
+<div class="cartao">
+  <h2>De quem é esta campanha?</h2>
+  {% if pessoas %}
+  <p class="ajuda" style="margin-top:0">Escolha uma pessoa {{ da_marca }}. É ela quem assina as mensagens, que saem pelo
+    WhatsApp e pelo e-mail dela.</p>
+  <div class="grupo-btn">
+    {% for nome, endereco in pessoas %}<a class="btn" href="{{ endereco }}">{{ nome }}</a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p>Ainda não há uma pessoa {{ da_marca }} para ser a dona da campanha. Cadastre em
+    <a href="/configuracoes?aba=usuarios">Configurações &gt; Usuários</a> e volte aqui.</p>
+  {% endif %}
+</div>
+{% endblock %}

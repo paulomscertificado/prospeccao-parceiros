@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_dono_da_campanha.html" import lista_de_donos %}
 {% block titulo %}Resultado da busca{% endblock %}
 {% block conteudo %}
 <div class="cabecalho">
@@ -32,10 +33,11 @@
       <div><label>Nome da campanha</label><input type="text" name="campanha" value="Prospecção {{ busca.cidade }} {{ hoje.strftime('%d/%m') }}"></div>
       <div><label>Cadência</label><select name="cadencia_id">{% for c in cadencias %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select></div>
       <div><label>Início</label><input type="date" name="inicio" value="{{ hoje.isoformat() }}"></div>
+      {% if pedir_dono %}<div><label>De quem é a campanha</label>{{ lista_de_donos(pedir_dono) }}</div>{% endif %}
       {% if ia_ligada %}<label class="marcar"><input type="checkbox" name="personalizar_ia" checked> Personalizar a 1ª mensagem com IA</label>{% endif %}
       <button class="btn btn-verde">Iniciar campanha com os marcados</button>
     </div>
-    <p class="ajuda">A campanha cria as tarefas na sua agenda com as mensagens já personalizadas. Você envia uma a uma (copiar ou abrir no WhatsApp): nada é disparado automaticamente.</p>
+    <p class="ajuda">{% if pedir_dono %}A campanha é dessa pessoa: as tarefas vão para a agenda dela, com as mensagens já personalizadas, e é ela quem envia, uma a uma (copiar ou abrir no WhatsApp): {% else %}A campanha cria as tarefas na sua agenda com as mensagens já personalizadas. Você envia uma a uma (copiar ou abrir no WhatsApp): {% endif %}nada é disparado automaticamente.</p>
   </div>
   <div class="tabela-rolagem"><table>
     <tr><th><input type="checkbox" data-marcar-todos=".marca-lead" checked aria-label="Marcar todos"></th><th>Escritório</th><th>Contatos encontrados</th><th class="num">Score</th><th>Status</th><th>Fonte</th></tr>

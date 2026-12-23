@@ -153,7 +153,7 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
     deixa tudo esperando a aprovação da campanha."""
     # Campanha da IA SDR: só e-mail e WhatsApp (ligação é o usuário quem faz, por conta própria)
     da_ia = bool(campanha_id) and mensagens_sdr is not None
-    from . import sdr, textos_prontos, visual
+    from . import campanhas, conexoes, sdr, textos_prontos, visual
     from .modelos import Campanha
 
     campanha = db.get(Campanha, campanha_id) if campanha_id else None
@@ -185,6 +185,14 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
             resultado["pulados"].append(f"{lead.empresa}: já está em uma cadência")
             continue
         responsavel = db.get(Usuario, lead.vendedor_id) if lead.vendedor_id else usuario
+        # em nome da marca da campanha, seja quem for o responsável (o Admin Master também monta dentro das marcas)
+        ar = (campanha.tenant_id if campanha is not None else None) or lead.tenant_id
+        if (responsavel is not None and conexoes.marca_de_fora(db, responsavel, ar)
+                and not conexoes.marca_de_fora(db, usuario, ar)):
+            # quem não é da marca não envia por ela: a empresa e os toques que faltavam passam para o dono da campanha
+            campanhas.passar_empresa(db, lead, responsavel, usuario,
+                                     f" (entrou na campanha \"{campanha.nome}\")" if campanha is not None else "", usuario)
+            responsavel = usuario
         dia_anterior = None
         # Renovação (app/renovacao.py): a data de cada aviso vem pronta, contada do vencimento do certificado do
         # contato (None = aviso que não cabe mais antes do vencimento)
@@ -250,8 +258,6 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
                 assunto, corpo = mensagens.montar(db, template, lead, responsavel)
             from . import marca
 
-            # em nome da marca da campanha, seja quem for o responsável (o Admin Master também monta dentro das marcas)
-            ar = (campanha.tenant_id if campanha is not None else None) or lead.tenant_id
             assunto, corpo = marca.aplicar(assunto, responsavel, ar), marca.aplicar(corpo, responsavel, ar)
             modelos = {k: marca.aplicar(v, responsavel, ar) for k, v in modelos.items()}
             if canal_extra:

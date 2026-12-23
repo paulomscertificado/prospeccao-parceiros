@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_dono_da_campanha.html" import lista_de_donos %}
 {% block titulo %}{{ lead.empresa }}{% endblock %}
 {% block conteudo %}
 {% set analise = request.session.pop('analise_resposta', None) %}
@@ -231,6 +232,7 @@
     <form method="post" action="/leads/acoes" style="margin-top:10px" class="grupo-btn">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ids" value="{{ lead.id }}"><input type="hidden" name="acao" value="cadencia"><input type="hidden" name="voltar" value="/leads/{{ lead.id }}">
       <select name="cadencia_id" aria-label="Cadência">{% for c in cadencias %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select>
+      {{ lista_de_donos(pedir_dono) }}
       <button class="btn btn-pequeno">Iniciar cadência</button>
     </form>{% endif %}
   </div>

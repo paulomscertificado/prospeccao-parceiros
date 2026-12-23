@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from .. import autorizacao, marca, renovacao, util
+from .. import autorizacao, campanhas as _campanhas, conexoes, marca, renovacao, util
 from .. import visual as _visual
 from ..banco import gravar_config, gravar_config_da_ar, ler_config_int, obter_db, usar_config_da_ar
 from ..modelos import Certificado, Tarefa, Usuario
@@ -122,8 +122,6 @@ def tela_renovacao(request: Request, ver: str = "avisar", q: str = "", usuario: 
                                .group_by(Tarefa.campanha_id)).all()) if campanhas else {}
     usuarios = db.execute(select(Usuario).where(Usuario.ativo.is_(True), Usuario.perfil != "parceiro")
                           .order_by(Usuario.nome)).scalars().all()
-    from .. import conexoes
-
     numeros = renovacao.numeros_para_escolher(db)
     try:
         auto = renovacao.numero_automatico(db, renovacao.dono(db) or usuario, ar)
@@ -139,6 +137,8 @@ def tela_renovacao(request: Request, ver: str = "avisar", q: str = "", usuario: 
         "kpis": kpis, "fora": fora, "filtros": filtros, "ver": ver, "busca": busca, "lista": lista[:LIMITE_LISTA],
         "total_lista": len(lista), "por_contato": por_contato, "hoje": hoje, "campanhas": campanhas,
         "contatos_por_campanha": contagem, "usuarios": usuarios, "dono": renovacao.dono(db),
+        # quem pode assinar (só da marca) e, sem ninguém escolhido, a pergunta do quadro 3 para quem não é da marca
+        "equipe": conexoes.equipe_da_marca(db, ar), "pedir_dono": _campanhas.pedir_dono(db, usuario, ar),
         "limite_frios": ler_config_int(db, "limite_frios_whatsapp", 0), "situacoes": renovacao.SITUACOES,
         "situacao": lambda c, h: renovacao.situacao_na_tela(c, h, janela, pontos_fora),
         # os pontos de atendimento das planilhas da marca, para o campo do quadro 4 (26/11/2026)
@@ -200,7 +200,13 @@ async def importar(request: Request, arquivo: UploadFile = File(...), usuario: U
 async def montar(request: Request, usuario: Usuario = Depends(exige("renovacao.gerenciar")),
                  db: Session = Depends(obter_db)):
     form = await request.form()
-    _na_ar_da_renovacao(db, request, usuario)
+    ar = _na_ar_da_renovacao(db, request, usuario)
+    # de quem é a campanha: de quem assina os avisos (quadro 4); sem ninguém lá, de quem monta ou, quando ele não é da
+    # marca (o Admin Master dentro dela), da pessoa que escolheu no quadro 3
+    dono, falta = _campanhas.dono_escolhido(db, usuario, ar, form.get("dono_id"), assina=renovacao.dono(db))
+    if falta:
+        avisar(request, falta, "erro")
+        return voltar("/renovacao#montar")
     # os dias dos avisos, o horário e os feriados que estão na tela (quadro "Quando os avisos saem") valem para esta
     # campanha e ficam gravados, mesmo sem "Salvar configuração" (pedido da Maria em 03/12/2026: "não está salvando
     # quando a pessoa está criando uma nova campanha")
@@ -220,7 +226,7 @@ async def montar(request: Request, usuario: Usuario = Depends(exige("renovacao.g
             renovacao.remarcar_feriados(db)
             db.commit()
     if form.get("todos"):  # todos os clientes da planilha fora de campanha (pedido da Maria em 26/11/2026)
-        camp = renovacao.criar_campanha(db, renovacao.dono(db) or usuario, None, ate=renovacao.ATE_TODOS,
+        camp = renovacao.criar_campanha(db, dono, None, ate=renovacao.ATE_TODOS,
                                         desde=renovacao.inicio_da_ultima_planilha(db))
         if camp is None:
             avisar(request, "Nenhum cliente da planilha para avisar: todos já estão em campanha, renovados ou sem "
@@ -236,7 +242,7 @@ async def montar(request: Request, usuario: Usuario = Depends(exige("renovacao.g
     quantidade = util.para_int(form.get("quantidade"))
     if quantidade not in renovacao.QUANTIDADES:
         quantidade = renovacao.QUANTIDADES[0]
-    camp = renovacao.criar_campanha(db, renovacao.dono(db) or usuario, quantidade)
+    camp = renovacao.criar_campanha(db, dono, quantidade)
     if camp is None:
         avisar(request, "Nenhum cliente para avisar agora: ninguém com certificado vencendo nos próximos 30 dias fora de "
                         "campanha (confira a lista abaixo e importe a planilha mais recente).", "erro")
@@ -380,18 +386,16 @@ def _configurar(request: Request, usuario: Usuario, db: Session, form):
         gravar_config(db, "renov_maximo_dia", str(maximo))
         gravar_config(db, "renov_hora", hora)
     dono_id = util.para_int(form.get("dono_id"))
-    if dono_id and not db.get(Usuario, dono_id):
+    if dono_id not in {p.id for p in conexoes.equipe_da_marca(db, ar)}:  # quem assina é da marca
         dono_id = None
     if autorizacao.pode(usuario, "campanhas.escolher_numero"):  # só quem pode escolher o número (administrador)
         from ..modelos import ConexaoWhatsApp
-
-        from .. import conexoes as _conexoes
 
         conexao = str(form.get("conexao") or "")
         c = db.get(ConexaoWhatsApp, conexao) if conexao else None
         quem_assina = db.get(Usuario, dono_id) if dono_id else usuario
         # regra de 13/11/2026: nunca o número de outra pessoa (nem o de outra marca)
-        if c is not None and not _conexoes.pode_disparar(quem_assina, c, _ar_da_renovacao(db, request, usuario)):
+        if c is not None and not conexoes.pode_disparar(quem_assina, c, ar):
             avisar(request, f"O número {c.nome} não é de {quem_assina.nome} nem está compartilhado com ele: pela regra "
                             "do sistema, os disparos de cada pessoa saem só pelo WhatsApp dela (ou um compartilhado com ela).",
                    "erro")

@@ -475,11 +475,12 @@ def test_assinatura_do_email_e_sempre_do_grupo_certy(cliente):
 
 
 def test_correcao_da_campanha_do_master_no_grupo_certy(cliente, monkeypatch):
-    """O Admin Master criou a campanha dentro do Grupo Certy e ela não foi montada: corrigindo pela plataforma, o ritmo
-    continua na tela e marcado (os ritmos são os da marca da campanha) e a correção é aceita."""
+    """O Admin Master criou a campanha dentro do Grupo Certy e ela não foi montada: corrigindo pela plataforma, para uma
+    pessoa de lá, o ritmo continua na tela e marcado (os ritmos são os da marca da campanha) e a correção é aceita."""
     monkeypatch.setattr(campanhas, "gerar_em_segundo_plano", lambda cid: None)
     with sessao() as db:
         cad_id, certy = _ritmo(db).id, _ar(db, "grupo-certy")
+        ana_id = _pessoa(db, "Ana Clara Souza", "ana.correcao@certy.exemplo.com.br").id
         camp = Campanha(nome="Humanizada do master", usuario_id=_master(db).id, cadencia_id=cad_id, status="erro",
                         canais="whatsapp,email", erro="Nenhuma empresa na cidade", tenant_id=certy, cidade="Igarassu",
                         estado="PE", categorias="contabil", base="receita", quantidade=5)
@@ -487,9 +488,10 @@ def test_correcao_da_campanha_do_master_no_grupo_certy(cliente, monkeypatch):
         db.flush()
         cid = camp.id
     try:
-        pagina = html_lib.unescape(cliente.get(f"/campanhas/{cid}/corrigir").text)
+        pagina = html_lib.unescape(cliente.get(f"/campanhas/{cid}/corrigir?dono={ana_id}").text)
         assert re.search(rf'value="{cad_id}"[^>]*data-textos-prontos="1"[^>]*checked', pagina)
         formulario = {"csrf": csrf_de(pagina), "corrigir": str(cid), "nome": "Humanizada do master", "base": "receita",
+                      "dono_id": str(ana_id),
                       "cidade": "Igarassu", "estado": "PE", "quantidade": "5", "categorias": ["contabil"],
                       "canais": ["whatsapp", "email"], "tom": "consultivo", "cadencia_id": str(cad_id), "cta": "",
                       "envio_html": "texto", "inicio": date.today().isoformat(), "objetivo": "Encontrar parceiros"}
@@ -498,6 +500,7 @@ def test_correcao_da_campanha_do_master_no_grupo_certy(cliente, monkeypatch):
         with sessao() as db:
             camp = db.get(Campanha, cid)
             assert camp.status == "gerando" and camp.cadencia_id == cad_id and camp.tenant_id == certy
+            assert camp.usuario_id == ana_id
             assert camp.cta == "" and not camp.personalizar_ia
     finally:
         with sessao() as db:
@@ -515,7 +518,7 @@ def test_tela_leads_nao_leva_o_ritmo_para_outra_marca(cliente, csrf):
             db, "Contabil Da Certy Ltda", ana, "81973130012")
         lead_ms.tenant_id, lead_certy.tenant_id = ms, certy
         db.flush()
-        id_ms, id_certy = lead_ms.id, lead_certy.id
+        id_ms, id_certy, id_ana = lead_ms.id, lead_certy.id, ana.id
     criadas = []
     try:
         assert "Humanizada – 3 toques" not in cliente.get("/leads").text
@@ -525,7 +528,7 @@ def test_tela_leads_nao_leva_o_ritmo_para_outra_marca(cliente, csrf):
                                                "cadencia_id": str(cad_id)})
         assert "é só de uma marca" in html_lib.unescape(r.text)
         cliente.post("/leads/acoes", data={"csrf": csrf, "ids": [str(id_ms), str(id_certy)], "acao": "cadencia",
-                                           "cadencia_id": str(cad_id)})
+                                           "cadencia_id": str(cad_id), "dono_id": str(id_ana)})
         with sessao() as db:
             assert not db.execute(select(Tarefa).where(Tarefa.lead_id == id_ms)).scalars().all()
             toques = db.execute(select(Tarefa).where(Tarefa.lead_id == id_certy)).scalars().all()

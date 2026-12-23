@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_dono_da_campanha.html" import lista_de_donos %}
 {% block titulo %}Leads{% endblock %}
 {% block conteudo %}
 <div class="cabecalho">
@@ -37,6 +38,7 @@
     </select>
     <select name="cadencia_id" title="Cadência">{% for c in cadencias %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select>
     <input type="date" name="inicio" value="{{ hoje.isoformat() }}" title="Início da cadência">
+    {{ lista_de_donos(pedir_dono, obrigatorio=False) }}
     {% if pode('leads.atribuir') %}<select name="vendedor_id" title="Vendedor"><option value="">(vendedor)</option>{% for v in vendedores %}<option value="{{ v.id }}">{{ v.nome }}</option>{% endfor %}</select>{% endif %}
     <select name="status" title="Status"><option value="">(status)</option>{% for s in config.STATUS_LEAD %}<option>{{ s }}</option>{% endfor %}</select>
     <select name="motivo_perda" title="Motivo da perda (obrigatório para Perdido)"><option value="">(motivo, se Perdido)</option>{% for m in config.MOTIVOS_PERDA %}<option>{{ m }}</option>{% endfor %}</select>

@@ -292,8 +292,14 @@ def mensagens(db) -> dict:
 
 
 def dono(db) -> Usuario | None:
+    """Quem assina os avisos ("Quem assina os avisos", quadro 4 da tela): uma pessoa da marca da configuração em uso. O
+    de outra marca não conta: é como não ter ninguém escolhido (23/12/2026)."""
+    from . import conexoes
+    from .banco import _ar_da_config
+
     uid = util.para_int(cfg(db, "renov_dono_id"))
-    return db.get(Usuario, uid) if uid else None
+    pessoa = db.get(Usuario, uid) if uid else None
+    return None if pessoa is None or conexoes.marca_de_fora(db, pessoa, _ar_da_config(db)) else pessoa
 
 
 def dias_aviso(db) -> tuple[int, ...]:

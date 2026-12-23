@@ -2096,6 +2096,24 @@ def _passar_toques(db, toques: list[Tarefa], lead: Lead, antigo: Usuario | None,
     return mudaram
 
 
+def passar_empresa(db, lead: Lead, antigo: Usuario | None, novo: Usuario, motivo: str, usuario: Usuario | None,
+                   toques: list[Tarefa] | None = None) -> int:
+    """A empresa passa de `antigo` para `novo` com os `toques` dela que faltam sair (None = todos os que estavam com
+    `antigo`), e a reserva de 60 dias também muda de mãos, com o mesmo prazo. Devolve quantos textos mudaram (a
+    assinatura)."""
+    if toques is None:
+        toques = db.execute(select(Tarefa).where(
+            Tarefa.lead_id == lead.id, Tarefa.tipo == "prospeccao", Tarefa.status.in_(["rascunho", "pendente"]),
+            Tarefa.usuario_id == (antigo.id if antigo else None))).scalars().all()
+    mudaram = _passar_toques(db, toques, lead, antigo, novo)
+    lead.vendedor_id = novo.id
+    if antigo and lead.reservado_por_id == antigo.id:
+        lead.reservado_por_id = novo.id
+    historico(db, lead.id, "sistema", f"Responsável passou de {antigo.nome if antigo else 'ninguém'} para {novo.nome}"
+                                      f"{motivo}.", usuario)
+    return mudaram
+
+
 def _por_sair(db, camp: Campanha, lead_id: int) -> list[Tarefa]:
     return db.execute(select(Tarefa).where(Tarefa.campanha_id == camp.id, Tarefa.lead_id == lead_id,
                                            Tarefa.status.in_(["rascunho", "pendente"]))).scalars().all()
@@ -2121,6 +2139,33 @@ def assumir_empresas(db, camp: Campanha, usuario: Usuario | None) -> dict:
     return feito
 
 
+def pedir_dono(db, quem: Usuario, ar: int | None) -> dict | None:
+    """A campanha é de uma pessoa da marca dela, que assina e envia pelo próprio WhatsApp e e-mail (23/12/2026). Quem não
+    é da marca `ar` (o Admin Master dentro dela) diz de quem é a que está criando: {"da_marca": "do Grupo Certy",
+    "pessoas": as de lá que criam campanhas}, para a tela perguntar (_dono_da_campanha.html). None = quem é da marca, que
+    cria as próprias."""
+    from . import autorizacao, conexoes
+
+    da_marca = conexoes.marca_de_fora(db, quem, ar)
+    return {"da_marca": da_marca, "pessoas": autorizacao.quem_tem(db, "campanhas.criar", ar)} if da_marca else None
+
+
+def dono_escolhido(db, quem: Usuario, ar: int | None, escolhido,
+                   assina: Usuario | None = None) -> tuple[Usuario | None, str]:
+    """De quem é a campanha que `quem` está criando na marca `ar`: dele mesmo ou, quando a tela pergunta (pedir_dono), da
+    pessoa da marca que ele escolheu (`escolhido` = o dono_id do formulário). `assina` = quem a marca já escolheu na
+    configuração (Renovação, Empresas novas): a campanha é dessa pessoa, sem perguntar. Devolve (a pessoa, "") ou
+    (None, o que falta)."""
+    pedido = None if assina else pedir_dono(db, quem, ar)
+    if pedido is None:
+        return assina or quem, ""
+    if not pedido["pessoas"]:
+        return None, (f"Falta uma pessoa {pedido['da_marca']} para ser a dona da campanha: cadastre em Configurações > "
+                      "Usuários.")
+    pessoa = next((p for p in pedido["pessoas"] if p.id == util.para_int(escolhido)), None)
+    return pessoa, "" if pessoa else f"Escolha de quem é a campanha: uma pessoa {pedido['da_marca']}."
+
+
 def passar_para(db, camp: Campanha, novo: Usuario, usuario: Usuario | None) -> dict:
     """A campanha passa a ser de `novo`, uma pessoa da marca dela (23/12/2026): é ela quem assina o que falta sair, e tudo
     sai pelo WhatsApp e pelo e-mail dela. As empresas que estavam com o dono de antes vão junto, também as que já
@@ -2138,11 +2183,7 @@ def passar_para(db, camp: Campanha, novo: Usuario, usuario: Usuario | None) -> d
             select(Tarefa.lead_id).where(Tarefa.campanha_id == camp.id)))).scalars().all():
         if lead.humano_id or lead.vendedor_id not in (None, antigo.id if antigo else None):
             continue
-        feito["mensagens"] += _passar_toques(db, _por_sair(db, camp, lead.id), lead, antigo, novo)
-        lead.vendedor_id = novo.id
-        if antigo and lead.reservado_por_id == antigo.id:  # a reserva de 60 dias também muda de mãos, com o mesmo prazo
-            lead.reservado_por_id = novo.id
-        historico(db, lead.id, "sistema", f"Responsável passou de {antigo.nome if antigo else 'ninguém'} para {novo.nome}, "
-                                          f"com a campanha \"{camp.nome}\".", usuario)
+        feito["mensagens"] += passar_empresa(db, lead, antigo, novo, f", com a campanha \"{camp.nome}\"", usuario,
+                                             toques=_por_sair(db, camp, lead.id))
         feito["empresas"] += 1
     return feito

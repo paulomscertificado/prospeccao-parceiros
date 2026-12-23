@@ -8,7 +8,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import autorizacao, cadencias, config, ia, leads_servico, mensagens, planilhas, prospeccao, score, sdr, util
+from .. import (autorizacao, cadencias, campanhas, config, ia, leads_servico, marca, mensagens, planilhas, prospeccao,
+                score, sdr, util)
 from ..banco import agora, obter_db
 from ..integracoes import email_smtp, whatsapp_cloud
 from ..leads_servico import filtrar_por_usuario, historico, pode_ver
@@ -90,6 +91,7 @@ def lista(request: Request, q: str = "", status: str = "", potencial: str = "", 
     leads = db.execute(consulta.order_by(*ordens.get(ordem, ordens["score"]))
                        .offset((max(pagina, 1) - 1) * POR_PAGINA).limit(POR_PAGINA)).scalars().all()
     origens = [o for (o,) in db.execute(select(Lead.origem).distinct().order_by(Lead.origem))]
+    ar = cadencias.marca_da_campanha(db, usuario)  # a marca da campanha que sair desta lista
     return tela(request, "leads.html", {
         "leads": leads, "total": total, "pagina": pagina, "paginas": max(1, -(-total // POR_PAGINA)),
         "filtros": {"q": q, "status": status, "potencial": potencial, "uf": uf, "cidade": cidade,
@@ -97,7 +99,7 @@ def lista(request: Request, q: str = "", status: str = "", potencial: str = "", 
         "origens": origens, "vendedores": _vendedores(db), "potenciais": score.NOMES_POTENCIAL,
         "vendedores_filtro": autorizacao.pessoas_visiveis(usuario, "leads.ver", _vendedores(db)),
         # as da plataforma e as da marca (o Admin Master na plataforma: as da MS, como na Nova campanha; 15/12/2026)
-        "cadencias": cadencias.ativas_da_marca(db, cadencias.marca_da_campanha(db, usuario)),
+        "cadencias": cadencias.ativas_da_marca(db, ar), "pedir_dono": campanhas.pedir_dono(db, usuario, ar),
     })
 
 
@@ -123,35 +125,50 @@ async def acoes_em_lote(request: Request, usuario: Usuario = Depends(exige("lead
         if not cad:
             avisar(request, "Escolha uma cadência.", "alerta")
             return voltar(voltar_para)
-        if cad.tenant_id:  # cadência de uma marca (o ritmo humanizado é só do Grupo Certy): só nas empresas dela
-            de_fora = sum(1 for l in leads if l.tenant_id != cad.tenant_id)
-            leads = [l for l in leads if l.tenant_id == cad.tenant_id]
-            if de_fora:
-                avisar(request, f"A cadência \"{cad.nome}\" é só de uma marca: "
-                       + ("nenhum dos leads marcados é dela, e nada foi feito." if not leads else
-                          f"{de_fora} {'lead ficou' if de_fora == 1 else 'leads ficaram'} de fora (de outra marca)."),
-                       "alerta")
-            if not leads:
-                return voltar(voltar_para)
-        campanha = Campanha(nome=form.get("campanha") or f"{cad.nome} – {date.today():%d/%m/%Y}",
-                            cadencia_id=cad.id, usuario_id=usuario.id,
+        # a campanha é de uma marca só: a da cadência (o ritmo humanizado é só do Grupo Certy) ou, com uma cadência da
+        # plataforma, a dos leads marcados. O Admin Master fora das marcas vê os de todas: misturados, ficam os da MS
+        das_marcas = {l.tenant_id or marca.ar_padrao(db) for l in leads}
+        ar = cad.tenant_id or (das_marcas.pop() if len(das_marcas) == 1 else cadencias.marca_da_campanha(db, usuario))
+        da_marca = [l for l in leads if (l.tenant_id or marca.ar_padrao(db)) == ar]
+        de_fora, leads = len(leads) - len(da_marca), da_marca
+        if de_fora:
+            avisar(request, (f"A cadência \"{cad.nome}\" é só de uma marca: " if cad.tenant_id else
+                             f"A campanha é só {marca.frase(marca.da_ar(db, ar), 'de', nome=True)}: ")
+                   + ("nenhum dos leads marcados é dela, e nada foi feito." if not leads else
+                      f"{de_fora} {'lead ficou' if de_fora == 1 else 'leads ficaram'} de fora (de outra marca)."),
+                   "alerta")
+        if not leads:
+            return voltar(voltar_para)
+        dono, falta = campanhas.dono_escolhido(db, usuario, ar, form.get("dono_id"))
+        if falta:
+            if "dono_id" not in form:  # a lista fora das marcas é a da MS e não pergunta
+                falta += " Para escolher, abra a ficha do lead ou entre na marca pelo Painel master."
+            avisar(request, falta, "erro")
+            return voltar(voltar_para)
+        campanha = Campanha(nome=form.get("campanha") or f"{cad.nome} – {date.today():%d/%m/%Y}", tenant_id=ar,
+                            cadencia_id=cad.id, usuario_id=dono.id,
                             busca_id=util.para_int(form.get("busca_id")),
                             personalizar_ia=form.get("personalizar_ia") == "on" and ia.disponivel())
         db.add(campanha)
         db.flush()
-        r = cadencias.aplicar(db, cad, leads, usuario, util.para_data(form.get("inicio")) or date.today(), campanha.id)
-        registrar_log(db, usuario, "iniciou_campanha", "campanha", campanha.id, f"{r['leads']} leads", request)
+        r = cadencias.aplicar(db, cad, leads, dono, util.para_data(form.get("inicio")) or date.today(), campanha.id)
+        de_outro = dono.id != usuario.id
+        registrar_log(db, usuario, "iniciou_campanha", "campanha", campanha.id,
+                      f"{r['leads']} leads" + (f", em nome de {dono.nome}" if de_outro else ""), request)
         db.commit()
-        texto = f"Campanha criada: {r['leads']} leads e {r['tarefas']} tarefas na agenda."
+        texto = (f"Campanha criada: {r['leads']} leads e {r['tarefas']} tarefas na agenda"
+                 + (f" de {dono.nome}." if de_outro else "."))
         if r["pulados"]:
             texto += f" {len(r['pulados'])} pulados (opt-out, já em cadência ou encerrados)."
         avisar(request, texto)
         if campanha.personalizar_ia and r["leads"]:
             from .agenda import personalizar_campanha_em_segundo_plano
 
-            personalizar_campanha_em_segundo_plano(campanha.id, usuario.id)
+            personalizar_campanha_em_segundo_plano(campanha.id, dono.id)
             avisar(request, "A IA está personalizando a primeira mensagem de cada lead. Atualize a agenda em alguns minutos.")
-        return voltar("/agenda" if autorizacao.pode(usuario, "agenda.ver") else "/fila")
+        if autorizacao.pode(usuario, "agenda.ver"):
+            return voltar(f"/agenda?responsavel={dono.id}" if de_outro else "/agenda")
+        return voltar("/fila")
     if acao == "vendedor" and autorizacao.pode(usuario, "leads.atribuir"):
         vid = util.para_int(form.get("vendedor_id"))
         for l in leads:
@@ -249,12 +266,13 @@ def _contexto_lead(db: Session, lead: Lead, usuario: Usuario) -> dict:
     itens = db.execute(select(Historico).where(Historico.lead_id == lead.id).order_by(Historico.criado_em.desc(),
                                                                                         Historico.id.desc())).scalars().all()
     tarefas = db.execute(select(Tarefa).where(Tarefa.lead_id == lead.id).order_by(Tarefa.data, Tarefa.hora)).scalars().all()
+    ar = lead.tenant_id or cadencias.marca_da_campanha(db, usuario)
     return {
         "lead": lead, "detalhes_score": detalhes, "historico": itens, "tarefas": tarefas, "mensagens": prontas,
         "qualificacao": json.loads(lead.qualificacao) if lead.qualificacao else None,
         "vendedores": _vendedores(db), "bloqueio_whatsapp": mensagens.bloqueio_de_envio(db, lead, "whatsapp"),
         "bloqueio_email": mensagens.bloqueio_de_envio(db, lead, "email"),
-        "cadencias": cadencias.ativas_da_marca(db, lead.tenant_id or cadencias.marca_da_campanha(db, usuario)),
+        "cadencias": cadencias.ativas_da_marca(db, ar), "pedir_dono": campanhas.pedir_dono(db, usuario, ar),
         "ia_ligada": ia.disponivel(), "whatsapp_api": whatsapp_cloud.configurado(), "email_api": email_smtp.configurado(),
         "enviadas": db.execute(select(Mensagem).where(Mensagem.lead_id == lead.id).order_by(Mensagem.criado_em.desc()).limit(20)).scalars().all(),
         "perfil": score.perfil_de(lead),
@@ -694,10 +712,11 @@ def prospeccao_resultado(request: Request, busca_id: int, potencial: str = "", u
     leads = [l for l in prospeccao.leads_da_busca(db, busca_id) if pode_ver(usuario, l)]
     if potencial:
         leads = [l for l in leads if l.potencial == potencial]
+    ar = busca.tenant_id or cadencias.marca_da_campanha(db, usuario)
     return tela(request, "busca.html", {
         "busca": busca, "leads": leads[: busca.quantidade], "potencial": potencial,
         # as da plataforma e as da marca da busca (as empresas dela são dessa marca), como na ficha do lead
-        "cadencias": cadencias.ativas_da_marca(db, busca.tenant_id or cadencias.marca_da_campanha(db, usuario)),
+        "cadencias": cadencias.ativas_da_marca(db, ar), "pedir_dono": campanhas.pedir_dono(db, usuario, ar),
         "potenciais": score.NOMES_POTENCIAL, "ia_ligada": ia.disponivel(),
         "rodando": busca.status in ("na fila", "buscando", "enriquecendo"),
     })

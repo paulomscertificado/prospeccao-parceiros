@@ -54,8 +54,13 @@
   <a class="btn" href="/campanhas">Voltar</a></div>
 {% endif %}
 
+{# escolhida em campanha_dono.html, quando quem cria não é da marca (o Admin Master dentro dela) #}
+{% if trocar_dono %}<div class="aviso aviso-info">Esta campanha é de <b>{{ dono_nome }}</b>, que assina as mensagens: elas
+  saem pelo WhatsApp e pelo e-mail dessa pessoa. <a class="btn btn-pequeno" href="{{ trocar_dono }}">Escolher outra pessoa</a></div>{% endif %}
+
 <form method="post" action="/campanhas/nova" id="assistente" class="campanha-nova">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="pedido" value="{{ pedido }}">
+  {% if trocar_dono %}<input type="hidden" name="dono_id" value="{{ dono_id }}">{% endif %}
   {% if corrigir %}<input type="hidden" name="corrigir" value="{{ corrigir.id }}">{% endif %}
 
   {# ------------------------------------------------ 1. Onde (vem primeiro: as quantidades dependem da cidade) #}
@@ -140,8 +145,8 @@
     </div>
     <p class="ajuda">A IA pesquisa o dobro e fica com as melhores.</p>
     {% if vagas or vagas_email %}<div class="vagas-lado-a-lado">
-      {% if vagas %}{{ quadro_vagas(vagas, "Vagas de WhatsApp no número de " ~ corrigir.dono if corrigir and corrigir.dono else "Vagas de WhatsApp no seu número") }}{% endif %}
-      {% if vagas_email %}{{ quadro_vagas_email(vagas_email, "Vagas de e-mail na conta de " ~ corrigir.dono if corrigir and corrigir.dono else "Vagas de e-mail na sua conta") }}{% endif %}
+      {% if vagas %}{{ quadro_vagas(vagas, "Vagas de WhatsApp no número de " ~ dono_nome if dono_nome else "Vagas de WhatsApp no seu número") }}{% endif %}
+      {% if vagas_email %}{{ quadro_vagas_email(vagas_email, "Vagas de e-mail na conta de " ~ dono_nome if dono_nome else "Vagas de e-mail na sua conta") }}{% endif %}
     </div>{% endif %}
   </div>
 

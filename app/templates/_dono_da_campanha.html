@@ -1,0 +1,16 @@
+{# De quem é a campanha (23/12/2026): ela é de uma pessoa da marca, que assina e envia pelo próprio WhatsApp e e-mail. Só
+   aparece para quem não é da marca (o Admin Master dentro dela). `pedir` = campanhas.pedir_dono; quem confere a escolha é
+   campanhas.dono_escolhido (também quando a marca ainda não tem ninguém: por isso o "required" só com pessoas) #}
+{% macro lista_de_donos(pedir, obrigatorio=True) %}
+{% if pedir %}<select name="dono_id" title="De quem é a campanha" aria-label="De quem é a campanha"{{ ' required' if obrigatorio and pedir.pessoas }}>
+  <option value="">Escolha uma pessoa {{ pedir.da_marca }}...</option>
+  {% for p in pedir.pessoas %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select>{% endif %}
+{% endmacro %}
+
+{# com o título e a explicação: Renovação e Empresas novas #}
+{% macro campo_dono(pedir) %}
+{% if pedir %}<label style="max-width:420px">De quem é a campanha *<br>{{ lista_de_donos(pedir) }}</label>
+<p class="ajuda">Ela assina as mensagens, que saem pelo WhatsApp e pelo e-mail dela.
+  {%- if not pedir.pessoas %} Ainda não há uma pessoa {{ pedir.da_marca }}: cadastre em Configurações &gt; Usuários.{% endif %}</p>
+{% endif %}
+{% endmacro %}
