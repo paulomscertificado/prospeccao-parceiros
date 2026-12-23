@@ -171,6 +171,12 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   `conexoes.do_envio`, `contas_email.para_enviar(db, quem, ar)` e `marca.aplicar(texto, quem, ar)`. O que é da plataforma
   (papel, cadência, modelo) só muda fora das marcas (`autorizacao.motivo_para_nao_mudar`). Teste:
   `testes/test_marcas_admin_master.py`.
+- Dono da campanha: é uma pessoa da marca dela. Quem cria e não é da marca (o Admin Master dentro dela) escolhe a pessoa
+  na tela. Tela nova que cria campanha: `campanhas.pedir_dono` para perguntar (`_dono_da_campanha.html`) e
+  `campanhas.dono_escolhido` no `POST`, antes de criar ou de gastar crédito.
+- Configuração de cada marca: em `banco.CHAVES_DA_AR` (sem valor próprio, a marca usa o da plataforma) ou em
+  `banco.CHAVES_SO_DA_AR` (nunca usa o da plataforma: a das Empresas novas). A conta da CNPJá é uma só: a chave e a lista
+  de exclusão são da plataforma. Teste: `testes/test_empresas_novas_por_marca.py`.
 - Ajuste de dados que roda uma vez na publicação: nome novo em `banco.AJUSTES_DE_DADOS` e a chamada em `criar_tabelas`.
 - Hora de Brasília (`config.py` fixa UTC-3): `date.today()` e `banco.agora()` são a hora local.
 - Rota `async def` que fala com a rede (sites, APIs, SMTP, IMAP) trava o site inteiro enquanto espera: use

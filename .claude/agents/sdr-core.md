@@ -218,9 +218,12 @@ do SDR Core, no site. Quem cadastra e envia é a pessoa:
 - **Aprovação:** a campanha espera a aprovação e, depois dela, sai sozinha. Só o Admin Master desliga essa espera, e aí
   vale para todas as marcas.
 - **Por onde sai:** a campanha fala em nome da marca e só sai por um número de WhatsApp e um e-mail dela, os do dono da
-  campanha. A que o Admin Master fizer dentro de uma marca espera até ele passá-la para uma pessoa de lá, no quadro
-  "Passar esta campanha para uma pessoa" da página dela (ou até alguém da marca compartilhar com ele o número e o
-  e-mail).
+  campanha. O Admin Master, dentro de uma marca, escolhe de qual pessoa de lá é a campanha quando a cria. A que já está no
+  nome dele espera até ele passá-la para uma pessoa da marca, no quadro "Passar esta campanha para uma pessoa" da página
+  dela (ou até alguém da marca compartilhar com ele o número e o e-mail).
+- **Empresas novas:** a busca automática, os estados, quem assina, a arte e os textos são de cada marca, em Prospecção >
+  Empresas novas. A marca que ainda não configurou está com a busca automática desligada: a pessoa liga lá ou usa o
+  "Buscar agora". Os créditos da busca são os mesmos para todas as marcas.
 - **Cadência e template da plataforma:** servem a todas as marcas, e só o Admin Master muda, fora delas. Para uma marca
   só, a pessoa cria um novo dentro dela.
 - **Preço e comissão:** a tabela de produtos fica em Relacionamento > Comissões (só o administrador muda); o texto da
