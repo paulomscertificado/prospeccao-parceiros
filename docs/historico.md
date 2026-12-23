@@ -88,3 +88,8 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   - opções prontas sem IA; perguntas escritas com uma chave da Anthropic só dele, limites por marca e por pessoa e o
     gasto estimado na tela. A IA do resto do sistema continua desligada em produção;
   - no celular, tabela larga passou a rolar dentro do cartão: a página ficava mais larga que a tela.
+- 23/12/2026, 20:13: publicada a versão 5002cd3, com as mudanças de 22 e 23/12 acima (as marcas separadas e o SDR Core).
+  Antes, um ensaio no próprio servidor, numa cópia do banco e sem rede: a preparação do banco, as filas, as telas e o
+  balão com uma pessoa de cada marca, os dois processos do site ligando juntos e a volta para a versão anterior. Nos
+  2.600 envios seguintes, a versão nova mandaria pelo mesmo número ou e-mail e com o mesmo texto da anterior. Os testes,
+  que usam SQLite, rodaram também em PostgreSQL: os 5 que falham lá falham igual na versão anterior.
