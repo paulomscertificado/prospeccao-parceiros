@@ -366,3 +366,22 @@ def mascarar_contatos(texto: str) -> str:
         return texto
     texto = _EMAIL_NO_TEXTO.sub(lambda m: m.group(1)[:2] + "***@" + m.group(2), texto)
     return _TELEFONE_NO_TEXTO.sub(lambda m: f"({m.group(1)}) *****-{m.group(3)}", texto)
+
+
+# até 64 letras antes do @, o máximo que existe: sem esse limite, uma mensagem enorme sem espaços parava o servidor
+_EMAIL_SOLTO = re.compile(r"[\w.%+-]{1,64}@[\w-]+(?:\.[\w-]+)+")
+_CPF_NO_TEXTO = re.compile(r"(?<!\d)\d{3}\.\d{3}\.\d{3}-?\d{2}(?!\d)")
+# de 8 a 15 números escritos de qualquer jeito, também com travessão: telefone com ou sem DDD, 0800, link do WhatsApp, CPF
+# sem pontos. Fica o que vem no primeiro grupo: valor em reais, CNPJ e data
+_TELEFONE_SOLTO = re.compile(r"(R\$\s*[\d.,]+|(?<!\d)\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}(?!\d)"
+                             r"|(?<!\d)20\d\d-[01]\d-[0-3]\d(?!\d)|(?<!\d)[0-3]\d[.-][01]\d[.-](?:19|20)\d\d(?!\d))"
+                             r"|(?<!\d)\+?\(?\d(?:[\s().\u2010-\u2015\u2212-]{0,3}\d){7,14}(?!\d)")
+
+
+def tirar_contatos(texto: str) -> str:
+    """O texto sem e-mail, telefone nem CPF, para o que vai à IA do SDR Core (app/agente_ferramentas.py). Diferente de
+    mascarar_contatos, que deixa um pedaço à mostra para a equipe se achar no registro de atividades."""
+    if not texto:
+        return ""
+    texto = _CPF_NO_TEXTO.sub("[CPF]", _EMAIL_SOLTO.sub("[e-mail]", texto))
+    return _TELEFONE_SOLTO.sub(lambda m: m.group(1) or "[telefone]", texto)

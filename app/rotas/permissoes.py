@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .. import autorizacao, util
 from ..autorizacao import CATALOGO, ESCOPOS, MODULOS, POR_CODIGO
-from ..banco import gravar_config, ler_config, obter_db
+from ..banco import gravar_config, obter_db
 from ..modelos import Equipe, ExcecaoPermissao, Papel, PermissaoPapel, Usuario
 from ..seguranca import diferencas, exige, registrar_log, verificar_csrf
 from ..web import avisar, tela, voltar
@@ -296,7 +296,8 @@ async def salvar_modulos(request: Request, usuario: Usuario = Depends(GERENCIAR)
         return voltar(DESTINO)
     form = await request.form()
     ligados = []
-    antes = {nome: "ligado" if ler_config(db, chave) == "1" else "desligado" for nome, chave in MODULOS.values()}
+    valiam = autorizacao.modulos_ligados(db)  # módulo novo nasce ligado, sem valor guardado
+    antes = {nome: "ligado" if valiam[codigo] else "desligado" for codigo, (nome, _) in MODULOS.items()}
     for codigo, (nome, chave) in MODULOS.items():
         ligado = form.get(f"m__{codigo}") == "on"
         gravar_config(db, chave, "1" if ligado else "0")

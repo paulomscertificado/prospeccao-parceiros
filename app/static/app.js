@@ -37,6 +37,8 @@
     }
   }
 
+  window.copiarTexto = copiarTexto;
+
   // Botões "Copiar mensagem" e "Abrir no WhatsApp": registram no histórico (limite diário, opt-out).
   document.addEventListener('click', async (ev) => {
     const botao = ev.target.closest('[data-copiar], [data-whatsapp]');
@@ -97,6 +99,13 @@
       });
     });
   });
+
+  // As telas que se atualizam sozinhas (campanha sendo montada, busca, API Oficial) esperam quem está lendo ou escrevendo
+  // no balão do SDR Core.
+  window.atualizarTela = function () {
+    if (document.querySelector('.ag-aberto:is(:hover, :focus-within)')) setTimeout(window.atualizarTela, 3000);
+    else location.reload();
+  };
 
   // Avisos de uma ação (presos no alto da tela): o × fecha; os de sucesso somem sozinhos depois de 15 s.
   document.addEventListener('click', (ev) => {

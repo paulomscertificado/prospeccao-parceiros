@@ -44,7 +44,7 @@ def marcas(cliente):
                "ms_vendedora": ("Vera Dentro MS", "vendedor", "MS Certificação Digital"),
                "certy_admin": ("Tais Dentro Certy", "admin", "Grupo Certy"),
                "certy_vendedor": ("Caio Dentro Certy", "vendedor", "Grupo Certy")}
-    tabelas = (Campanha, Notificacao, PonteWhatsApp, BaseDados, Oportunidade)
+    tabelas = (Campanha, Notificacao, PonteWhatsApp, BaseDados, Oportunidade, Mensagem)
     with sessao() as db:
         ar = dict(db.execute(select(Tenant.slug, Tenant.id)).all())
         gente = {}
@@ -74,6 +74,8 @@ def marcas(cliente):
         db.execute(update(Campanha).where(Campanha.id > antes[Campanha]).values(status="cancelada"))
         db.execute(update(PonteWhatsApp).where(PonteWhatsApp.id > antes[PonteWhatsApp]).values(status="na_fila"))
         db.execute(update(Oportunidade).where(Oportunidade.id > antes[Oportunidade]).values(status="Fechada"))
+        # os envios e os pedidos de SAIR daqui não contam nos limites do dia dos números
+        db.execute(update(Mensagem).where(Mensagem.id > antes[Mensagem]).values(criado_em=agora() - timedelta(days=30)))
         db.execute(delete(EmpresaBase).where(EmpresaBase.base_id > antes[BaseDados]))
         for tabela in (Notificacao, BaseDados):
             db.execute(delete(tabela).where(tabela.id > antes[tabela]))

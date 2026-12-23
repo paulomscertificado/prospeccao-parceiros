@@ -63,7 +63,8 @@ VERSAO_REPETIR = timedelta(days=7)        # e lembra por semana, porque nada par
 FALHAS_SEGUIDAS = 3
 BURACO_DO_AGENDADOR = timedelta(minutes=30)
 BACKUP_ATRASADO = timedelta(hours=84)  # 3 dias e meio (o fim de semana sem backup não avisa)
-SEM_LEMBRETE = ("evento:",)              # o que já passou: avisa uma vez só
+# avisa uma vez só: o que já passou e a IA do SDR Core, que só é tentada quando alguém pergunta
+SEM_LEMBRETE = ("evento:", "rotina:agente_ia")
 SEM_RESOLVIDO = ("pausado:", "evento:")  # some sem e-mail de "resolvido" (vale para o dia / já passou)
 MANUTENCAO_SEM_SEMANAL = timedelta(days=8)        # a semanal roda todo domingo às 03:00 (servidor/ms_manutencao.py)
 MANUTENCAO_SEM_CONFERENCIA = timedelta(hours=50)  # a conferência roda todo dia às 07:15 e 3 min depois de ligar
@@ -79,7 +80,8 @@ NOMES_ROTINAS = {"fila_email": "fila de e-mails", "fila_whatsapp": "fila do What
                  "sincronizar_whatsapp": "leitura das respostas do WhatsApp", "ler_emails": "leitura das respostas por e-mail",
                  "empresas_novas": "busca diária de Empresas novas", "renovacao": "campanha diária de Renovação", "rotina_hora": "rotina de hora em hora",
                  "fotos_whatsapp_oficial": "download das fotos que chegam no número oficial",
-                 "agenda_whatsapp_oficial": "calendário da renovação pelo número oficial"}
+                 "agenda_whatsapp_oficial": "calendário da renovação pelo número oficial",
+                 "agente_ia": "IA do SDR Core (o agente do balão)"}
 
 
 def ligado() -> bool:
@@ -439,12 +441,16 @@ def problemas_agora(db) -> dict[str, dict]:
     for rotina, dados in (ler_config_json(db, FALHAS, {}) or {}).items():
         if (dados or {}).get("seguidas", 0) >= FALHAS_SEGUIDAS:
             nome = NOMES_ROTINAS.get(rotina, rotina)
+            fazer, link = ("avisar quem cuida do sistema (o erro completo fica no registro do serviço prospeccao no "
+                           "servidor: journalctl -u prospeccao)."), "/envios"
+            if rotina == "agente_ia":
+                fazer, link = ("conferir os créditos, o limite de gasto e a chave em platform.claude.com. Enquanto isso, o "
+                               "agente continua com as opções prontas."), "/configuracoes?aba=integracoes#chave-agente"
             achados[f"rotina:{rotina}"] = {
                 "titulo": f"Erro repetido na {nome}",
                 "texto": (f"A {nome} falhou {dados['seguidas']} vezes seguidas. Último erro: {dados.get('erro', '')}"
-                          "\n\nO que fazer: avisar quem cuida do sistema (o erro completo fica no registro do serviço "
-                          "prospeccao no servidor: journalctl -u prospeccao)."),
-                "link": "/envios", "desde": dados.get("desde", "")}
+                          f"\n\nO que fazer: {fazer}"),
+                "link": link, "desde": dados.get("desde", "")}
 
     backup = ler_config_json(db, "backup_ultimo", {}) or {}
     feito = _ler_data(backup.get("em"))

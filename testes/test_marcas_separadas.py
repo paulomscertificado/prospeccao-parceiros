@@ -8,7 +8,7 @@ na internet, a IA e a CNPJá."""
 
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 from email import message_from_string
 from types import SimpleNamespace
 
@@ -23,8 +23,8 @@ from app.bases_importadas import BaseDados, EmpresaBase
 from app.integracoes import whatsapp_leads
 from app.leads_servico import criar_lead
 from app.modelos import (Busca, BuscaCnpja, Campanha, ConexaoWhatsApp, Configuracao, ConfiguracaoAR, Conhecimento,
-                         EmpresaCnpja, Historico, Lead, Mensagem, Notificacao, PonteWhatsApp, Tarefa, Tenant, Trabalho,
-                         Usuario)
+                         EmpresaCnpja, Historico, Lead, Mensagem, Notificacao, Oportunidade, PonteWhatsApp, Tarefa,
+                         Tenant, Trabalho, Usuario)
 from app.seguranca import resumir_senha
 from conftest import SENHA, csrf_de
 from test_isolamento import _entrar, _zerar_limite
@@ -61,12 +61,15 @@ def marcas(cliente):
         master = db.execute(select(Usuario).where(Usuario.master.is_(True))).scalars().first()
         ultimo_id = ler_config(db, "wl_ultimo_id")
         antes = {t: db.execute(select(func.max(t.id))).scalar() or 0
-                 for t in (Campanha, Notificacao, PonteWhatsApp, BaseDados, Conhecimento)}
+                 for t in (Campanha, Notificacao, PonteWhatsApp, BaseDados, Conhecimento, Mensagem, Oportunidade)}
     yield SimpleNamespace(ms=ar["ms"], certy=ar["grupo-certy"], master_id=master.id, **gente)
     with sessao() as db:
         novas = select(Campanha.id).where(Campanha.id > antes[Campanha])
         db.execute(update(Tarefa).where(Tarefa.campanha_id.in_(novas)).values(status="cancelada"))
         db.execute(update(Campanha).where(Campanha.id > antes[Campanha]).values(status="cancelada"))
+        # as respostas saem da aba Novas e as mensagens não contam nos limites do dia dos números
+        db.execute(update(Oportunidade).where(Oportunidade.id > antes[Oportunidade]).values(status="descartada"))
+        db.execute(update(Mensagem).where(Mensagem.id > antes[Mensagem]).values(criado_em=agora() - timedelta(days=30)))
         # a fila da ponte fica, como já entregue: apagada, o SQLite dava o mesmo número a outra mensagem, e a
         # confirmação dela achava a daqui (Mensagem.id_externo = "p<número>")
         db.execute(update(PonteWhatsApp).where(PonteWhatsApp.id > antes[PonteWhatsApp]).values(status="na_fila"))

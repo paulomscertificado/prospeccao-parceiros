@@ -165,8 +165,8 @@ async def modulos_da_ar(request: Request, tid: int, usuario: Usuario = Depends(P
     anterior = db.info.pop("ar_config", None)
     usar_config_da_ar(db, ar.id)
     ligados = []
-    antes = {nome: "ligado" if ler_config(db, chave) == "1" else "desligado"
-             for nome, chave in autorizacao.MODULOS.values()}
+    valiam = autorizacao.modulos_ligados(db)
+    antes = {nome: "ligado" if valiam[codigo] else "desligado" for codigo, (nome, _) in autorizacao.MODULOS.items()}
     for codigo, (nome, chave) in autorizacao.MODULOS.items():
         ligado = form.get(f"m__{codigo}") == "on"
         gravar_config(db, chave, "1" if ligado else "0")

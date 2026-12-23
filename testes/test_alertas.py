@@ -326,6 +326,22 @@ def test_rotina_com_erro_seguido_e_emails_falhando(cliente, caixa):
             m.status = "enviada"
 
 
+def test_a_ia_do_sdr_core_avisa_uma_vez_e_leva_a_chave(cliente, caixa, monkeypatch):
+    """O agente do balão só tenta a IA quando alguém pergunta: sem o lembrete de 12 em 12 h, que ficaria vindo para
+    sempre depois da última pergunta (23/12/2026)."""
+    for _ in range(3):
+        alertas.falhou("agente_ia", RuntimeError("acabaram os créditos ou o limite de gasto da conta da IA"))
+    assert alertas.verificar()["novos"] == 1
+    assert "SDR Core" in caixa[-1][1] and "créditos" in caixa[-1][2] and "platform.claude.com" in caixa[-1][2]
+    assert "aba=integracoes#chave-agente" in caixa[-1][2] and "journalctl" not in caixa[-1][2]
+    enviados, daqui_a_dois_dias = len(caixa), agora() + timedelta(days=2)
+    monkeypatch.setattr(alertas, "agora", lambda: daqui_a_dois_dias)
+    alertas.verificar()
+    assert not any("SDR Core" in assunto for _, assunto, _ in caixa[enviados:])
+    alertas.funcionou("agente_ia")
+    assert alertas.verificar()["resolvidos"] == 1
+
+
 def test_agendador_parado_avisa_quando_volta(cliente, caixa, monkeypatch):
     inicio = agora()
     with sessao() as db:

@@ -53,4 +53,4 @@
 </form>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if rodando %}<script>setTimeout(() => location.reload(), 3000);</script>{% endif %}{% endblock %}
+{% block scripts %}{% if rodando %}<script>setTimeout(atualizarTela, 3000);</script>{% endif %}{% endblock %}

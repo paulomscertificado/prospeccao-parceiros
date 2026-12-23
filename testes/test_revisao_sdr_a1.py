@@ -370,7 +370,8 @@ def test_rotina_de_hora_em_hora_roda_as_outras_partes_quando_uma_da_erro(monkeyp
     """As partes rodavam em sequência, sem proteção: um erro em cima (ex.: o token da API oficial que não abre, que vira
     UnicodeEncodeError no cabeçalho do pedido à Meta) pulava toda hora os feriados, o replanejamento das vagas e as
     limpezas da LGPD."""
-    from app import ars, assertiva, feriados, leads_servico, renovacao, reservas, vagas, vagas_email, vendas_servico
+    from app import (agente, ars, assertiva, feriados, leads_servico, renovacao, reservas, vagas, vagas_email,
+                     vendas_servico)
     from app import whatsapp_oficial
 
     rodaram = []
@@ -386,13 +387,13 @@ def test_rotina_de_hora_em_hora_roda_as_outras_partes_quando_uma_da_erro(monkeyp
                            (reservas, "preencher_reservas_antigas"), (reservas, "liberar_vencidas"),
                            (ars, "preencher_novos"), (leads_servico, "apagar_conversas_antigas"),
                            (feriados, "remarcar"), (vagas, "replanejar"), (vagas_email, "replanejar"),
-                           (assertiva, "apagar_antigas")):
+                           (assertiva, "apagar_antigas"), (agente, "apagar_antigas")):
         monkeypatch.setattr(modulo, funcao, parte(f"{modulo.__name__}.{funcao}"))
     monkeypatch.setattr(whatsapp_oficial, "atualizar_modelos_pendentes", modelos_com_erro)
     with pytest.raises(RuntimeError, match="modelos da API oficial: UnicodeEncodeError"):
         rotinas._rotina_hora()
     assert {"app.feriados.remarcar", "app.vagas.replanejar", "app.vagas_email.replanejar",
-            "app.assertiva.apagar_antigas", "app.leads_servico.apagar_conversas_antigas",
+            "app.assertiva.apagar_antigas", "app.agente.apagar_antigas", "app.leads_servico.apagar_conversas_antigas",
             "app.reservas.liberar_vencidas", "app.ars.preencher_novos"} <= set(rodaram)
     # o erro continua contando para o aviso "Erro repetido na rotina de hora em hora"
     monkeypatch.setattr(alertas.config, "ALERTAS_LIGADOS", True)

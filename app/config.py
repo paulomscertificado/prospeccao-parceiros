@@ -102,6 +102,11 @@ LISTA_EXCLUSAO_CNPJA = os.environ.get("LISTA_EXCLUSAO_CNPJA", "1") != "0"
 
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 IA_MODELO = os.environ.get("IA_MODELO", "claude-opus-5-5")
+# SDR Core, o agente do balão (app/agente_ia.py). Esta chave liga a IA só para ele e também pode ser salva na tela
+# (Configurações > Integrações); vazia = usa a de cima, que liga a IA do sistema inteiro (mensagens das campanhas e
+# leitura das respostas dos leads também)
+AGENTE_API_KEY = os.environ.get("AGENTE_API_KEY", "")
+AGENTE_MODELO = os.environ.get("AGENTE_MODELO", "") or "claude-opus-5-6"
 
 GOOGLE_PLACES_API_KEY = os.environ.get("GOOGLE_PLACES_API_KEY", "")
 CNPJA_API_KEY = os.environ.get("CNPJA_API_KEY", "")  # API paga da CNPJá (área Empresas novas)
@@ -342,6 +347,10 @@ CONFIG_PADRAO = {
     "dias_sem_resposta": "3",              # dias após o último toque para marcar "Sem resposta"
     "aprovacao_obrigatoria": "1",
     "notificar_por_email": "1",
+    # SDR Core, o agente do balão (app/agente.py; pedido da Maria em 23/12/2026): quantas perguntas livres, que usam a IA
+    # paga, cabem na marca por mês e em cada pessoa por dia. As respostas rápidas não contam. Só o Admin Master muda
+    "agente_limite_mes": "300",
+    "agente_limite_dia": "30",
     # Módulo "E-mail em HTML com a marca" (autorizacao.MODULOS): o 2º e-mail em diante da IA SDR e das Empresas novas em
     # HTML leve com a marca da AR (o 1º continua só em texto). Desligado até o Admin Master liberar para a marca
     # (Painel master > Módulos de cada AR; pedidos de 16 e 17/11/2026)

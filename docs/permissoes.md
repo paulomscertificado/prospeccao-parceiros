@@ -49,8 +49,8 @@ Regras fixas de segurança:
 
 ## Módulos de cada AR
 
-Os módulos (`autorizacao.MODULOS`: Vendas, Agenda, IA SDR, Prospecção, Assertiva, Conversas, IA Comercial, Portal e
-E-mail em HTML) ligam e desligam partes inteiras: desligado, as permissões do módulo somem (o menu e as rotas fecham).
+Os módulos (`autorizacao.MODULOS`: Vendas, Agenda, IA SDR, Prospecção, Assertiva, Conversas, IA Comercial, SDR Core,
+Portal e E-mail em HTML) ligam e desligam partes inteiras: desligado, as permissões do módulo somem (o menu e as rotas fecham).
 Quem abre uma tela de módulo desligado lê quem liga e onde (`mensagem_sem_permissao`: "Quem liga é o admin master, em
 Painel master > Módulos de cada AR"; fora de uma AR, "em Permissões > Módulos (padrão da plataforma)"; até 19/11/2026
 mandava todos para Permissões > Módulos, aba que só o master vê). Cada AR tem os seus e só o Admin Master muda: em
@@ -156,7 +156,11 @@ Os números do Dashboard, relatórios e IA Comercial usam o alcance de `painel.v
 lista de certificados da IA Comercial ("Quais clientes precisam renovar?", que vai também para a pergunta livre): os
 do módulo Vendas com o alcance da tela Vencimentos (`vencimentos.ver`) e os da Renovação só para quem tem
 `renovacao.ver`; sem nenhuma das duas, a resposta diz que a pessoa não tem acesso (até a revisão de 04/12/2026 a lista
-ia inteira para qualquer um com `ia.usar`). O quadro "Certificados vencendo" do Dashboard segue a tela Vencimentos. E-mail e
+ia inteira para qualquer um com `ia.usar`). O SDR Core, o agente do balão (23/12/2026), segue a tela de cada dado: a
+consulta de leads exige `leads.ver`, a de campanhas `campanhas.ver`, e assim por diante, com o mesmo alcance
+(`agente_ferramentas.FERRAMENTAS`; "SDR Core" em `docs/ia-sdr.md`). `agente.usar` só abre o balão e a tela dele, e nasce para
+a equipe toda, também nos papéis que as marcas criaram; `agente.configurar` (nome, saudação e instruções da marca) nasce só do
+Administrador. O quadro "Certificados vencendo" do Dashboard segue a tela Vencimentos. E-mail e
 WhatsApp continuam com as regras de dono/compartilhamento de `contas_email.py` e `conexoes.py`; o "gerenciar de
 todos" e o "compartilhar de todos" viraram `email.gerenciar_todas`/`email.compartilhar_todas` e
 `whatsapp.gerenciar_todos`/`whatsapp.compartilhar_todos`. As regras de envio do WhatsApp Leads (pausas, limite por dia,

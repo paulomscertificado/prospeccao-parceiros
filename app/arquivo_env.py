@@ -1,7 +1,7 @@
 """Grava configurações no arquivo .env (as senhas continuam fora do banco de dados).
 
-Usado pela tela Configurações > E-mail: a pessoa preenche na tela, o sistema escreve no .env e
-já passa a usar os valores novos (sem precisar fechar e abrir o sistema).
+Usado pelas telas Configurações > E-mail e > Integrações (chaves da CNPJá e do SDR Core): a pessoa preenche na tela, o
+sistema escreve no .env e já passa a usar os valores novos (sem precisar fechar e abrir o sistema).
 
 Na nuvem não há .env para escrever: os valores vão para o banco CRIPTOGRAFADOS (chave CHAVE_CRIPTOGRAFIA,
 que fica só nas variáveis da Vercel) e cada cópia do sistema relê a cada 30 segundos.
@@ -23,7 +23,7 @@ CAMPOS = {
     "SMTP_TLS": ("SMTP_TLS", lambda v: v == "1"), "SMTP_RESPONDER_PARA": ("SMTP_RESPONDER_PARA", str),
     "IMAP_HOST": ("IMAP_HOST", str), "IMAP_PORTA": ("IMAP_PORTA", int), "IMAP_USUARIO": ("IMAP_USUARIO", str),
     "IMAP_SENHA": ("IMAP_SENHA", str),
-    "CNPJA_API_KEY": ("CNPJA_API_KEY", str),
+    "CNPJA_API_KEY": ("CNPJA_API_KEY", str), "AGENTE_API_KEY": ("AGENTE_API_KEY", str),
 }
 
 

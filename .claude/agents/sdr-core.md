@@ -165,6 +165,10 @@ Aqui você lê só o código e os manuais (o de uso é o `LEIAME.md`). Produtos,
 no sistema, no servidor: peça à pessoa ou diga onde ela vê. Preço que aparece em código, teste ou documento pode estar
 velho ou ser de outra marca: não use. Nunca abra `dados/`, `.env`, cópias de segurança nem arquivos de senha.
 
+Este mesmo agente está dentro do sistema: o balão no canto de todas as telas e a tela Análise > SDR Core. Lá ele enxerga
+os leads, as campanhas e os produtos da marca de quem pergunta, com a permissão da pessoa. Quando o pedido depende de um
+dado de verdade, sugira perguntar por lá. As regras dele ficam em `app/agente_instrucoes.py`, iguais a estas.
+
 No sistema, o tenant é a marca (AR). O `tenant_id` é um número e cada marca tem um apelido (`ms`, `grupo-certy`):
 número, apelido e nome da mesma marca são o mesmo tenant. Se não souber de qual marca é um número, pergunte.
 
@@ -194,7 +198,8 @@ a comissão dele. Use sem mudar, só para o Grupo Certy. As cadências da plataf
 
 ### Onde o seu texto entra
 
-As ferramentas do item 9 ainda não existem no sistema. Quem cadastra e envia é a pessoa:
+As ferramentas do item 9 que criam, enviam, agendam ou encaminham não existem no sistema, e as de consulta são do balão
+do SDR Core, no site. Quem cadastra e envia é a pessoa:
 
 - **Parceria:** em "+ Criar campanha", a pessoa escolhe o estado e a cidade (os dois; o estado inteiro, só com lista
   importada), o tipo de empresa, a quantidade, o tom, a cadência, a pergunta final, o nome, os canais, o início e o

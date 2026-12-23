@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from .. import (alertas, autorizacao, base_receita, bases_importadas, config, ia, leads_servico, marca, prospeccao,
-               relogio, score, util)
+from .. import (agente_ia, alertas, autorizacao, base_receita, bases_importadas, config, ia, leads_servico, marca,
+               prospeccao, relogio, score, util)
 from ..banco import CHAVES_DA_AR, CHAVES_SO_MASTER, gravar_config, ler_config, ler_config_json, obter_db
 from ..integracoes import dns_email, email_imap, email_smtp, whatsapp_cloud, whatsapp_leads
 from ..modelos import Equipe, Lead, LogAuditoria, MarcaAR, Papel, Parceiro, Tenant, Usuario
@@ -225,6 +225,8 @@ def configuracoes(request: Request, aba: str = "geral", usuario: Usuario = Depen
         "logs": db.execute(select(LogAuditoria).order_by(LogAuditoria.id.desc()).limit(300)).scalars().all() if aba == "logs" else [],
         "integracoes": [
             ("IA (Claude)", ia.disponivel(), f"Modelo: {config.IA_MODELO}" if ia.disponivel() else "ANTHROPIC_API_KEY no .env"),
+            ("IA do SDR Core (o agente do balão)", agente_ia.disponivel(),
+             f"Modelo: {config.AGENTE_MODELO}" if agente_ia.disponivel() else "Chave da API: no quadro SDR Core abaixo"),
             ("WhatsApp conectado (WhatsApp Leads)", wl.get("conectado", False),
              f"{wl.get('estado', '')} · {wl.get('enviadas_hoje', 0)} de {wl.get('limite_diario', 0)} hoje"
              if wl.get("disponivel") else wl.get("erro", "")),
@@ -243,6 +245,7 @@ def configuracoes(request: Request, aba: str = "geral", usuario: Usuario = Depen
         "listas": bases_importadas.listas(db) if aba == "integracoes" else [],
         "receita_oculta": bases_importadas.receita_oculta(db),
         "tem_chave_cnpja": bool(_chave_cnpja()) if aba == "integracoes" else False,
+        "tem_chave_agente": bool(config.AGENTE_API_KEY), "agente_ligado": agente_ia.disponivel(),
         "assertiva": assertiva_painel,
         "painel_avisos": {"ativos": alertas.ativos(db, ar_tela), "para": _recebem_os_avisos(db, request, usuario),
                           "ligado": alertas.ligado(),
@@ -749,6 +752,36 @@ def salvar_chave_cnpja(request: Request, chave: str = Form(""), usuario: Usuario
     db.commit()
     avisar(request, "Chave da CNPJá salva. Clique em \"Testar a chave\" para conferir o saldo.")
     return voltar("/configuracoes?aba=integracoes#cnpja")
+
+
+@rotas.post("/configuracoes/chave-agente", dependencies=[Depends(verificar_csrf)])
+def salvar_chave_agente(request: Request, chave: str = Form(""), tirar: str = Form(""),
+                        usuario: Usuario = Depends(exige("configuracoes.alterar")), db: Session = Depends(obter_db)):
+    """Chave da IA do SDR Core (o agente do balão; 23/12/2026), guardada como a da CNPJá. Liga a IA só para o agente."""
+    destino = "/configuracoes?aba=integracoes#chave-agente"
+    if not autorizacao.e_master(usuario):  # a conta da IA é da plataforma
+        return _so_da_plataforma(request, destino)
+    from .. import arquivo_env
+
+    chave = "" if tirar else chave.strip()
+    if not tirar and (len(chave) < 20 or " " in chave):
+        avisar(request, "Cole a chave inteira da API da Anthropic (ela começa com sk-ant-).", "erro")
+        return voltar(destino)
+    arquivo_env.gravar({"AGENTE_API_KEY": chave})
+    registrar_log(db, usuario, "tirou_chave_agente" if tirar else "salvou_chave_agente", "configuracao", None,
+                  request=request)  # a chave não vai no log
+    db.commit()
+    problema = "" if tirar else agente_ia.testar()
+    if problema:
+        avisar(request, f"A chave foi salva, mas o teste não passou: {problema}", "erro")
+        return voltar(destino)
+    alertas.funcionou("agente_ia")  # o aviso de falha era da chave antiga
+    if not tirar:  # o servidor roda duas cópias do sistema: a outra relê a chave do banco (arquivo_env.carregar_do_banco)
+        avisar(request, "Chave salva e testada: em até 30 segundos o agente responde perguntas escritas em todas as telas.")
+    else:
+        avisar(request, "Chave tirada." + (" O agente agora usa a chave da IA do sistema." if agente_ia.disponivel()
+                                           else " O agente continua com as opções prontas."))
+    return voltar(destino)
 
 
 @rotas.post("/configuracoes/alertas/teste", dependencies=[Depends(verificar_csrf)])

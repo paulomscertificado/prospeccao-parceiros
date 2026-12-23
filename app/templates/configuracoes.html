@@ -393,6 +393,30 @@
     <button class="btn">Testar a chave (ver saldo, não gasta crédito)</button></form>{% endif %}
   <p class="ajuda">A chave fica guardada criptografada e nunca aparece na tela. Para trocar, cole a nova e salve.</p>
 </div>
+<div class="cartao" style="max-width:860px" id="chave-agente"><h2>SDR Core (o agente do balão)</h2>
+  <p>As opções prontas do balão funcionam sem IA. Para responder <b>perguntas escritas</b>, ele usa a IA da Anthropic, paga por
+    uso, com uma chave só dele: as campanhas e a leitura das respostas não mudam.</p>
+  <p>Chave da API: {% if tem_chave_agente %}<span class="selo selo-ok">configurada</span>{% elif agente_ligado %}<span class="selo selo-ok">usando a da IA do sistema</span>{% else %}<span class="selo selo-alerta">falta colocar</span>{% endif %}</p>
+  {% if sou_master %}
+  <form method="post" action="/configuracoes/chave-agente" class="filtros">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="password" name="chave" autocomplete="off" required style="flex:1;min-width:260px" aria-label="Chave da API da Anthropic"
+           placeholder="{{ 'Cole uma chave nova para trocar a atual' if tem_chave_agente else 'Cole aqui a chave (começa com sk-ant-)' }}">
+    <button class="btn btn-primario">Salvar e testar</button></form>
+  {% if tem_chave_agente %}<form method="post" action="/configuracoes/chave-agente" style="margin-top:8px" data-confirmar="Tirar a chave? O agente volta a ter só as opções prontas.">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tirar" value="1"><button class="btn">Tirar a chave</button></form>{% endif %}
+  <p class="ajuda">A chave fica guardada criptografada e nunca aparece na tela.</p>
+  <details{{ ' open' if not agente_ligado }}><summary>Como conseguir a chave</summary>
+    <ol class="pequeno">
+      <li>Entre em <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> (o site da Anthropic para empresas), crie a conta e ponha créditos.</li>
+      <li>Crie um workspace só para o agente (ex.: SDR Core) e ponha nele um <b>limite de gasto por mês</b>, em
+        <a href="https://platform.claude.com/spending/spend-limits" target="_blank" rel="noopener">Spend limits</a>.</li>
+      <li>Em <a href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener">API keys</a>, crie a chave: em <b>Scope</b>,
+        escolha esse workspace; em <b>Expires</b>, até quando ela vale (depois disso, o agente fica só com as opções prontas). Ela aparece
+        inteira uma vez só: copie e cole aqui em cima.</li>
+    </ol></details>
+  {% endif %}
+</div>
 {% if assertiva %}<div class="cartao" style="max-width:860px" id="assertiva"><h2>Assertiva (consultas de CPF, CNPJ, telefone e e-mail)</h2>
   <p>A <b>Assertiva</b> (Localize) traz telefones (com aviso de WhatsApp e de "não perturbe"), e-mails, endereços e
     sócios a partir de um CNPJ, CPF, telefone, e-mail ou nome. <b>Cada marca usa as próprias credenciais</b> e paga as

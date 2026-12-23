@@ -1,0 +1,19 @@
+{# No fim de toda tela da equipe (base.html). Na tela do próprio agente (/agente) a conversa é a da página, sem o balão. #}
+{% import "_agente.html" as ag %}
+<script type="application/json" id="agente-dados">{{ agente|json }}</script>
+{% if caminho != '/agente' %}
+<div class="ag{{ ' ag-no-chat' if caminho == '/conversas' }}" id="agente">
+  {{ ag.painel(agente, marca) }}
+  <div class="ag-convite" hidden>
+    <button type="button" class="ag-dispensar" data-ag="dispensar" aria-label="Fechar o convite" title="Fechar">{{ ag.icone("M6 6l12 12M18 6L6 18") }}</button>
+    <button type="button" class="ag-saudacao" data-ag="abrir"></button>
+    <div class="ag-pilulas"></div>
+  </div>
+  <button type="button" class="ag-botao" data-ag="alternar" aria-expanded="false" aria-controls="ag-painel" aria-label="Conversar com {{ agente.nome }}" title="Conversar com {{ agente.nome }}">
+    <svg class="ag-balao" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.5 3 2 6.8 2 11.4c0 2.6 1.4 4.9 3.7 6.5L5 21.5l4.3-2.2c.9.2 1.8.3 2.7.3 5.5 0 10-3.7 10-8.2S17.5 3 12 3z"/></svg>
+    <svg class="ag-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    <span class="ag-selo" hidden>1</span>
+  </button>
+</div>
+{% endif %}
+<script src="/static/agente.js?v=1"></script>

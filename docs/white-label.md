@@ -114,6 +114,10 @@ próprio, a AR usa o da plataforma (`configuracoes`). As outras chaves são da p
 Empresas novas são da plataforma até a decisão da CNPJá por AR, menos os textos de venda (`novas_mensagens`), de cada
 marca desde 22/12/2026: a marca que ainda não salvou os dela usa os da plataforma, de antes da separação.
 
+O SDR Core, o agente do balão (23/12/2026), só usa o valor da própria marca no nome, na saudação, nas perguntas prontas
+e nas instruções (`agente.ajustes_da_marca`, com `config_propria_da_ar`): o que fosse escrito fora das marcas não passa
+para nenhuma. Os limites de perguntas também são de cada marca, mas só o Admin Master muda.
+
 **Leitura e gravação** (`banco.ler_config`/`gravar_config`): numa tela de pessoa de uma AR, as chaves da AR leem e
 gravam o valor dela (os valores próprios da AR são lidos uma vez por sessão, `_valores_da_ar`); o Admin Master muda o
 padrão da plataforma. Rotinas escolhem a AR do registro com `banco.usar_config_da_ar(db, ar)`: filas de e-mail e
@@ -279,7 +283,8 @@ administradores da AR veem em Configurações > Logs. Fora de uma AR, o históri
 As entradas dele nas ARs (motivo, início e fim) ficam em `acessos_master` (painel /master).
 
 **Exportar uma AR** (`exportar_ar.py`/`.bat`, `ars.exportar`): um SQLite só com as linhas da AR (as tabelas dela, a
-própria AR, as configurações e as entradas do Admin Master nela), fechado com uma senha digitada (mínimo 10
+própria AR, as configurações e as entradas do Admin Master nela; menos as conversas com o SDR Core, que são de quem
+escreveu), fechado com uma senha digitada (mínimo 10
 caracteres; a mesma criptografia do backup) em `dados/exportacoes/ar_<apelido>_<data>.db.cripto`. Nada fica aberto no
 computador. A senha vai para a AR por outro caminho.
 

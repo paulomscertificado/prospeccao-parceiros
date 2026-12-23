@@ -14,9 +14,9 @@ from sqlalchemy import select
 
 from app.banco import sessao
 from app.main import app
-from app.modelos import (Campanha, Certificado, Cliente, ConexaoWhatsApp, ContaEmail, Historico, Lead, Mensagem,
-                         MensagemWhatsApp, Notificacao, Oportunidade, Parceiro, Tarefa, Tenant, Usuario, Venda,
-                         VisualCampanha)
+from app.modelos import (Campanha, Certificado, Cliente, ConexaoWhatsApp, ContaEmail, ConversaAgente, Historico, Lead,
+                         Mensagem, MensagemAgente, MensagemWhatsApp, Notificacao, Oportunidade, Parceiro, Tarefa, Tenant,
+                         Usuario, Venda, VisualCampanha)
 from app.seguranca import limite_pedidos, resumir_senha
 from conftest import SENHA, csrf_de
 
@@ -33,6 +33,8 @@ def _zerar_limite():
 def _entrar(email: str) -> TestClient:
     c = TestClient(app)
     c.post("/login", data={"csrf": csrf_de(c.get("/login").text), "email": email, "senha": SENHA})
+    with sessao() as db:  # o balão do SDR Core manda a marca da tela aberta em tudo o que pede
+        c.headers["X-Marca"] = str(db.execute(select(Usuario.tenant_id).where(Usuario.email == email)).scalar() or 0)
     return c
 
 
@@ -74,13 +76,20 @@ def duas_ars(cliente):
         db.flush()
         db.add(MensagemWhatsApp(id_wl=990771, telefone="81988887777", conexao=f"u{ms.id}", direcao="entrada",
                                 nome=f"Contato {SIGILO}", texto=f"Oi {SIGILO}"))
+        conversa = ConversaAgente(usuario_id=ms.id, titulo=f"Conversa {SIGILO}")  # com o SDR Core (balão)
+        db.add(conversa)
         db.flush()
-        do_ms = [o for o in (lead, camp, tarefa, cert, cliente_ms, parceiro, visual) if o.tenant_id != ids_ar["ms"]]
+        resposta = MensagemAgente(conversa_id=conversa.id, papel="agente", texto=f"Resposta {SIGILO}", situacao="pronta",
+                                  tenant_id=conversa.tenant_id)
+        db.add(resposta)
+        db.flush()
+        do_ms = [o for o in (lead, camp, tarefa, cert, cliente_ms, parceiro, visual, conversa)
+                 if o.tenant_id != ids_ar["ms"]]
         assert not do_ms, do_ms  # tudo nasceu na AR MS (pela pessoa dona)
         ids_ms = sorted({lead.id, camp.id, tarefa.id, cert.id, cliente_ms.id, parceiro.id, visual.id, ms.id,
-                         oportunidade.id})
+                         oportunidade.id, conversa.id, resposta.id})
         dados = {"certy_email": certy.email, "ms_email": ms.email, "ids_ms": ids_ms, "lead_ms": lead.id,
-                 "lead_certy": lead_certy.id, "camp_ms": camp.id, "conexao_ms": f"u{ms.id}"}
+                 "lead_certy": lead_certy.id, "camp_ms": camp.id, "conexao_ms": f"u{ms.id}", "conversa_ms": conversa.id}
     return dados
 
 
@@ -90,7 +99,9 @@ def _foto_ms(dados) -> tuple:
         return (lead and (lead.empresa, lead.status, lead.vendedor_id, lead.opt_out, lead.etapa),
                 camp and (camp.nome, camp.status, camp.aprovado_em),
                 db.execute(select(Tarefa.status).where(Tarefa.lead_id == dados["lead_ms"])).scalars().all(),
-                db.execute(select(Oportunidade.status).where(Oportunidade.lead_id == dados["lead_ms"])).scalars().all())
+                db.execute(select(Oportunidade.status).where(Oportunidade.lead_id == dados["lead_ms"])).scalars().all(),
+                db.execute(select(MensagemAgente.texto).where(MensagemAgente.conversa_id == dados["conversa_ms"]))
+                .scalars().all())
 
 
 PLATAFORMA = ("/cadencias", "/categorias", "/templates", "/permissoes")  # modelos e papéis da plataforma: Fase 3
@@ -110,7 +121,8 @@ def _todas_as_rotas():
 
 def _rotas(metodo: str):
     for caminho, rota in _todas_as_rotas():
-        if metodo in rota.methods and not caminho.startswith(FORA):
+        # /api/agente é da pessoa logada (o balão do SDR Core), não das máquinas
+        if metodo in rota.methods and (not caminho.startswith(FORA) or caminho.startswith("/api/agente")):
             yield caminho, rota
 
 
@@ -146,6 +158,7 @@ def test_pessoa_do_grupo_certy_nunca_ve_nada_da_ar_ms(duas_ars):
     assert not vazou, f"dado da AR MS apareceu para o Grupo Certy em: {vazou}"
     assert not quebrou, f"tela com erro para a pessoa do Grupo Certy: {quebrou}"
     assert CERTY in c.get(f"/leads/{duas_ars['lead_certy']}").text  # controle: ela vê o que é do Grupo Certy
+    assert c.get("/api/agente/conversas").json() == {"conversas": []}  # e o balão responde a ela
 
 
 def test_ar_ms_nao_ve_o_grupo_certy_e_o_admin_master_ve_as_duas(cliente, duas_ars):
@@ -154,10 +167,14 @@ def test_ar_ms_nao_ve_o_grupo_certy_e_o_admin_master_ve_as_duas(cliente, duas_ar
         do_ms, da_certy = f"/leads/{duas_ars['lead_ms']}", f"/leads/{duas_ars['lead_certy']}"
         ms = _entrar(duas_ars["ms_email"])  # administrador da AR MS (não o master)
         assert SIGILO in ms.get(do_ms).text
+        assert SIGILO in ms.get(f"/api/agente/conversas/{duas_ars['conversa_ms']}").text
         r = ms.get(da_certy)
         assert r.status_code == 404 and CERTY not in r.text
         # Admin Master (primeiro acesso): a plataforma toda, até a Fase 3
         assert SIGILO in cliente.get(do_ms).text and CERTY in cliente.get(da_certy).text
+        # menos a conversa com o SDR Core, que é só de quem começou
+        assert cliente.get(f"/api/agente/conversas/{duas_ars['conversa_ms']}",
+                           headers={"X-Marca": "0"}).status_code == 404
     finally:
         _zerar_limite()
 

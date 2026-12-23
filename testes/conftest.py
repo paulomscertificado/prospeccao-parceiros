@@ -10,6 +10,7 @@ PASTA_TESTE = tempfile.mkdtemp(prefix="pp_teste_")
 os.environ["PP_PASTA_DADOS"] = PASTA_TESTE
 os.environ["DATABASE_URL"] = f"sqlite:///{Path(PASTA_TESTE, 'teste.db').as_posix()}"
 os.environ["ANTHROPIC_API_KEY"] = ""          # testes nunca chamam a IA de verdade
+os.environ["AGENTE_API_KEY"] = ""             # nem a do SDR Core (o agente do balão)
 os.environ["GOOGLE_PLACES_API_KEY"] = ""
 os.environ["WHATSAPP_TOKEN"] = ""
 os.environ["SMTP_HOST"] = ""

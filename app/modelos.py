@@ -2,8 +2,8 @@
 
 from datetime import date, datetime
 
-from sqlalchemy import (Boolean, Date, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, func,
-                        select)
+from sqlalchemy import (Boolean, Date, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text,
+                        UniqueConstraint, func, select)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from . import config
@@ -1070,6 +1070,47 @@ class Conhecimento(DaAR, Base):
     pergunta: Mapped[str] = mapped_column(String(250))
     resposta: Mapped[str] = mapped_column(Text)
     ativa: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ConversaAgente(DaAR, Base):
+    """SDR Core, o agente do balão (app/agente.py, pedido da Maria em 23/12/2026): uma conversa de uma pessoa da equipe
+    com ele. Só quem começou vê, e só dentro da marca em que começou (o Admin Master tem uma lista em cada marca)."""
+    __tablename__ = "agente_conversas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), index=True)
+    titulo: Mapped[str] = mapped_column(String(120), default="")  # o começo da primeira pergunta
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=agora, index=True)  # guarda: agente.DIAS_GUARDA
+
+
+class MensagemAgente(DaAR, Base):
+    """Uma pergunta da pessoa ou uma resposta do SDR Core (tabela agente_conversas)."""
+    __tablename__ = "agente_mensagens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversa_id: Mapped[int] = mapped_column(ForeignKey("agente_conversas.id", ondelete="CASCADE"), index=True)
+    papel: Mapped[str] = mapped_column(String(10))  # pessoa ou agente
+    texto: Mapped[str] = mapped_column(Text, default="")
+    situacao: Mapped[str] = mapped_column(String(12), default="pronta")  # pensando, pronta ou erro
+    # os leads que a resposta consultou, no formato |12|45|: anonimizar um lead (LGPD) apaga as mensagens que o citam
+    leads: Mapped[str] = mapped_column(Text, default="")
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora, index=True)
+
+
+class UsoAgente(DaAR, Base):
+    """Quanto cada pessoa usou a IA do SDR Core em cada dia (cada pergunta livre é paga): os limites da marca e o gasto
+    do mês saem daqui, e apagar uma conversa não muda a conta. As respostas rápidas (sem IA) não contam."""
+    __tablename__ = "agente_uso"
+    __table_args__ = (UniqueConstraint("tenant_id", "usuario_id", "dia", name="uq_agente_uso_dia"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), index=True)
+    dia: Mapped[date] = mapped_column(Date, index=True)
+    perguntas: Mapped[int] = mapped_column(Integer, default=0)
+    # tokens cobrados: entrada nova, entrada guardada (cache: gravar e reler têm outro preço) e saída
+    entrada: Mapped[int] = mapped_column(Integer, default=0)
+    cache_gravada: Mapped[int] = mapped_column(Integer, default=0)
+    cache_lida: Mapped[int] = mapped_column(Integer, default=0)
+    saida: Mapped[int] = mapped_column(Integer, default=0)
+    custo: Mapped[int] = mapped_column(Integer, default=0)  # estimativa em milionésimos de dólar (agente_ia.PRECOS)
 
 
 class TentativaErrada(Base):

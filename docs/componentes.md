@@ -22,6 +22,11 @@ prospeccao-parceiros/
 │   ├── bases_importadas.py listas de empresas da CNPJá (.xlsx), separadas da Receita; escolha da base na campanha e na busca
 │   ├── ia.py              camada de IA (abordagem, próximo passo, objeções, templates, perguntas) + regras sem IA
 │   ├── metricas.py        indicadores, séries de gráficos, rankings, perguntas prontas da IA Comercial
+│   ├── agente.py          SDR Core, o agente do balão: conversas, limites, jeito da marca e a pergunta em segundo plano
+│   ├── agente_ferramentas.py o que ele consulta (só leitura, da marca e do alcance da pessoa)
+│   ├── agente_atalhos.py  as opções prontas do balão, respondidas por regras, sem IA
+│   ├── agente_instrucoes.py o que a IA dele sabe: regras globais, a marca e o contexto da pergunta
+│   ├── agente_ia.py       a conversa dele com a Anthropic: consultas, tempo, custo e erros
 │   ├── planilhas.py       leitura CSV/Excel, validação, geração de CSV/Excel/PDF
 │   ├── web.py             renderização das telas, filtros de formatação, menu, avisos
 │   ├── seed.py            dados FICTÍCIOS de demonstração e remoção
@@ -40,6 +45,7 @@ prospeccao-parceiros/
 │   │   ├── auth.py        login, primeiro acesso, troca de senha (e a obrigatória da senha provisória, /trocar-senha)
 │   │   ├── permissoes.py  Configurações > Pessoas e acesso: papéis, exceções por usuário, acesso real, equipes e módulos
 │   │   ├── painel.py      dashboard, relatórios, exportações, IA Comercial
+│   │   ├── agente.py      SDR Core: a tela /agente e os endereços que o balão chama (/api/agente/*)
 │   │   ├── leads.py       leads, pipeline, ficha, mensagens, importação, prospecção
 │   │   ├── agenda.py      cadências, templates, agenda, personalização de campanha com IA
 │   │   ├── comercial.py   parceiros, clientes, vendas, comissões, produtos, vencimentos
@@ -47,8 +53,10 @@ prospeccao-parceiros/
 │   │   ├── sdr.py         oportunidades, assumir lead, agenda, campanhas, inteligência, categorias, conhecimento
 │   │   ├── portal.py      portal do parceiro
 │   │   └── api.py         saúde e webhook do WhatsApp
-│   ├── templates/         telas HTML (base.html + _menu_cima.html = menu na barra de cima; _marca_menu.html = logo/nome no menu)
-│   └── static/            estilo.css (design system) e app.js (copiar mensagem, avisos, botão que desliga no envio)
+│   ├── templates/         telas HTML (base.html + _menu_cima.html = menu na barra de cima; _marca_menu.html = logo/nome no menu;
+│   │                      _agente_balao.html = o balão do SDR Core, no fim de toda tela da equipe; _agente.html = a conversa dele)
+│   └── static/            estilo.css (design system), app.js (copiar mensagem, avisos, botão que desliga no envio) e
+│                          agente.css / agente.js (o balão e a tela do SDR Core)
 ├── testes/                testes automáticos (pytest)
 ├── iniciar.py / *.bat     abrir, instalar, testar, redefinir senha, demonstração, importar Receita
 ├── Dockerfile, docker-compose.yml, requirements*.txt, .env.example

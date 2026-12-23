@@ -85,7 +85,7 @@ PERMISSAO_DO_MENU = {
     "/oportunidades": "oportunidades.ver", "/empresas-novas": "campanhas.configurar", "/renovacao": "renovacao.ver", "/prospeccao": "prospeccao.buscar", "/assertiva": "assertiva.consultar", "/leads": "leads.ver",
     "/agenda": "agenda.ver", "/cadencias": "cadencias.ver", "/parceiros": "parceiros.ver", "/clientes": "clientes.ver",
     "/vencimentos": "vencimentos.ver", "/vendas": "vendas.ver", "/comissoes": "comissoes.ver",
-    "/relatorios": "relatorios.ver", "/inteligencia": "inteligencia.ver", "/ia": "ia.usar", "/conversas": "conversas.ver", "/oficial": "oficial.ver",
+    "/relatorios": "relatorios.ver", "/inteligencia": "inteligencia.ver", "/ia": "ia.usar", "/agente": "agente.usar", "/conversas": "conversas.ver", "/oficial": "oficial.ver",
     "/whatsapp": "whatsapp.ver", "/email": "email.ver", "/permissoes": "permissoes.gerenciar",
     "/configuracoes": "configuracoes.ver",
     "/portal": "portal.usar", "/portal/indicar": "portal.usar", "/portal/clientes": "portal.usar",
@@ -113,6 +113,7 @@ MENU_EQUIPE = [
     ("/relatorios", "Relatórios", "documento"),
     ("/inteligencia", "Inteligência", "alvo"),
     ("/ia", "IA Comercial", "brilho"),
+    ("/agente", "SDR Core", "brilho"),  # o nome que a marca der ao agente entra no lugar (tela)
     ("/conversas", "Conversas", "conversa"),
     ("/oficial", "API Oficial", "selo"),
     ("/whatsapp", "WhatsApp", "celular"),
@@ -134,7 +135,7 @@ GRUPOS_DO_MENU = [
                                 "/cadencias")),
     ("Operação", "enviar", ("/envios", "/fila", "/agenda", "/conversas", "/oficial", "/whatsapp", "/email")),
     ("Relacionamento", "aperto", ("/oportunidades", "/parceiros", "/clientes", "/vencimentos", "/vendas", "/comissoes")),
-    ("Análise", "documento", ("/relatorios", "/inteligencia", "/ia")),
+    ("Análise", "documento", ("/relatorios", "/inteligencia", "/ia", "/agente")),
     ("Portal", "grafico", ("/portal", "/portal/indicar", "/portal/clientes", "/portal/vencimentos")),
     ("Configurações", "engrenagem", ("/permissoes", "/configuracoes")),
 ]
@@ -189,12 +190,19 @@ def avisar(request: Request, texto: str, tipo: str = "ok") -> None:
     request.session["avisos"] = avisos[-5:]
 
 
+def telas_da_equipe(usuario: Usuario) -> list[str]:
+    """Os endereços do menu que esta pessoa abre (o SDR Core só leva a pessoa a uma tela destas)."""
+    permissoes = autorizacao.efetivas(usuario)
+    return [link for link, _nome, _icone in MENU_EQUIPE if PERMISSAO_DO_MENU[link] in permissoes]
+
+
 def tela(request: Request, nome: str, contexto: dict | None = None, status_code: int = 200):
     usuario = getattr(request.state, "usuario", None)
     avisos_novos = oportunidades_novas = oficial_nao_lidas = conversas_nao_lidas = 0
     tem_api_oficial = False
     mostrar_vendas = mostrar_agenda = False
     wl = {"disponivel": False, "conectado": False}
+    agente_da_tela = None
     if usuario and usuario.perfil != "parceiro":
         from .banco import FabricaSessao, ler_config
 
@@ -204,7 +212,7 @@ def tela(request: Request, nome: str, contexto: dict | None = None, status_code:
             usar_config_da_ar(db, request.session.get("ar_entrada") if usuario.master else usuario.tenant_id)
             mostrar_vendas = ler_config(db, "mostrar_vendas") == "1"
             mostrar_agenda = ler_config(db, "mostrar_agenda") == "1"
-            from . import isolamento, novidades
+            from . import agente, isolamento, novidades
 
             isolamento.ligar(db, usuario, request.session.get("ar_entrada") if usuario.master else None)  # a AR de quem vê
             # Os números vermelhos do menu (o navegador os atualiza depois sozinho, static/notificacoes.js):
@@ -217,6 +225,7 @@ def tela(request: Request, nome: str, contexto: dict | None = None, status_code:
             tem_api_oficial = "oficial" in conta
             oficial_nao_lidas = conta.get("oficial", 0)
             conversas_nao_lidas = conta.get("conversas", 0)
+            agente_da_tela = agente.para_o_balao(db, usuario, isolamento.ar_da_sessao(db), request.url.path)
         from . import conexoes
 
         with FabricaSessao() as db:
@@ -229,6 +238,8 @@ def tela(request: Request, nome: str, contexto: dict | None = None, status_code:
         marca_tela = marca.da_tela(request, usuario, db)
     permissoes = autorizacao.efetivas(usuario) if usuario else {}
     menu = MENU_PARCEIRO if usuario and usuario.perfil == "parceiro" else MENU_EQUIPE
+    if agente_da_tela:  # com o nome que a marca deu ao agente
+        menu = [(link, agente_da_tela["nome"] if link == "/agente" else nome_, icone) for link, nome_, icone in menu]
     dados = {
         "request": request,
         "usuario": usuario,
@@ -254,6 +265,7 @@ def tela(request: Request, nome: str, contexto: dict | None = None, status_code:
         "mostrar_vendas": mostrar_vendas,
         "mostrar_agenda": mostrar_agenda,
         "caminho": request.url.path,
+        "agente": agente_da_tela,  # o balão do SDR Core (templates/_agente.html); None = sem balão
         "hoje": date.today(),
         # {{ marca.curto }}, {{ marca.frase('com') }} ("com a MS", "com o Grupo Certy"), {{ marca.logo_url }}...
         "marca": marca_tela,

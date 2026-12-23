@@ -302,7 +302,7 @@ def test_demonstracao_e_todas_as_telas(cliente):
                "/leads/pipeline", "/leads/novo", "/leads/importar", "/cadencias", "/cadencias/1", "/cadencias/0",
                "/templates/1", "/templates/0", "/agenda", "/agenda?ver=feitas", "/parceiros", "/parceiros?aba=ranking",
                "/parceiros?aba=parados", "/parceiros/0", "/clientes", "/vencimentos", "/vencimentos?janela=todos",
-               "/vendas", "/comissoes", "/relatorios?periodo=tudo", "/ia", "/configuracoes",
+               "/vendas", "/comissoes", "/relatorios?periodo=tudo", "/ia", "/agente", "/configuracoes",
                "/configuracoes?aba=score", "/configuracoes?aba=usuarios", "/configuracoes?aba=integracoes",
                "/configuracoes?aba=lgpd", "/configuracoes?aba=logs", "/minha-conta"]
     from app.metricas import PERGUNTAS

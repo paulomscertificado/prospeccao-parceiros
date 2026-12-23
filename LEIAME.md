@@ -143,6 +143,7 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
 | Registrar uma venda | **Vendas** (a comissão e o vencimento são calculados sozinhos). Valor com ponto de milhar ("1.500") vale mil e quinhentos. Os quadros do alto somam todas as vendas da seleção (a tabela mostra as 500 mais recentes e avisa). Excluir uma venda de renovação volta o certificado renovado por ela a Ativo e os lembretes dele voltam |
 | Ver quem vai vencer | **Vencimentos** (alertas 90, 60, 30, 15 e 7 dias antes viram tarefas na Agenda). Os certificados da planilha da Renovação ficam só na tela **Renovação** (não aparecem em Vencimentos, na exportação nem no quadro do Dashboard). Ao importar a planilha em Vencimentos, o certificado que já está na Renovação (mesmo documento e vencimento) não entra, e o aviso diz quantos já estavam lá |
 | Pagar comissões | **Comissões**: marque e clique em "Marcar como pagas". O total soma todas as comissões da seleção (a tabela mostra as 1000 mais recentes e avisa). Produto com texto no preço, no custo ou na comissão não é salvo: use números (ex.: 150,00 ou 1.500,00) |
+| Pedir ajuda com uma campanha, uma mensagem ou um lead | **O balão** do SDR Core, no canto de baixo de todas as telas ("SDR Core, o agente do balão", abaixo) |
 | Relatórios e exportação | **Relatórios** (PDF, Excel, CSV). Texto que começa com =, +, - ou @ sai como texto, nunca como fórmula (no CSV aparece com um apóstrofo na frente) |
 | Perguntar sobre o negócio | **IA Comercial** (perguntas prontas funcionam mesmo sem IA). "Quais clientes precisam renovar?" mostra os da Renovação só para quem abre a tela Renovação, e os do módulo Vendas como na tela Vencimentos |
 
@@ -156,6 +157,53 @@ prospecção" e salve. O administrador de uma marca não vê essas opções nas 
 3. Escolha a **cadência** (ex.: Dia 1 WhatsApp, Dia 2 ligação, Dia 4 WhatsApp, Dia 6 e-mail, Dia 8 LinkedIn,
    Dia 10 última tentativa) e a data de início → **Iniciar campanha**.
 4. Todo dia, abra a **Agenda** e faça as tarefas. Quando o lead responde, as próximas tentativas param sozinhas.
+
+### SDR Core, o agente do balão
+
+O **balão** no canto de baixo de todas as telas é o SDR Core, o agente comercial da equipe (pedido de 23/12/2026). Ele
+ajuda com campanhas, mensagens, leads e prioridades do dia, e aparece com o logo, as cores e o nome da marca de quem
+está usando. O mesmo agente tem uma tela inteira em **Análise > SDR Core**, com as suas conversas ao lado.
+
+- **Opções prontas:** um clique, sem custo e também com a IA desligada. "Quem precisa de mim hoje?", "Quem respondeu?",
+  "Como estão minhas campanhas?", "Quais certificados vencem em 30 dias?" e "Quais leads estão parados?". Com um lead ou
+  uma campanha aberta na tela, aparecem também "Resuma este lead" e "Como está esta campanha?".
+- **Em Conversas**, ele sabe qual lead está aberto e lê o fim da conversa, também o que a equipe respondeu pelo celular:
+  dá para perguntar "O que eu respondo para ele?".
+- **Perguntas escritas** (com a IA ligada): escreva do seu jeito. Exemplos: "Escreva um follow-up para este lead", "O
+  lead disse que está caro: o que eu respondo?", "Monte uma campanha para 30 contadores em Recife", "Qual a diferença
+  entre A1 e A3?". A mensagem pronta vem num quadro com o botão **Copiar**. A resposta leva alguns segundos e chega
+  mesmo se você trocar de tela: um número vermelho no balão avisa.
+- **Ele só lê e nunca envia.** Não cria campanha, não muda cadastro e não manda mensagem: entrega o texto e diz em que
+  tela você faz. Confira antes de usar.
+- **Cada um vê o que é seu.** Ele mostra só o que você já vê nas telas, e só da sua marca. O admin master entra numa
+  marca (Painel master) para conversar, uma por vez.
+- **As conversas** ficam guardadas por 90 dias e só você vê as suas. No **≡** do balão: **Nova conversa**, **Abrir em
+  página inteira** e **Apagar esta conversa**. A seta **‹** mostra as anteriores.
+
+**Ligar a IA (só o admin master):** em **Configurações > Integrações**, quadro **SDR Core (o agente do balão)**, cole a
+chave da API da Anthropic e clique em **Salvar e testar**. O quadro ensina a criar a chave e a pôr um limite de gasto
+por mês. Essa chave liga a IA **só para o agente**: as mensagens das campanhas e a leitura das respostas dos leads
+continuam como estão.
+
+**Quanto custa:** cada pergunta escrita é paga à Anthropic (em geral, de 6 a 13 centavos de dólar; as mais longas, até
+uns 50). Cada marca começa com **300 perguntas por mês** e cada pessoa com **30 por dia**. Só o admin master muda esses
+limites, dentro da marca, em **Análise > SDR Core > Configurar o agente**, onde aparece também o gasto estimado do mês.
+As opções prontas não contam.
+
+**O jeito de cada marca (administrador da marca):** em **Análise > SDR Core > Configurar o agente** dá para trocar o
+nome dele e a saudação, pôr até 2 perguntas prontas da marca e escrever o que ele precisa saber (jeito de falar,
+diferenciais, o que pode e o que não pode prometer). Os preços ele busca nos produtos cadastrados (Comissões), e as
+respostas prontas, na Base de conhecimento.
+
+**Ligar ou desligar:** é um módulo de cada marca, em **Painel master > Módulos de cada AR > SDR Core (o agente do
+balão)**; já vem ligado. Para tirar só de um papel ou de uma pessoa, use a permissão **IA · Usar o SDR Core** em Papéis
+e permissões ou em Exceções por pessoa.
+
+**O que vai para a IA:** a pergunta, as últimas da mesma conversa e o que ele consultou para responder (nome da empresa
+e do responsável, situação, mensagens dos envios e o fim da conversa de WhatsApp com o lead, números das campanhas,
+clientes com certificado vencendo). A conversa de WhatsApp é só a dos números que você vê em Conversas. **Telefone,
+e-mail e CPF do cadastro não vão**, mas o que você escrever na pergunta vai como está: não ponha senha nem documento de
+cliente.
 
 ### Regras importantes (anti-spam e LGPD)
 - O sistema **nunca dispara mensagens sozinho**. Cada mensagem é enviada por uma pessoa.
@@ -1151,7 +1199,8 @@ arte (quadro 4 da Renovação) manda só o texto.
 que tem o acesso ao servidor, opção **2 = sistema na internet** (pede o apelido da marca e uma senha; ele entra no
 servidor, exporta lá e traz o arquivo fechado para `dados\exportacoes`; mande a senha por outro caminho). Para apagar
 uma marca que saiu da plataforma, **apagar_ar.bat**, opção 2, que só funciona depois de exportar no mesmo dia e pede
-para digitar o apelido e SIM. A AR MS nunca é apagada por ele. A opção 1 (padrão) usa o banco de teste. Até
+para digitar o apelido e SIM. As conversas da equipe com o SDR Core (o balão) não vão no arquivo, porque são de quem
+escreveu, e saem quando a marca é apagada. A AR MS nunca é apagada por ele. A opção 1 (padrão) usa o banco de teste. Até
 04/12/2026 a opção da internet mexia no banco antigo, de reserva, e não no sistema no ar.
 
 ### Configurações organizadas por assunto
@@ -1185,7 +1234,7 @@ Cada perfil acima é um **papel**. Em **Configurações > Papéis e permissões*
 4. **Equipes:** crie equipes (ex.: "Unidade Recife") e escolha a equipe de cada pessoa em Configurações > Usuários.
    Serve para o alcance "Só a equipe" (ex.: um líder que vê os leads do time dele).
 5. **Módulos:** ligue ou desligue partes inteiras (Vendas, Agenda, IA SDR, Prospecção, Consulta Assertiva, Conversas,
-   IA Comercial, Portal). Desligado some do menu **e fica bloqueado para todos**. Para ligar ou desligar só numa marca,
+   IA Comercial, SDR Core, Portal). Desligado some do menu **e fica bloqueado para todos**. Para ligar ou desligar só numa marca,
    o admin master usa **Painel master > Módulos de cada AR** (as outras marcas não mudam). O módulo **E-mail em HTML
    com a marca** não tem menu: ligado, o 2º e-mail em diante das campanhas sai em HTML com a marca; desligado, sai só
    em texto.
@@ -1319,6 +1368,10 @@ permissão, a conta para de enviar na hora.
 | (site na internet) "O WhatsApp Leads não está respondendo" ou o selo "WhatsApp Leads fora do ar" | O WhatsApp Leads do servidor não está respondendo: avise quem cuida do sistema (no servidor: `systemctl status whatsapp-leads`). A conferência diária do servidor (07:15) também tenta religar. Não abra o WhatsApp Leads em outro computador |
 | (site na internet) Campanha ou busca parada em "Na fila" | Espere 1 minuto. Se continuar, avise quem cuida do sistema: o relógio do servidor (`prospeccao-relogio`) pode estar parado (veja **Configurações > Integrações > Relógio das filas**) |
 | A IA não escreve as mensagens | Sem a chave da IA, o sistema usa os templates. Veja `docs/configuracao.md` |
+| O balão não deixa escrever ("Toque numa opção acima") | A IA do SDR Core está desligada: as opções prontas funcionam, e o admin master liga as perguntas escritas em Configurações > Integrações |
+| "A marca já fez as 300 perguntas deste mês" ou "Você já fez as 30 perguntas de hoje" (balão) | É o limite de perguntas para a IA, que são pagas. As opções prontas continuam; o admin master aumenta o limite em Análise > SDR Core > Configurar o agente |
+| "A IA está indisponível agora" (balão) | Em geral, acabaram os créditos ou o limite de gasto da conta da Anthropic, ou a chave venceu. O admin master confere em platform.claude.com e em Configurações > Integrações, e recebe um e-mail quando isso se repete |
+| O balão não aparece | O módulo está desligado na marca (Painel master > Módulos de cada AR), ou a pessoa não tem a permissão "Usar o SDR Core". No celular, ele não aparece dentro da tela Conversas, para não cobrir o botão de enviar |
 
 **Seus dados ficam na pasta `dados/`. Não apague essa pasta.** Faça cópia dela de vez em quando (backup).
 

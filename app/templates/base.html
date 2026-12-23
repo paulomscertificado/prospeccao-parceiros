@@ -27,20 +27,21 @@
 <html lang="pt-BR"{% if marca.css %} data-tema-da-marca{% endif %}>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
   <meta name="csrf" content="{{ csrf }}">
   <title>{% block titulo %}Prospecção{% endblock %} · {{ marca.titulo }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
   {% if marca.fonte_url %}<link rel="stylesheet" href="{{ marca.fonte_url }}">{% endif %}
-  <link rel="stylesheet" href="/static/estilo.css?v=21">
+  <link rel="stylesheet" href="/static/estilo.css?v=22">
+  {% if agente %}<link rel="stylesheet" href="/static/agente.css?v=1">{% endif %}
   {# white label, Fase 5: cores e fonte da marca da AR (app/marca.py, tema; só #RRGGBB e fontes da lista) #}
   {% if marca.css %}<style>:root { {{ marca.css|safe }} }</style>{% endif %}
   {# largo vira um risquinho na aba; o logo da plataforma só depois de entrar (a tela de entrada fica como era) #}
   {% if marca.logo_url and not marca.logo_largo and (usuario or not marca.plataforma) %}<link rel="icon" href="{{ marca.logo_url }}">{% endif %}
 </head>
-<body>
+<body{% if agente and caminho != '/agente' %} class="com-agente"{% endif %}>
 {% if usuario %}
 {# celular: o ☰ abre o menu (static/app.js); o número vermelho é a soma das novidades, como nos grupos de cima #}
 <div class="topo-celular"><button id="abrir-menu" aria-label="Abrir menu">☰{% set soma_celular = menu_grupos|sum(attribute='soma') %}{% set ids_celular = [] %}{% for g in menu_grupos %}{% set _ = ids_celular.extend(g.contadores) %}{% endfor %}{% if ids_celular %}<span class="contador" data-soma="{{ ids_celular|join(' ') }}"{% if not soma_celular %} hidden{% endif %}>{{ soma_celular }}</span>{% endif %}</button>{% if marca.logo_url %}<img src="{{ marca.logo_url }}" alt="{{ marca.nome }}">{% else %}<b>{{ marca.titulo if marca.plataforma else marca.curto }}</b>{% endif %}<b>Parceiros</b></div>
@@ -57,8 +58,9 @@
 {% else %}
   {% block publico %}{% endblock %}
 {% endif %}
-<script src="/static/app.js?v=4"></script>
+<script src="/static/app.js?v=5"></script>
 {% if usuario and usuario.perfil != 'parceiro' %}<script src="/static/notificacoes.js?v=2"></script>{% endif %}
+{% if agente %}{% include "_agente_balao.html" %}{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

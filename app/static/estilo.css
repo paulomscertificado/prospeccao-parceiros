@@ -176,6 +176,15 @@ hr { border: 0; border-top: 1px solid var(--borda); margin: 16px 0; }
 
 /* ---------- Tabelas ---------- */
 .tabela-rolagem { overflow-x: auto; }
+/* no celular nada pode alargar a página: o que é fixo na tela (o balão do SDR Core) sairia de vista. A tabela larga rola
+   dentro do cartão dela e o botão comprido quebra em duas linhas */
+@media (max-width: 760px) {
+  .cartao:has(> table) { overflow-x: auto; }
+  .grade-2 > *, .grade-lead > * { min-width: 0; }
+  .opcao-montar .btn, .cabecalho .selo { white-space: normal; }
+  .cabecalho > * { min-width: 0; }
+  .cabecalho h1 { overflow-wrap: anywhere; }
+}
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--borda); vertical-align: top; }
 th { font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; color: var(--suave); font-weight: 600; background: #fafbfd; }
@@ -546,7 +555,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--foco); bord
 @media (max-width: 720px) { .config-campos { grid-template-columns: 1fr; } }
 
 /* ---------- Vagas de WhatsApp (23/11/2026) e de e-mail (25/11/2026): templates/_vagas_whatsapp.html e _vagas_email.html ---------- */
-.vagas-lado-a-lado { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 14px; align-items: start; }
+.vagas-lado-a-lado { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 0 14px; align-items: start; }
 .vagas-zap { border: 1px solid var(--borda); border-radius: 12px; padding: 12px 14px; margin: 12px 0 4px; background: #fbfcfe; }
 .vagas-zap .vagas-topo { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .vagas-zap .vagas-dias { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

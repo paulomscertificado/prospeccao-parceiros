@@ -135,6 +135,58 @@ A migração é automática ao abrir o sistema (colunas novas e status antigos �
   novas. Testes: `testes/test_sem_frase_de_saida.py`.
 - Sem chave de IA, tudo funciona com regras e modelos por categoria.
 
+## SDR Core: o agente do balão (23/12/2026)
+
+Pedido de `<responsável>`: "um balãozinho [...] flutuante [...] para os usuários utilizarem esse agente [...] com a
+identidade visual de cada marca, além disso, faça um módulo". O agente é o da especificação de 22/12/2026
+(`.claude/agents/sdr-core.md`), agora dentro do sistema, para a equipe de cada marca. Não é a IA SDR (`app/sdr.py`), que
+escreve as campanhas e lê as respostas: este só conversa com a equipe, só lê e nunca envia.
+
+| Parte | Arquivo |
+|---|---|
+| Conversas, limites, o jeito da marca e o caminho de uma pergunta | `app/agente.py` |
+| O que ele consulta | `app/agente_ferramentas.py` |
+| Opções prontas, por regras, sem IA | `app/agente_atalhos.py` |
+| O que a IA sabe: regras globais, a marca, o contexto | `app/agente_instrucoes.py` |
+| A conversa com a Anthropic: consultas, tempo, custo, erros | `app/agente_ia.py` |
+| Tela `/agente` e endereços do balão | `app/rotas/agente.py`, `templates/_agente.html`, `static/agente.js` |
+
+**Separação das marcas** (da especificação: validar no servidor, "não confiar somente no prompt"):
+- A marca é a da sessão. O balão manda em todo pedido a marca em que a tela foi aberta (`X-Marca`), só para comparar:
+  se for outra, nada é lido nem escrito (`rotas/agente.marca_da_tela`). Nenhuma consulta tem parâmetro de marca, e
+  parâmetro desconhecido é erro.
+- Cada consulta exige a permissão da tela que mostra o mesmo dado, segue o alcance da pessoa e diz a marca de novo, além
+  do filtro automático (`Consultas._da_marca`). O Admin Master só conversa dentro de uma marca.
+- As conversas são da pessoa e da marca em que foram feitas; nada passa de uma marca para outra, nem de um lead para
+  outro.
+- A conversa de WhatsApp do lead (`Consultas._conversa_no_whatsapp`, as 12 últimas mensagens de `mensagens_whatsapp`) é
+  da marca e só dos números que a pessoa vê em Conversas (`conexoes.acessiveis`): a equipe responde pelo celular, e esse
+  texto só existe ali.
+- O que vem de leads é dado, nunca ordem: vai em JSON, sem telefone, e-mail nem CPF. Na tela, a resposta entra só como
+  texto, e um link só abre telas que a pessoa vê.
+
+**Caminho de uma pergunta escrita:** o `POST` guarda a pergunta e devolve na hora a resposta "pensando"; uma thread
+responde (`agente._responder`, com sessão própria, presa à marca), e o balão pergunta por ela até ficar pronta. Uma
+pergunta por vez por pessoa (`trabalhos.pegar_trava`). A IA pede as consultas, o sistema responde, e assim até
+`RODADAS`, `CONSULTAS` ou `SEGUNDOS` (90 s); passados `SEGUNDOS_PENSANDO` (150 s), a resposta que não veio vira erro,
+com "Tentar de novo". A conexão do banco fica solta enquanto a IA pensa. Antes de cada vez que ela pensa,
+`agente._andamento` anota na resposta o que foi consultado (o balão mostra) e os leads que já entraram: anonimizar um
+deles nesse meio-tempo também apaga a conversa. Sem internet, o balão continua pedindo a resposta por até 10 minutos.
+
+**Custo:** modelo `claude-opus-5-6` com esforço baixo (`AGENTE_MODELO` troca). As instruções e as ferramentas são iguais
+para todos e ficam no cache da IA: não ponha nelas data, nome nem nada que mude a cada pergunta. O gasto de cada pessoa
+por dia fica em `agente_uso`, também quando a pergunta termina em erro; o preço de tabela está em `agente_ia.PRECOS`.
+Limites: `agente_limite_mes` (300 por marca) e `agente_limite_dia` (30 por pessoa), só do Admin Master.
+
+**Chave:** `AGENTE_API_KEY` liga a IA só para ele; vazia, vale a `ANTHROPIC_API_KEY` (`docs/configuracao.md`). Sem
+nenhuma, ficam as opções prontas. O servidor roda duas cópias do sistema: a chave salva vale na hora para quem
+pergunta e em até 30 s nas telas. Falha do serviço (chave, crédito, queda) 3 vezes seguidas avisa os administradores
+(`alertas.py`, `agente_ia`); o "Resolvido" só sai com uma resposta boa ou com a chave nova testada.
+
+**Mudou uma regra comercial, uma tela ou uma cadência?** Mude em `agente_instrucoes.INSTRUCOES` e no
+`.claude/agents/sdr-core.md`. Testes: `testes/test_agente.py` e `testes/test_agente_ia.py` (com uma IA de mentira:
+nenhum teste chama a de verdade).
+
 ## 6. Segurança
 
 Perfis e permissões (aprovação de campanha só administrador/gestor), CSRF, sessão com expiração, senhas com

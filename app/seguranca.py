@@ -312,7 +312,7 @@ MODULOS_DO_REGISTRO = {
     "papel": "Permissões", "equipe": "Permissões", "tarefa": "Agenda", "base": "Listas", "whatsapp": "WhatsApp",
     "template": "Modelos", "relatorio": "Relatórios", "produto": "Comissões", "parceiro": "Parceiros",
     "oportunidade": "Oportunidades", "mensagens_whatsapp": "Conversas", "fila": "Fila", "cliente": "Clientes",
-    "categoria": "Categorias", "cadencia": "Cadências"}
+    "categoria": "Categorias", "cadencia": "Cadências", "agente": "SDR Core"}
 
 
 def diferencas(antes: dict, depois: dict) -> dict:

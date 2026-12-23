@@ -272,8 +272,10 @@ def exportar(origem, ar_id: int, destino) -> dict[str, int]:
     configurações e as entradas do Admin Master nela. É o que a AR recebe quando pede os dados ou sai da plataforma
     (LGPD: a AR é a controladora dos dados). Nada da plataforma nem de outra AR vai junto."""
     from .banco import Base
-    from .modelos import Tenant
+    from .modelos import ConversaAgente, MensagemAgente, Tenant
 
+    # as conversas com o SDR Core são de quem escreveu (só a pessoa vê); os leads e as campanhas vão nas outras tabelas
+    ficam = {ConversaAgente.__tablename__, MensagemAgente.__tablename__}
     Base.metadata.create_all(destino)
     contagem = {}
     with origem.connect() as o, destino.begin() as d:
@@ -282,6 +284,8 @@ def exportar(origem, ar_id: int, destino) -> dict[str, int]:
             raise ValueError(f"AR {ar_id} não existe")
         d.execute(Tenant.__table__.insert(), ar)
         for t in _tabelas_da_ar():
+            if t.name in ficam:
+                continue
             linhas = [dict(r._mapping) for r in o.execute(select(t).where(t.c.tenant_id == ar_id))]
             if linhas:
                 d.execute(t.insert(), linhas)

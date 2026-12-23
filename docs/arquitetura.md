@@ -76,6 +76,8 @@ Definido em `app/modelos.py` e `app/base_receita.py`.
 | `vendas` | Vendas e comissões | valor, custo, comissão, comissao_paga, tipo (nova/renovacao), certificado_anterior_id (o certificado que a venda de renovação renovou: volta a Ativo se a venda for excluída; desde 04/12/2026) |
 | `certificados` | Controle de vencimentos | data_vencimento, status, ultimo_alerta, parceiro_id |
 | `logs` | Auditoria | usuário, ação, entidade, IP |
+| `agente_conversas` / `agente_mensagens` | Conversas de cada pessoa com o SDR Core, o agente do balão (guardadas por 90 dias) | usuario_id, titulo, atualizado_em · conversa_id, papel (pessoa/agente), texto, situacao (pensando/pronta/erro), leads (os que a resposta consultou, `\|12\|45\|`: anonimizar um lead apaga essas conversas) |
+| `agente_uso` | Quanto cada pessoa usou a IA do SDR Core em cada dia: base dos limites e do gasto estimado | tenant_id + usuario_id + dia (único), perguntas, tokens, custo (milionésimos de dólar) |
 | `configuracoes` | Regras alteráveis na tela | chave/valor (pesos do score, limites, textos) |
 | `base_receita` | Escritórios de contabilidade da base aberta da Receita | cnpj, nome, CNAE, UF, município, endereço, telefones, e-mail, porte, socio_admin/socio_cargo/socios_qtd, regime (MEI/Simples) |
 

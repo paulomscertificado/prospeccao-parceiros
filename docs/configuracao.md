@@ -1,7 +1,9 @@
 # Configuração das integrações
 
-Todas as chaves ficam no arquivo **`.env`** (nunca no código, nunca no banco). Depois de editar o `.env`,
-feche e abra o sistema. O estado de cada integração aparece em Configurações > **Integrações**.
+As chaves ficam no arquivo **`.env`** (nunca no código). Depois de editar o `.env`, feche e abra o sistema. O e-mail, a
+chave da CNPJá e a do SDR Core também se colocam na tela (Configurações): num computador, a tela grava no `.env`; no
+servidor, no banco, criptografadas (`app/arquivo_env.py`). O estado de cada integração aparece em Configurações >
+**Integrações**.
 
 ## 3. Como configurar a IA (Claude)
 
@@ -18,6 +20,25 @@ feche e abra o sistema. O estado de cada integração aparece em Configurações
 Sem chave, tudo continua funcionando com **regras próprias** (templates, score, objeções por palavras-chave).
 A IA recebe só dados empresariais do lead (nome do escritório, cidade, site, especialidade, status, histórico);
 telefones e e-mails não são enviados. O texto do programa de parceria usado pela IA é editado em Configurações > Geral.
+
+### Só o SDR Core, o agente do balão
+
+O balão pode ter uma chave só dele (`AGENTE_API_KEY`), sem ligar a IA do resto do sistema: as mensagens das campanhas e
+a leitura das respostas continuam com as regras. Sem ela, ele usa a `ANTHROPIC_API_KEY`; sem nenhuma, fica só com as
+opções prontas.
+
+1. Em <https://platform.claude.com/>, crie a conta e ponha créditos.
+2. Crie um **workspace** só para ele (ex.: SDR Core) e ponha um limite de gasto por mês em
+   <https://platform.claude.com/spending/spend-limits>.
+3. Em <https://platform.claude.com/keys/api-keys>, crie a chave escolhendo esse workspace em **Scope** (uma chave da
+   organização inteira é recusada). Ela aparece inteira uma vez só. Em **Expires** vai o prazo dela: vencida, o balão
+   para de responder às perguntas escritas e os administradores recebem um aviso. Em **Linked account**, a conta de
+   serviço é a melhor para um servidor: a chave ligada a uma pessoa para quando ela sai da conta da Anthropic.
+4. O Admin Master cola a chave em **Configurações > Integrações**, quadro **SDR Core (o agente do balão)**, e clica em
+   **Salvar e testar**. No servidor, os dois processos passam a usá-la em até 30 segundos.
+
+O modelo é o `claude-opus-5-6` (`AGENTE_MODELO` no `.env` troca; a tabela para o gasto estimado fica em
+`agente_ia.PRECOS`). Os limites por marca e por pessoa ficam na tela do agente.
 
 ## 4. Como configurar o WhatsApp
 

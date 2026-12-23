@@ -56,7 +56,8 @@ def main(args: list[str], perguntar=input) -> int:
     for tabela, n in quantas.items():
         if n:
             print(f"  {tabela:<24} {n:,}".replace(",", "."))
-    print(f"\nTUDO isso será apagado para sempre (a cópia exportada fica em {exportar_ar.arquivo_de(slug)}).")
+    print(f"\nTUDO isso será apagado para sempre (a cópia exportada fica em {exportar_ar.arquivo_de(slug)}, menos as "
+          "conversas com o agente do balão, que são de quem escreveu).")
     if perguntar(f"Para continuar, digite o apelido da AR ({slug}): ").strip().lower() != slug:
         print("Nada foi feito.")
         return 0

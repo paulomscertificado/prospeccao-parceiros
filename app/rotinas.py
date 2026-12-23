@@ -453,6 +453,13 @@ def _rotina_hora() -> None:
         apagadas = assertiva.apagar_antigas(db)
         if apagadas:
             log.info("Assertiva: %s consultas com mais de %s dias apagadas", apagadas, assertiva.DIAS_GUARDA)
+    from . import agente
+
+    # LGPD: as conversas com o SDR Core (o agente do balão) ficam 90 dias
+    with _sem_parar(erros, "conversas do agente (LGPD)"), sessao() as db:
+        apagadas = agente.apagar_antigas(db)
+        if apagadas:
+            log.info("SDR Core: %s conversas com mais de %s dias apagadas", apagadas, agente.DIAS_GUARDA)
     # 15/12/2026: a frase de saída sai do que estava guardado na publicação; se lá falhou, tenta aqui (feito, só lê)
     with _sem_parar(erros, "frase de saída dos textos guardados"):
         banco.tirar_frase_de_saida_se_faltar()

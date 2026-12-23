@@ -59,3 +59,11 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   - a montagem da campanha, a busca de empresas e a nota do lead usam as configurações da marca;
   - papel, cadência e modelo da plataforma só mudam fora das marcas. A preparação do banco na publicação confere se as
     linhas deles são mesmo da plataforma.
+- 23/12/2026, a pedido de `<responsável>` ("um balãozinho [...] flutuante [...] para os usuários utilizarem esse agente
+  [...] com a identidade visual de cada marca, além disso, faça um módulo"): o SDR Core entrou no sistema
+  (`docs/ia-sdr.md`):
+  - balão em toda tela da equipe, com o logo, as cores e o nome de cada marca, e a tela Análise > SDR Core;
+  - módulo "SDR Core (o agente do balão)" em cada marca (já vem ligado), permissões próprias e o jeito dele por marca;
+  - opções prontas sem IA; perguntas escritas com uma chave da Anthropic só dele, limites por marca e por pessoa e o
+    gasto estimado na tela. A IA do resto do sistema continua desligada em produção;
+  - no celular, tabela larga passou a rolar dentro do cartão: a página ficava mais larga que a tela.

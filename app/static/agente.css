@@ -1,0 +1,186 @@
+/* SDR Core: o balão em toda tela da equipe e a tela /agente (templates/_agente.html, static/agente.js; 23/12/2026).
+   Só variáveis (estilo.css, trocadas pela marca de cada AR em app/marca.py): nenhuma cor de marca fica escrita aqui.
+   --azul é a cor principal da marca e já nasce com contraste para letra branca. */
+.ag { position: fixed; right: 20px; bottom: 20px; z-index: 42; display: flex; flex-direction: column; align-items: flex-end;
+      gap: 12px; pointer-events: none; }  /* 42: acima dos avisos presos (40) e abaixo do menu de cima (45) */
+.ag > * { pointer-events: auto; }
+.ag > .ag-convite, .ag-convite .ag-pilulas { pointer-events: none; }  /* o vazio em volta do convite não segura o clique */
+.ag-convite button { pointer-events: auto; }
+.ag button { font: inherit; cursor: pointer; }
+.ag :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+
+/* ---------- o botão redondo ---------- */
+.ag-botao { position: relative; width: 60px; height: 60px; border: 0; border-radius: 50%; background: var(--azul); color: #fff;
+            display: grid; place-items: center; box-shadow: 0 6px 20px rgba(16, 24, 40, .28); transition: background .15s, transform .15s; }
+.ag-botao:hover { background: var(--azul-escuro); transform: translateY(-1px); }
+.ag-botao svg { width: 30px; height: 30px; }
+.ag-botao .ag-seta, .ag-aberto .ag-botao .ag-balao { display: none; }
+.ag-aberto .ag-botao .ag-seta { display: block; }
+.ag-selo { position: absolute; top: -3px; right: -3px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
+           border: 2px solid #fff; background: #e5484d; color: #fff; font-size: .72rem; font-weight: 700; line-height: 18px; }
+
+/* ---------- o convite: a saudação e duas opções ---------- */
+.ag-convite { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; max-width: 300px;
+              padding-top: 32px; animation: ag-subir .25s ease-out; }
+.ag-dispensar { position: absolute; top: 0; right: 0; width: 26px; height: 26px; padding: 6px; border: 0; border-radius: 50%;
+                background: #fff; color: var(--suave); box-shadow: 0 2px 8px rgba(16, 24, 40, .2); }
+.ag-dispensar svg { display: block; width: 14px; height: 14px; }
+.ag-dispensar:hover { color: var(--texto); }
+.ag-saudacao { padding: 14px 18px; border: 0; border-radius: 16px; background: #fff; color: var(--texto); text-align: left;
+               line-height: 1.4; box-shadow: 0 6px 24px rgba(16, 24, 40, .18); }
+.ag-pilulas { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.ag-pilula { max-width: 100%; padding: 8px 15px; border: 1.5px solid var(--azul); border-radius: 999px; background: #fff;
+             color: var(--azul); font-weight: 600; font-size: .86rem; line-height: 1.3; text-align: left; }
+.ag-pilula:hover { background: var(--azul); color: #fff; }
+
+/* ---------- o painel ---------- */
+.ag-painel { position: relative; display: flex; flex-direction: column; width: 376px; max-width: calc(100vw - 40px); overflow: hidden;
+             height: min(620px, calc(100vh - var(--altura-topo, 0px) - 112px)); min-height: 320px; border-radius: 20px;
+             background: #fff; box-shadow: 0 12px 40px rgba(16, 24, 40, .26); }
+.ag-surgindo .ag-painel { animation: ag-subir .2s ease-out; }
+.ag-topo { position: relative; flex: none; display: flex; align-items: center; gap: 2px; min-height: 60px; padding: 8px 10px;
+           background: var(--azul); color: #fff; }
+.ag-quem { flex: 1; min-width: 0; padding: 0 8px; line-height: 1.25; }
+.ag-quem b, .ag-quem small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-quem b { font-size: 1.05rem; }
+.ag-quem small { color: rgba(255, 255, 255, .85); font-size: .78rem; }
+.ag-icone { flex: none; width: 38px; height: 38px; padding: 8px; border: 0; border-radius: 10px; background: none; color: #fff; }
+.ag-icone:hover, .ag-icone[aria-expanded="true"] { background: rgba(255, 255, 255, .18); }
+.ag-icone svg { display: block; width: 22px; height: 22px; }
+.ag-topo > :focus-visible { outline-color: #fff; outline-offset: -2px; }
+.ag-menu { position: absolute; top: calc(100% - 4px); right: 12px; z-index: 2; min-width: 210px; padding: 6px; border-radius: 12px;
+           background: #fff; box-shadow: 0 8px 28px rgba(16, 24, 40, .24); }
+.ag-menu > * { display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 8px; background: none; color: var(--texto);
+               text-align: left; text-decoration: none; }
+.ag-menu > *:hover { background: var(--azul-claro); text-decoration: none; }
+
+/* ---------- as mensagens ---------- */
+.ag-corpo { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 14px;
+            display: flex; flex-direction: column; gap: 14px; outline: 0; }
+.ag-corpo > :first-child { margin-top: auto; }  /* conversa curta fica embaixo, perto de onde se escreve */
+.ag-msg { max-width: 100%; }
+.ag-bolha { padding: 10px 14px; border-radius: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.ag-dele { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 4px 8px; align-self: flex-start; padding-right: 18px; }
+.ag-dele .ag-nome { grid-column: 2; padding-left: 4px; color: var(--suave); font-size: .76rem; }
+.ag-dele .ag-bolha { justify-self: start; max-width: 100%; border-top-left-radius: 5px; background: var(--azul); color: #fff; }
+.ag-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: var(--azul);
+             color: #fff; font-size: .72rem; font-weight: 700; letter-spacing: .02em; }
+.ag-avatar img { width: 22px; height: 22px; object-fit: contain; }
+.ag-minha { align-self: flex-end; max-width: 86%; }
+.ag-minha .ag-bolha { border-bottom-right-radius: 5px; background: var(--azul-claro); color: var(--texto); white-space: pre-wrap; }
+.ag-bolha > * { margin: 0 0 8px; }
+.ag-bolha > :last-child { margin-bottom: 0; }
+.ag-bolha ul, .ag-bolha ol { padding-left: 20px; }
+.ag-bolha li { margin: 3px 0; }
+.ag-dele .ag-bolha a { color: #fff; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.ag-dele.ag-com-erro .ag-bolha { background: var(--erro-claro); color: var(--erro); }
+.ag-de-novo { display: block; padding: 6px 13px; border: 1px solid currentColor; border-radius: 999px; background: #fff;
+              color: var(--erro); font-weight: 600; font-size: .84rem; }
+.ag-recado { align-self: center; margin: 0; padding: 8px 14px; border-radius: 10px; background: var(--alerta-claro); color: #8a5a10;
+             font-size: .84rem; text-align: center; }
+.ag-recado .ag-de-novo { margin: 8px auto 2px; color: inherit; }
+.ag-corpo > .ag-pilulas { align-self: flex-end; max-width: 90%; }
+
+/* esperando a resposta */
+.ag-pensando .ag-bolha { display: flex; align-items: center; gap: 10px; }
+.ag-pensando .ag-bolha > * { margin: 0; }
+.ag-pontos { display: inline-flex; gap: 4px; }
+.ag-pontos i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: ag-pular 1.2s infinite ease-in-out; }
+.ag-pontos i:nth-child(2) { animation-delay: .15s; }
+.ag-pontos i:nth-child(3) { animation-delay: .3s; }
+.ag-andamento { font-size: .86rem; opacity: .9; }
+
+/* mensagem pronta para o lead: copiar e colar */
+.ag-pronta { border-radius: 12px; overflow: hidden; background: #fff; color: var(--texto); }
+.ag-pronta-topo { display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 12px; border-bottom: 1px solid var(--borda); }
+.ag-pronta-topo b { flex: 1; font-size: .8rem; }
+.ag-copiar { padding: 4px 11px; border: 1px solid var(--azul); border-radius: 999px; background: #fff; color: var(--azul); font-weight: 600;
+             font-size: .78rem; white-space: nowrap; }
+.ag-copiar:hover { background: var(--azul-claro); }
+.ag-pronta-texto { padding: 8px 12px 11px; white-space: pre-wrap; }
+
+/* ---------- escrever ---------- */
+.ag-escrever { flex: none; display: flex; align-items: flex-end; gap: 8px; margin: 0; padding: 10px 12px; box-shadow: 0 -4px 16px rgba(16, 24, 40, .07); }
+.ag-escrever textarea { flex: 1; min-width: 0; height: 40px; min-height: 40px; max-height: 120px; padding: 9px 12px; border: 1px solid transparent;
+                        border-radius: 12px; resize: none; line-height: 1.45; background: #fff; }
+.ag-escrever textarea:focus { outline: 0; border-color: var(--azul); }
+.ag-escrever textarea:disabled { background: var(--fundo); font-size: .84rem; }
+.ag-escrever button { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--azul); color: #fff;
+                      display: grid; place-items: center; }
+.ag-escrever button:hover { background: var(--azul-escuro); }
+.ag-escrever button:disabled { background: var(--borda); cursor: default; }
+.ag-escrever button svg { width: 18px; height: 18px; margin-left: 2px; }
+.ag-rodape { flex: none; margin: 0; padding: 0 12px 9px; color: var(--suave); font-size: .72rem; text-align: center; }
+
+/* ---------- a lista de conversas ---------- */
+.ag-lista { display: none; flex: 1; min-height: 0; overflow-y: auto; padding: 12px; }
+.ag-com-lista .ag-lista { display: block; }
+.ag-com-lista .ag-corpo, .ag-com-lista .ag-escrever, .ag-com-lista .ag-rodape { display: none; }
+.ag-lista button { width: 100%; border: 0; border-radius: 10px; background: none; color: var(--texto); text-align: left; }
+.ag-lista .ag-nova { margin-bottom: 8px; padding: 10px 14px; border: 1.5px solid var(--azul); color: var(--azul); font-weight: 600; text-align: center; }
+.ag-conversa { display: flex; align-items: baseline; gap: 10px; padding: 10px 12px; }
+.ag-conversa span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-conversa small { flex: none; color: var(--suave); }
+.ag-lista button:hover, .ag-conversa.atual { background: var(--azul-claro); }
+.ag-conversa.atual { font-weight: 600; }
+.ag-vazia { padding: 10px 12px; color: var(--suave); font-size: .86rem; }
+
+/* ---------- a tela /agente: a mesma conversa, com a lista ao lado ---------- */
+.ag-na-pagina { position: static; display: block; padding: 0; overflow: hidden; pointer-events: auto; }
+.ag-na-pagina .ag-painel { width: 100%; max-width: none; height: calc(100vh - var(--altura-topo, 0px) - 190px); min-height: 440px;
+                           border-radius: 0; box-shadow: none; }
+@media (min-width: 900px) {
+  .ag-na-pagina .ag-painel { display: grid; grid-template-columns: 270px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .ag-na-pagina .ag-topo { grid-column: 1 / -1; }
+  .ag-na-pagina .ag-ver-lista { display: none; }
+  .ag-na-pagina .ag-lista { display: block; grid-area: 2 / 1 / 5 / 2; border-right: 1px solid var(--borda); }
+  .ag-na-pagina .ag-corpo { display: flex; grid-area: 2 / 2; padding: 20px max(24px, calc((100% - 760px) / 2)); }
+  .ag-na-pagina .ag-escrever { display: flex; grid-area: 3 / 2; padding: 12px max(24px, calc((100% - 760px) / 2)); }
+  .ag-na-pagina .ag-rodape { display: block; grid-area: 4 / 2; }
+}
+.ag-configurar > summary { cursor: pointer; }
+.ag-configurar > summary span { float: right; padding-left: 16px; }
+.ag-configurar[open] > summary { margin-bottom: 16px; }
+.ag-dois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }
+
+/* ---------- o resto da tela dá lugar ao balão ---------- */
+.com-agente .conteudo { padding-bottom: 100px; }     /* o fim da página rola até ficar acima do botão */
+.com-agente .copiado { bottom: 92px; }
+@media (min-width: 761px) {
+  .com-agente .chat-escrever, .com-agente .rodape-conversa { padding-right: 88px; }  /* o botão de enviar */
+  .com-agente:has(.chat) .conteudo { padding-bottom: 48px; }                         /* Conversas cabe na janela */
+}
+/* com a conversa aberta, a tela dá lugar a ela: nenhum botão fica por baixo (nas janelas menores ela não reabre sozinha) */
+@media screen and (min-width: 1200px) and (min-height: 501px) {
+  body:has(.ag-aberto) .conteudo { padding-right: max(28px, calc(420px - max(0px, (100vw - 1360px) / 2))); }
+  body:has(.ag-aberto) :is(.chat-escrever, .rodape-conversa) { padding-right: 14px; }
+}
+
+@media (max-width: 760px), (max-height: 500px) {
+  .ag { right: 14px; bottom: 14px; }
+  .ag-botao { width: 54px; height: 54px; }
+  .ag-botao svg { width: 27px; height: 27px; }
+  .ag-no-chat:not(.ag-aberto) { display: none; }     /* Conversas: o canto é do botão de enviar */
+  .com-agente .barra-salvar { padding-right: 62px; } /* Configurações: a frase ao lado do "Salvar alterações" */
+  .ag-aberto { inset: 0; z-index: 60; gap: 0; }
+  .ag-aberto .ag-botao { display: none; }            /* fecha no × de cima */
+  .ag-aberto .ag-painel { width: 100%; max-width: none; height: 100dvh; min-height: 0; border-radius: 0; animation: none; }
+  .ag-escrever textarea { font-size: 16px; }         /* menor que isso, o iPhone dá zoom ao tocar */
+  .ag-rodape { padding-bottom: max(9px, env(safe-area-inset-bottom)); }
+  .ag-dois { grid-template-columns: 1fr; }
+  body:has(.ag-aberto) { overflow: hidden; }
+}
+@media print {  /* o balão não sai no papel; a conversa da tela do agente sai inteira */
+  .ag:not(.ag-na-pagina), .ag-topo, .ag-lista, .ag-escrever, .ag-pilulas, .ag-copiar { display: none !important; }
+  .com-agente .conteudo { padding-bottom: 0; }
+  .ag-na-pagina .ag-painel { display: block; height: auto; }
+  .ag-corpo { overflow: visible; }
+  .ag-avatar, .ag-dele .ag-bolha, .ag-dele .ag-bolha a { background: none; color: var(--texto); }
+}
+
+@keyframes ag-subir { from { opacity: 0; transform: translateY(10px); } }
+@keyframes ag-pular { 0%, 60%, 100% { transform: none; opacity: .5; } 30% { transform: translateY(-4px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ag-convite, .ag-painel, .ag-pontos i { animation: none; }
+  .ag-botao { transition: none; }
+}

@@ -4,7 +4,7 @@ conversão em parceiro e política de retenção (LGPD)."""
 from datetime import date, timedelta
 
 from sqlalchemy import delete, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from . import autorizacao, config, isolamento, score, util
 from .banco import agora, ler_config_int
@@ -309,6 +309,11 @@ def anonimizar(lead: Lead, manter_bloqueio: bool = False) -> None:
     lead.anonimizado = True
     if not manter_bloqueio:
         lead.chave_cnpj = lead.chave_dominio = lead.chave_telefone = lead.chave_whatsapp = lead.chave_email = ""
+    db = object_session(lead)
+    if db is not None and lead.id:
+        from . import agente
+
+        agente.esquecer_lead(db, lead.id)  # as conversas da equipe com o SDR Core que consultaram este lead
 
 
 def apagar_conversas_antigas(db: Session, lote: int = 5000) -> int:

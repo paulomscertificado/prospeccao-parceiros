@@ -44,6 +44,8 @@ pessoa: veja a lista e as regras em [permissoes.md](permissoes.md). Sem a permis
 | `GET /relatorios` · `/relatorios/exportar.{csv|xlsx|pdf}` | A G V | Relatórios |
 | `GET /exportar/{tipo}.{csv|xlsx|pdf}` | A G V | tipo = leads, parceiros, clientes, vendas, comissoes, vencimentos |
 | `GET/POST /ia` | A G V | IA Comercial (`?pergunta=codigo` para as perguntas prontas) |
+| `GET /agente` · `POST /agente/configurar` | A G V · A | SDR Core, o agente do balão: a conversa em página inteira e o jeito dele na marca (nome, saudação, perguntas prontas, instruções; os limites, só o Admin Master) |
+| `POST /configuracoes/chave-agente` | Admin Master | Chave da IA do SDR Core (`chave`, ou `tirar=1`): salva e testa |
 | `GET /configuracoes` e `POST /configuracoes/...` | A | Geral, score, usuários, integrações, base da Receita, LGPD, logs; `POST /configuracoes/alertas/teste` manda o e-mail de teste dos avisos de problema |
 | `GET /portal`, `/portal/indicar`, `/portal/clientes`, `/portal/vencimentos` | P | Portal do parceiro |
 | `GET /oportunidades` · `POST /oportunidades/{id}/descartar` · `/descartar-varias` (os dois exigem `motivo`) · `/{id}/reabrir` · `/{id}/atendida` | A G V | Oportunidades (a equipe toda vê as da AR): `?ver=` novas, atendidas, descartadas ou respostas, filtros `periodo`, `temperatura`, `canal`, `classe`, `busca` |
@@ -68,6 +70,18 @@ Vendedor só vê os próprios leads e tarefas (404 nos dos outros).
 | `POST /api/leads/{id}/status` | `{"status": "Interessado", "motivo": ""}` | `{"ok": true, "status", "score", "potencial"}` |
 | `POST /api/mensagens/registrar` | `{"lead_id", "canal", "corpo", "assunto", "tarefa_id"}` | `{"ok": true, "aviso": ""}` ou 409 se opt-out |
 | `GET /api/saude` | — | `{"ok": true}`; 503 `{"ok": false, "erro"}` com o relógio das filas parado há mais de 30 min |
+
+### SDR Core, o agente do balão (`app/rotas/agente.py`)
+
+Quem chama é o `static/agente.js`. Todas exigem `agente.usar`; as de `POST`, também o CSRF (cabeçalho `X-CSRF-Token`). A
+marca é sempre a da sessão. Erro: `{"erro": "texto para a pessoa"}`.
+
+| Rota | Corpo | Resposta |
+|---|---|---|
+| `POST /api/agente/perguntar` | `{"texto", "atalho", "conversa", "pagina", "ar", "no_lugar_de"}` (`atalho` = código de uma opção pronta; `ar` = a marca em que a tela foi aberta, só para comparar; `no_lugar_de` = a resposta que falhou, no "Tentar de novo") | `{"conversa": {"id", "titulo"}, "mensagens": [pergunta, resposta]}`, na hora. A resposta da IA vem com `"situacao": "pensando"`. 409 = outra marca ou pergunta anterior em andamento; 429 = limite do dia ou do mês |
+| `GET /api/agente/mensagens/{id}` | — | `{"id", "papel", "texto", "situacao"}` (`pensando`, `pronta` ou `erro`): o balão pergunta por aqui até ficar pronta |
+| `GET /api/agente/conversas` · `/conversas/{id}` | — | As conversas da pessoa nesta marca · uma delas, com as mensagens |
+| `POST /api/agente/conversas/{id}/apagar` | `{}` | `{"ok": true}` |
 
 ## Webhook do WhatsApp Cloud API
 

@@ -1,0 +1,31 @@
+{# SDR Core, o agente do balão e da tela /agente (app/agente.py; pedido da Maria em 23/12/2026). `agente` vem de web.tela
+   (agente.para_o_balao): é o que o navegador precisa para começar; o resto ele busca em /api/agente (static/agente.js).
+   As cores são as variáveis da marca (app/marca.py): nenhuma fica escrita em static/agente.css. #}
+{% macro icone(d) %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ d }}"/></svg>{% endmacro %}
+
+{% macro painel(agente, marca, na_pagina=false) %}
+{% set nomes = marca.curto.split() %}
+<section class="ag-painel"{% if not na_pagina %} id="ag-painel" role="dialog" hidden{% endif %} aria-label="Conversa com {{ agente.nome }}">
+  <header class="ag-topo">
+    {% if not agente.fora %}<button type="button" class="ag-icone ag-ver-lista" data-ag="lista" aria-label="Suas conversas" title="Suas conversas">{{ icone("M15 5l-7 7 7 7") }}</button>{% endif %}
+    <div class="ag-quem"><b>{{ agente.nome }}</b><small>{{ marca.nome }}</small></div>
+    {% if not agente.fora %}<button type="button" class="ag-icone" data-ag="menu" aria-label="Opções" aria-expanded="false" title="Opções">{{ icone("M5 7h14M5 12h14M5 17h14") }}</button>{% endif %}
+    {% if not na_pagina %}<button type="button" class="ag-icone" data-ag="fechar" aria-label="Fechar" title="Fechar">{{ icone("M6 6l12 12M18 6L6 18") }}</button>{% endif %}
+    <div class="ag-menu" hidden>
+      <button type="button" data-ag="nova">Nova conversa</button>
+      {% if not na_pagina %}<a href="/agente">Abrir em página inteira</a>{% endif %}
+      <button type="button" data-ag="apagar">Apagar esta conversa</button>
+    </div>
+  </header>
+  <div class="ag-lista" aria-label="Suas conversas"></div>
+  <div class="ag-corpo" role="log" aria-live="polite" tabindex="0" aria-label="Mensagens"></div>
+  {% if not agente.fora %}
+  <form class="ag-escrever">
+    <textarea rows="1" aria-label="Sua pergunta" {% if agente.ia %}placeholder="Escreva aqui e aperte Enter…"{% else %}placeholder="Toque numa opção acima" disabled{% endif %}></textarea>
+    <button type="submit" aria-label="Enviar" title="Enviar" disabled><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4l17.4-7.5a1 1 0 0 0 0-1.8L3.4 3.6a1 1 0 0 0-1.4 1.2L4.5 12l-2.5 7.2a1 1 0 0 0 1.4 1.2z"/></svg></button>
+  </form>
+  {% endif %}
+  {% if not agente.fora %}<p class="ag-rodape">{% if agente.ia %}Confira antes de usar. Quem envia ao cliente é você.{% else %}Para perguntas escritas, falta ligar a IA.{% endif %}</p>{% endif %}
+  <template class="ag-modelo-avatar"><span class="ag-avatar" aria-hidden="true">{% if marca.logo_url and not marca.logo_largo %}<img src="{{ marca.logo_url }}" alt="">{% else %}{{ (nomes[0][:1] ~ nomes[1][:1] if nomes|length > 1 else marca.curto[:2])|upper }}{% endif %}</span></template>
+</section>
+{% endmacro %}

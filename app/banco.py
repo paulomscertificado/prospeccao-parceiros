@@ -102,17 +102,22 @@ CHAVES_DA_AR = frozenset({
     # Empresas novas: só os textos das "Mensagens de venda" (22/12/2026), para cada marca ter os seus. O resto da tela
     # (busca diária, dono, estados, canais e a chave da CNPJá) continua da plataforma
     "novas_mensagens",
+    # SDR Core, o agente do balão (23/12/2026): o jeito dele em cada marca e quanto ela pode perguntar. O nome, a
+    # saudação, as respostas rápidas e as instruções só valem com o valor próprio da marca (agente.ajustes_da_marca)
+    "agente_nome", "agente_saudacao", "agente_atalhos", "agente_instrucoes", "agente_limite_mes", "agente_limite_dia",
     # módulos (autorizacao.MODULOS): cada AR tem os seus, mas só o Admin Master liga e desliga (Fase 3). Todo módulo
     # novo entra aqui E em CHAVES_SO_MASTER (testes/test_modulos_por_ar.py confere): fora daqui, o Painel master
     # gravava na plataforma e ligar/desligar em uma AR valia para todas (a Assertiva, até 19/11/2026)
     "mostrar_vendas", "mostrar_agenda", "modulo_campanhas", "modulo_prospeccao", "modulo_conversas",
-    "modulo_ia_comercial", "modulo_portal", "modulo_email_html", "modulo_assertiva", "modulo_api_oficial"})
+    "modulo_ia_comercial", "modulo_portal", "modulo_email_html", "modulo_assertiva", "modulo_api_oficial",
+    "modulo_agente"})
 # Fase 5: o que fala da empresa. Sem valor próprio da AR, vem da marca dela (marca.config_da_marca), nunca da
 # plataforma: até a Fase 5 os valores da plataforma eram os textos da MS (que passaram para a AR MS, marca.garantir)
 CHAVES_DA_MARCA = frozenset({"empresa_nome", "link_parceria", "programa_parceria", "whatsapp_convite"})
 CHAVES_SO_MASTER = frozenset({"mostrar_vendas", "mostrar_agenda", "modulo_campanhas", "modulo_prospeccao",
                               "modulo_conversas", "modulo_ia_comercial", "modulo_portal", "modulo_email_html",
-                              "modulo_assertiva", "modulo_api_oficial"})
+                              "modulo_assertiva", "modulo_api_oficial", "modulo_agente",
+                              "agente_limite_mes", "agente_limite_dia"})  # cada pergunta livre é paga
 
 
 def _ar_da_config(db: Session) -> int | None:

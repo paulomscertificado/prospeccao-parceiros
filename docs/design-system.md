@@ -49,6 +49,30 @@ as cores, a fonte e o logo de cada uma; nenhuma cor de marca fica escrita no CSS
   gaveta (`.menu.aberto`), com a pessoa em cima e todos os grupos e telas empilhados.
 - Conteúdo com até 1360 px de largura, centralizado. Cartões e indicadores com cantos de 14 px, botões de 10 px.
 
+## Balão do SDR Core (23/12/2026)
+
+Pedido de `<responsável>`, com duas fotos de um balão de atendimento: "um balãozinho [...] flutuante [...] com a
+identidade visual de cada marca". `templates/_agente_balao.html` (fim de `base.html`), `_agente.html` (a conversa,
+também da tela `/agente`), `static/agente.css` e `static/agente.js`.
+
+- **Só variáveis da marca**, nenhuma cor escrita: `--azul` (o botão, o alto do painel, as falas dele e as pílulas),
+  `--azul-claro` (as falas da pessoa) e `--fonte`. `--azul` já nasce com contraste para letra branca. O avatar é o logo
+  da marca ou, com logo largo ou sem logo, as iniciais do nome curto.
+- **Fechado:** botão redondo de 60 px no canto de baixo à direita. Até a pessoa abrir ou dispensar o balão pela primeira
+  vez, aparece o convite: a saudação e duas opções, com o "1" no botão. Depois, o "1" só volta quando uma resposta chega
+  com o balão fechado.
+- **Aberto:** painel de 376 px, com ‹ (as conversas), o nome do agente e da marca, ≡ (nova conversa, página inteira,
+  apagar) e ×. **A partir de 1200 px a página abre espaço para ele** (`body:has(.ag-aberto) .conteudo`): nenhum botão
+  fica por baixo, e ele continua aberto ao trocar de tela, na mesma aba. Na janela menor ele cobre a tela e, por isso,
+  fecha ao trocar de tela. A conversa e o texto ainda não mandado ficam guardados nos dois casos.
+- **Celular (até 760 px de largura ou, deitado, 500 de altura):** aberto, cobre a tela inteira; não há convite; em
+  Conversas o botão some, porque o canto é do "enviar". Página mais larga que a tela empurra o botão para fora: por isso
+  `.cartao:has(> table)` rola para o lado.
+- **Tela que se atualiza sozinha** (campanha sendo montada, busca, API Oficial): use `atualizarTela()` (`app.js`) no
+  lugar de `location.reload()`. Ela espera quem está lendo ou escrevendo no balão.
+- `z-index` 42: acima dos avisos presos no pé da página e abaixo do menu. O pé de toda página tem 100 px livres
+  (`.com-agente .conteudo`), para o balão não cobrir o último botão (48 px em Conversas, que cabe na janela).
+
 ## Cores
 
 Identidade do **Portfólio MS 2026** (`Portfolio MS 2026.pdf`): azul-marinho, verde e branco; logotipo branco em

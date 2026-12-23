@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% import "_agente.html" as ag %}
+{% block titulo %}{{ agente.nome }}{% endblock %}
+{% block conteudo %}
+<div class="cabecalho"><div><h1>{{ agente.nome }}</h1>
+  <p class="suave">Ajuda a equipe {{ marca.frase('de') }} com campanhas, mensagens, leads e prioridades do dia. Ele só lê o que você já vê no sistema, e só você vê as suas conversas{% if dias_guarda %} (saem sozinhas depois de {{ dias_guarda }} dias){% endif %}.</p></div></div>
+<div class="cartao ag ag-na-pagina" id="agente-pagina">{{ ag.painel(agente, marca, true) }}</div>
+
+{% if ajustes is defined %}
+<details class="cartao ag-configurar" id="configurar"><summary><b>Configurar o agente {{ marca.frase('de') }}</b>
+  <span class="suave pequeno">Este mês: {{ usadas }} de {{ por_mes }} perguntas para a IA{% if custo is not none %} · custo estimado US$ {{ ('%.2f'|format(custo))|replace('.', ',') }}{% endif %}</span></summary>
+  {% if not agente.ia %}<p class="aviso aviso-info">As opções prontas já funcionam. Para ele responder perguntas escritas, falta ligar a IA: {% if usuario.master %}<a href="/configuracoes?aba=integracoes#chave-agente">cole a chave dela em Configurações &gt; Integrações</a>{% else %}quem liga é o administrador da plataforma{% endif %}.</p>{% endif %}
+  <form method="post" action="/agente/configurar">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ agente.ar }}">
+    <div class="config-campos">
+      <div class="config-campo"><label for="ag-nome">Nome do agente</label>
+        <input type="text" id="ag-nome" name="nome" maxlength="24" value="{{ ajustes.nome if ajustes.nome != nome_padrao }}" placeholder="{{ nome_padrao }}"></div>
+      <div class="config-campo"><label for="ag-saudacao">Saudação do balão</label>
+        <input type="text" id="ag-saudacao" name="saudacao" maxlength="160" value="{{ ajustes.saudacao }}" placeholder="👋 Oi! Como posso ajudar?"></div>
+      <div class="config-campo largo"><label id="ag-atalhos">Perguntas prontas da marca (até {{ quantos_atalhos }})</label>
+        <div class="ag-dois">{% for i in range(quantos_atalhos) %}<input type="text" name="atalho" maxlength="80" aria-labelledby="ag-atalhos" value="{{ ajustes.atalhos[i] if i < ajustes.atalhos|length }}"{% if i == 0 %} placeholder="Ex.: Como responder &quot;está caro&quot;?"{% endif %}>{% endfor %}</div>
+        <p class="ajuda">Aparecem no balão com as opções do sistema, para um clique só. Quem responde é a IA.</p></div>
+      <div class="config-campo largo"><label for="ag-instrucoes">O que ele precisa saber da marca</label>
+        <textarea id="ag-instrucoes" name="instrucoes" rows="7" maxlength="{{ letras_das_instrucoes }}" placeholder="Ex.: jeito de falar, diferenciais, o que pode e o que não pode prometer, quem cuida de desconto.">{{ ajustes.instrucoes }}</textarea>
+        <p class="ajuda">A equipe toda pode ficar sabendo do que está aqui: não ponha custo, margem, senha nem dado de cliente. Os preços ele busca nos produtos cadastrados, e as respostas prontas, em Configurações.</p></div>
+      {% if custo is not none %}
+      <div class="config-campo"><label for="ag-mes">Perguntas para a IA por mês, na marca toda</label>
+        <input type="number" id="ag-mes" name="limite_mes" min="0" max="100000" value="{{ por_mes }}"></div>
+      <div class="config-campo"><label for="ag-dia">Perguntas para a IA por dia, cada pessoa</label>
+        <input type="number" id="ag-dia" name="limite_dia" min="0" max="100000" value="{{ por_dia }}"></div>
+      {% endif %}
+    </div>
+    <p style="margin:14px 0 0"><button class="btn btn-primario">Salvar</button></p>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

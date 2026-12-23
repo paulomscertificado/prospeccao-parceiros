@@ -25,7 +25,8 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   `migrar_colunas` (coluna nova nasce sozinha). `app/modelos.py`: todas as tabelas. `app/config.py`: padrões e fuso.
 - `app/rotas/`: uma por área: `sdr` (campanhas), `envios`, `fila` (Minha fila), `conversas`, `whatsapp`, `oficial`
   (API oficial), `empresas_novas`, `renovacao`, `leads`, `agenda`, `comercial`, `painel` (dashboard), `admin`
-  (configurações), `master` (Admin Master), `permissoes`, `auth`, `api` (`/api/cron`, `/api/saude`), `portal`, `visuais`.
+  (configurações), `master` (Admin Master), `permissoes`, `auth`, `api` (`/api/cron`, `/api/saude`), `portal`,
+  `visuais`, `agente` (o balão do SDR Core).
 - `app/campanhas.py`: montar e aprovar campanhas, filas automáticas de e-mail e WhatsApp, janela de envio, regras de atraso.
 - `app/cadencias.py` (toques e horários; `ativas_da_marca`: as cadências da plataforma e as da marca);
   `app/vagas.py` e `app/vagas_email.py` (vagas por número e por marca).
@@ -33,6 +34,10 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   e saudação pela hora do envio). Ângulos `humano_*`; a cadência é só da marca (`tenant_id`).
 - `app/rotinas.py`: o relógio (rodada a cada minuto e rotina de hora). `app/trabalhos.py`: tarefas longas em etapas.
 - `app/sdr.py` (IA SDR e envio de WhatsApp), `app/ia.py` (Anthropic), `app/mensagens.py` (limites e registro de envios).
+- SDR Core, o agente do balão (conversa com a equipe, só lê): `app/agente.py` (conversas, limites, a pergunta em segundo
+  plano), `app/agente_ferramentas.py` (o que ele consulta), `app/agente_atalhos.py` (opções prontas, sem IA),
+  `app/agente_instrucoes.py` (o que a IA sabe), `app/agente_ia.py` (Anthropic), `templates/_agente*.html`,
+  `static/agente.js` e `agente.css`. Detalhes em `docs/ia-sdr.md`, "SDR Core".
 - `app/empresas_novas.py` (busca na CNPJá), `app/renovacao.py`, `app/feriados.py`, `app/whatsapp_oficial.py` (Meta),
   `app/conexoes.py` (números de WhatsApp), `app/alertas.py` (avisos por e-mail).
 - `app/ars.py`, `app/isolamento.py`, `app/marca.py`: white label (marcas = AR). `app/autorizacao.py`: permissões.
@@ -41,7 +46,7 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   e-mail do "Outro provedor"): só os da internet, conferidos no DNS (`rede.host_publico`; `event_hooks=rede.SO_INTERNET`
   nos `httpx`, que confere também cada redirecionamento).
 - `app/templates/` e `app/static/`: telas Jinja2, CSS e JS.
-- `testes/`: pytest (cerca de 110 arquivos); `conftest.py` cria um banco SQLite temporário.
+- `testes/`: pytest (cerca de 140 arquivos); `conftest.py` cria um banco SQLite temporário.
 - `servidor/`: instalação e rotinas do servidor (`instalar_servidor.sh`, `instalar_sistema.sh`, unidades systemd,
   `Caddyfile.modelo`, `ms_manutencao.py`, `aviso_google.gs`) e os roteiros que o computador chama por `ssh -t`
   (`redefinir_senha.sh`, `restaurar_backup.sh`, `dados_da_marca.sh`; os dois últimos pelo `com_configuracoes.py`);
@@ -51,8 +56,9 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - `docs/`: `migracao-hostinger.md` (servidor e publicação), `manutencao-servidor.md`, `arquitetura.md`,
   `white-label.md`, `ia-sdr.md`, `renovacao.md`, `whatsapp-oficial.md`, `permissoes.md`, `historico.md`.
 - `.claude/agents/sdr-core.md`: o SDR Core, agente comercial do Claude Code (só lê): escreve campanhas, mensagens e
-  respostas para uma marca por vez ("use o sdr-core para o Grupo Certy..."). Não é a IA SDR do sistema (`app/sdr.py`).
-  Mudou uma tela, regra ou cadência que a seção 12 dele cita? Mude nele junto.
+  respostas para uma marca por vez ("use o sdr-core para o Grupo Certy..."). Não é a IA SDR do sistema (`app/sdr.py`). O
+  mesmo agente dentro do sistema é o do balão. Mudou uma tela, regra ou cadência que a seção 12 dele cita? Mude nele e
+  em `INSTRUCOES` (`app/agente_instrucoes.py`) junto.
 - Raiz: `.bat`/`.py` de uso no computador (instalar, iniciar, testar, backup, importar...); `api/index.py` e
   `vercel.json` (a Vercel só redireciona o endereço antigo); `.github/workflows/vigia.yml`; `docker-compose.yml` (forma
   alternativa de instalar, que a produção não usa).
@@ -76,6 +82,10 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   `campanhas.guardar_atraso`); filtros Atrasados | Hoje | Amanhã | Próximos dias sem repetir.
 - Telas: Envios (enviados, próximos, regras), Minha fila, Conversas, Oportunidades, Empresas novas, Renovação,
   Campanhas, Configurações e Painel master (Admin Master: a plataforma e as marcas).
+- Balão do SDR Core (`base.html`, em toda tela da equipe; tela `/agente`): a opção pronta é respondida por regras; a
+  pergunta escrita volta "pensando", uma thread conversa com a IA e o balão pergunta até ficar pronta. Marca da sessão,
+  permissão e alcance conferidos em cada consulta. Módulo `modulo_agente` (Painel master), permissões `agente.usar` e
+  `agente.configurar`, limites `agente_limite_mes` e `agente_limite_dia` por marca.
 - White label: cada marca (AR, tabela `tenants`) tem configurações próprias (`configuracoes_ar`) e visual
   (`marcas_ar`); o filtro por marca nas consultas é automático (`isolamento.py`).
 
@@ -91,6 +101,8 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - `parceiros`, `clientes`, `produtos`, `vendas` (`certificado_anterior_id` = o certificado que a venda de renovação
   renovou), `certificados` (Renovação), `cadencias`/`passos_cadencia`, `logs` (auditoria), `notificacoes`,
   `base_conhecimento` (respostas da IA).
+- `agente_conversas`/`agente_mensagens` (conversas de cada pessoa com o SDR Core, 90 dias) e `agente_uso` (perguntas e
+  gasto por pessoa e dia).
 
 ## Integrações
 - WhatsApp Leads (mesmo servidor), pela ponte: `app/integracoes/whatsapp_leads.py` e as rotas `/api/ponte/*` de
@@ -109,7 +121,8 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - Assinador MS (mesmo servidor): `app/alertas.py` confere o `/ready` da API de licenças; o `servidor/Caddyfile.modelo`
   importa o `assinaturas.caddy` do Assinador; o `servidor/pc/baixar_copias.py` traz também as cópias das licenças.
 - Meta (`app/whatsapp_oficial.py`, webhook em `app/rotas/api.py`), e-mail (`app/integracoes/email_smtp`, `email_imap`,
-  `dns_email`), Anthropic (`app/ia.py`) e CNPJá (`app/empresas_novas.py`).
+  `dns_email`), Anthropic (`app/ia.py`; o balão, `app/agente_ia.py`, com a chave só dele `AGENTE_API_KEY`, colada em
+  Configurações > Integrações: em produção a IA do resto do sistema está desligada) e CNPJá (`app/empresas_novas.py`).
 
 ## Servidor e rotinas
 - VPS da Hostinger (Ubuntu): PostgreSQL local, Caddy (HTTPS), serviço `prospeccao` (uvicorn). Endereço e detalhes em
@@ -160,6 +173,9 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - As filas e as vagas leem `Tarefa.data`/`hora`; `vagas.replanejar` regrava data e hora dos atrasados de hora em hora.
 - O planejador de vagas conta pelo ritmo (6 por hora no horário de envio), não pelos limites por dia do número (total e
   contatos frios) nem pelo da campanha, que a fila respeita: o que passa disso sobra para o dia seguinte.
+- Consulta nova para o SDR Core: em `agente_ferramentas.py`, com a permissão da tela que mostra o dado, `_da_marca` em
+  toda consulta e `limpo` em todo texto livre (telefone, e-mail e CPF não vão para a IA). Nada de data ou nome em
+  `INSTRUCOES`: o que muda a cada pergunta desfaz o cache e encarece.
 - Mudou a ponte com o WhatsApp Leads? Mude o lado de lá junto (`../whatsapp-leads/app/ponte_nuvem.py` e
   `app/integracao.py`).
 - Commits em português: título "Área: resumo", depois o pedido com a data e a lista do que mudou.

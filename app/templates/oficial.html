@@ -153,12 +153,12 @@
     // a conversa aberta: o aviso de mensagem nova (static/notificacoes.js) não toca para ela com a tela à vista
     window.conversaAberta = {{ ({'tipo': 'oficial', 'telefone': chave} if chave else none)|tojson }};
     document.addEventListener('novidades', function (e) {  // chegou mensagem no número oficial: atualiza já
-      if (((e.detail || {}).novas || []).some(function (n) { return n.tipo === 'oficial'; })) window.location.reload();
+      if (((e.detail || {}).novas || []).some(function (n) { return n.tipo === 'oficial'; })) atualizarTela();
     });
     setInterval(function () {
       if (document.visibilityState !== 'visible') return;
       fetch('/oficial/marca', {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) { if (d && d.marca !== marca) window.location.reload(); }).catch(function () {});
+        .then(function (d) { if (d && d.marca !== marca) atualizarTela(); }).catch(function () {});
     }, 20000);
   })();
 </script>

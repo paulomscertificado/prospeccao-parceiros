@@ -158,6 +158,11 @@ CATALOGO = [
               padrao="G"),
 
     Permissao("ia.usar", "IA", "Usar a IA Comercial", modulo="ia_comercial", padrao="E"),
+    # SDR Core (23/12/2026, pedido da Maria): o agente do balão que fica em todas as telas. Ele só mostra a cada pessoa o
+    # que ela já vê nas telas (app/agente_ferramentas.py), então a equipe toda pode usar
+    Permissao("agente.usar", "IA", "Usar o SDR Core (o agente do balão)", modulo="agente", padrao="E"),
+    Permissao("agente.configurar", "IA", "Configurar o SDR Core (nome, saudação e instruções da marca)",
+              modulo="agente", padrao="A"),
 
     Permissao("configuracoes.ver", "Administração", "Ver as Configurações", padrao="A"),
     Permissao("configuracoes.alterar", "Administração", "Alterar configurações, e-mail principal e base da Receita",
@@ -179,6 +184,7 @@ MODULOS = {
     "conversas": ("Conversas de WhatsApp", "modulo_conversas"),
     "api_oficial": ("Conversas da API oficial do WhatsApp", "modulo_api_oficial"),
     "ia_comercial": ("IA Comercial", "modulo_ia_comercial"),
+    "agente": ("SDR Core (o agente do balão)", "modulo_agente"),
     "portal": ("Portal do parceiro", "modulo_portal"),
     # sem permissões ligadas: só decide se o 2º e-mail em diante sai em HTML com a marca (visual.html_da_marca_ligado)
     "email_html": ("E-mail em HTML com a marca", "modulo_email_html"),
