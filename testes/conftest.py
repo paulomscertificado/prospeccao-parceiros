@@ -68,15 +68,26 @@ def ligar_modulos(*modulos: str, ligado: bool = True):
             gravar_config(db, autorizacao.MODULOS[m][1], "1" if ligado else "0")
 
 
+def config_da_ms(db) -> int:
+    """Liga a sessão à configuração da MS: a da Renovação e a das Empresas novas são de cada marca, e o Admin Master fora
+    delas (o `cliente` dos testes) mexe na da MS. Devolve a marca."""
+    from app import marca
+    from app.banco import usar_config_da_ar
+
+    ms = marca.ar_padrao(db)
+    usar_config_da_ar(db, ms)
+    return ms
+
+
 @pytest.fixture()
 def csrf(cliente):
     return csrf_de(cliente.get("/minha-conta").text)
 
 
-# Desde 24/11/2026 toda a Renovação é de cada marca: o que um teste salva pela tela (quadro 4, textos, importação) fica
-# na AR MS ou no Grupo Certy. Antes ficava na plataforma, e cada teste limpava o dele; agora, depois de cada teste,
-# as marcas voltam a usar o da plataforma (o dono, o número, a API oficial, o calendário e a arte já eram de cada marca
-# antes e os testes deles cuidam disso).
+# Desde 24/11/2026 toda a Renovação é de cada marca, e desde 23/12/2026 as Empresas novas também: o que um teste salva
+# pela tela (quadro 4, textos, importação, busca diária) fica na AR MS ou no Grupo Certy. Antes ficava na plataforma, e
+# cada teste limpava o dele; agora, depois de cada teste, as marcas ficam sem nada gravado delas (na Renovação, o dono, o
+# número, a API oficial, o calendário e a arte já eram de cada marca antes e os testes deles cuidam disso).
 RENOVACAO_DA_MARCA = ("renov_ativo", "renov_hora", "renov_maximo_dia", "renov_canais", "renov_arte", "renov_email_html",
                       "renov_dias", "renov_hora_inicio", "renov_hora_fim", "renov_feriados", "renov_ativo_desde",
                       "renov_mensagens", "renov_ultima_rodada", "renov_ultimo_resultado", "renov_ultima_importacao",
@@ -84,9 +95,9 @@ RENOVACAO_DA_MARCA = ("renov_ativo", "renov_hora", "renov_maximo_dia", "renov_ca
 
 
 @pytest.fixture(autouse=True)
-def _renovacao_das_marcas_limpa():
+def _configuracao_das_marcas_limpa():
     yield
-    from sqlalchemy import delete
+    from sqlalchemy import delete, or_
     from sqlalchemy.exc import OperationalError, ProgrammingError
 
     from app.banco import sessao
@@ -94,6 +105,7 @@ def _renovacao_das_marcas_limpa():
 
     try:
         with sessao() as db:
-            db.execute(delete(ConfiguracaoAR).where(ConfiguracaoAR.chave.in_(RENOVACAO_DA_MARCA)))
+            db.execute(delete(ConfiguracaoAR).where(or_(ConfiguracaoAR.chave.in_(RENOVACAO_DA_MARCA),
+                                                        ConfiguracaoAR.chave.like("novas_%"))))
     except (OperationalError, ProgrammingError):  # o banco ainda não foi criado (teste que não usa o sistema)
         pass

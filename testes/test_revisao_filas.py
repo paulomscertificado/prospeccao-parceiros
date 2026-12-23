@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app import campanhas, config, empresas_novas, sdr
 from app.banco import agora, gravar_config, sessao
 from app.modelos import Campanha, Lead, Mensagem, Tarefa, Usuario
+from conftest import config_da_ms
 
 
 def _admin(db):
@@ -126,17 +127,17 @@ def test_busca_diaria_com_erro_tenta_no_maximo_3_vezes(cliente, monkeypatch):
     monkeypatch.setattr(empresas_novas, "buscar_e_criar", quebra)
     hoje = date.today()
     with sessao() as db:
+        ms = config_da_ms(db)
         for c, v in [("novas_ativo", "1"), ("novas_hora", "00:00"), ("novas_dono_id", str(_admin(db).id)),
                      ("novas_ultima_busca", ""), ("novas_tentativas", ""),
                      ("novas_ultima_data", (hoje - timedelta(days=4)).isoformat())]:
             gravar_config(db, c, v)
     for _ in range(6):
-        empresas_novas.rodada_diaria()
+        empresas_novas.rodada_diaria(ms)
     assert len(chamadas) == 3
     with sessao() as db:
+        config_da_ms(db)
         assert "amanhã" in empresas_novas.cfg(db, "novas_ultimo_resultado")
-        for c, v in [("novas_ativo", "0"), ("novas_tentativas", ""), ("novas_ultima_busca", "")]:
-            gravar_config(db, c, v)
 
 
 def test_erro_no_meio_da_busca_fica_com_as_paginas_pagas(cliente, monkeypatch):

@@ -6,13 +6,11 @@ from datetime import date, timedelta
 
 from sqlalchemy import select
 
-from sqlalchemy import delete
-
 from app import autorizacao, campanhas, config, empresas_novas, visual
 from app.banco import gravar_config, ler_config, sessao, usar_config_da_ar
 from app.integracoes import email_smtp
-from app.modelos import Campanha, Configuracao, Lead, Tarefa, Tenant, Usuario
-from conftest import csrf_de
+from app.modelos import Campanha, Lead, Tarefa, Tenant, Usuario
+from conftest import config_da_ms, csrf_de
 
 TEXTO = ("Olá, Ana!\n\nToque {n}: fale com a gente em https://wa.me/5581999990000.\n\n"
          "Atenciosamente,\nPaulo\nEmpresa Teste")
@@ -181,6 +179,7 @@ def test_botao_do_email_html_so_com_o_modulo_liberado(cliente, monkeypatch):
         cliente.post("/empresas-novas/configurar", data={
             "csrf": csrf_de(novas), "ufs": ["PE"], "canal_whatsapp": "on", "maximo_dia": "10", "hora": "07:30"})
         with sessao() as db:
+            config_da_ms(db)
             assert ler_config(db, "novas_email_html") == "0"
             camp = empresas_novas.criar_campanha(db, [{"empresa": "Nova Botao Html Ltda", "cnpj": "12345678000188",
                                                         "whatsapp": "81975550099", "email": ""}], _admin(db), "teste html")
@@ -189,11 +188,6 @@ def test_botao_do_email_html_so_com_o_modulo_liberado(cliente, monkeypatch):
     finally:
         with sessao() as db:
             _ligar(db, False)
-            # volta ao padrão tudo o que o formulário das Empresas novas gravou
-            for chave in ("novas_email_html", "novas_visual_id", "novas_visual_canais", "novas_visual_toques",
-                          "novas_ativo", "novas_ufs", "novas_canais", "novas_maximo_dia", "novas_hora",
-                          "novas_sem_individual", "novas_dono_id", "novas_excluir_listas"):
-                db.execute(delete(Configuracao).where(Configuracao.chave == chave))
             for c in db.execute(select(Campanha).where(Campanha.nome.like("Campanha Botao Html%"))).scalars():
                 c.status = "cancelada"
 

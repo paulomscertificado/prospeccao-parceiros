@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app import campanhas, config, empresas_novas, sdr
 from app.banco import gravar_config, sessao
 from app.modelos import Campanha, Lead, Tarefa, Trabalho, Usuario
+from conftest import config_da_ms
 
 
 def _registro(cnpj, nome, area="81", numero="91363335", email="contato@novaempresa.com.br", natureza=2062):
@@ -136,20 +137,20 @@ def test_rodada_diaria_respeita_horario_e_roda_uma_vez(cliente, monkeypatch):
                         or {"encontradas": 0, "campanha_id": None})
     hoje = date.today()
     with sessao() as db:
+        ms = config_da_ms(db)
         for c, v in [("novas_ativo", "1"), ("novas_hora", "00:00"), ("novas_dono_id", str(admin_id(db))),
                      ("novas_ultima_busca", ""), ("novas_ultima_data", (hoje - timedelta(days=5)).isoformat())]:
             gravar_config(db, c, v)
-    empresas_novas.rodada_diaria()
-    empresas_novas.rodada_diaria()  # mesma data: não busca de novo
+    empresas_novas.rodada_diaria(ms)
+    empresas_novas.rodada_diaria(ms)  # mesma data: não busca de novo
     # continua do dia seguinte ao último buscado e vai até 2 dias atrás (atraso da Receita)
     assert chamadas == [(hoje - timedelta(days=4), hoje - timedelta(days=2))]
     with sessao() as db:
+        config_da_ms(db)
         assert empresas_novas.cfg(db, "novas_ultima_data") == (hoje - timedelta(days=2)).isoformat()
         gravar_config(db, "novas_ultima_busca", "")
-    empresas_novas.rodada_diaria()  # de novo no mesmo dia (ex.: busca apagada): esses dias já foram, não repete
+    empresas_novas.rodada_diaria(ms)  # de novo no mesmo dia (ex.: busca apagada): esses dias já foram, não repete
     assert len(chamadas) == 1
-    with sessao() as db:
-        gravar_config(db, "novas_ativo", "0")
 
 
 def test_erro_da_api_vira_aviso(cliente, monkeypatch):
@@ -175,9 +176,8 @@ def test_tela_abre_e_salva_configuracao(cliente, monkeypatch):
                                                          "hora": "08:00", "dono_id": str(uid), "canal_email": "on"})
     assert r.status_code in (200, 303)
     with sessao() as db:
+        config_da_ms(db)
         assert empresas_novas.cfg(db, "novas_ufs") == "PE,PB" and empresas_novas.cfg(db, "novas_canais") == "email"
-        gravar_config(db, "novas_ufs", "PE")
-        gravar_config(db, "novas_canais", "whatsapp,email")
 
 
 def test_teste_da_api_com_10_empresas_e_lista_de_exclusao(cliente, monkeypatch):
@@ -204,6 +204,7 @@ def test_teste_da_api_com_10_empresas_e_lista_de_exclusao(cliente, monkeypatch):
         db.add(lista)
         db.flush()
         db.add(bases_importadas.EmpresaBase(base_id=lista.id, cnpj="55555555000101", uf="PE"))
+        config_da_ms(db)
         gravar_config(db, "novas_excluir_listas", "1")
         db.commit()
     pagina = cliente.get("/empresas-novas")
@@ -279,9 +280,8 @@ def test_chave_da_cnpja_em_configuracoes_e_painel_novo(cliente, monkeypatch):
                                                      "maximo_dia": "30", "hora": "07:00", "dono_id": str(uid),
                                                      "canal_email": "on"})
     with sessao() as db:
+        config_da_ms(db)
         assert empresas_novas.cfg(db, "novas_ufs") == "PE,MG"
-        gravar_config(db, "novas_ufs", "PE")
-        gravar_config(db, "novas_canais", "whatsapp,email")
 
 
 

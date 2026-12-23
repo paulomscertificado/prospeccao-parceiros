@@ -8,8 +8,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from .. import autorizacao, empresas_novas, marca, util, vagas, vagas_email
-from ..banco import config_da_ar, gravar_config, gravar_config_da_ar, ler_config_int, obter_db
+from .. import autorizacao, campanhas as _campanhas, conexoes, empresas_novas, marca, util, vagas, vagas_email
+from ..banco import gravar_config, ler_config_int, obter_db, usar_config_da_ar
 from ..modelos import Tarefa, Usuario
 from ..seguranca import exige, registrar_log, verificar_csrf
 from ..web import avisar, tela, voltar
@@ -17,19 +17,22 @@ from ..web import avisar, tela, voltar
 rotas = APIRouter()
 
 
-def _marca_dos_textos(db: Session, request: Request, usuario: Usuario) -> int | None:
-    """A marca dona das "Mensagens de venda" (22/12/2026: cada marca tem as suas): a da tela; o Admin Master fora das
-    marcas mexe nas da MS, como na Renovação (as campanhas que ele monta são dela), nunca nas da plataforma."""
-    return marca.ar_da_tela(request, usuario) or marca.ar_padrao(db)
+def _na_marca_da_tela(db: Session, request: Request, usuario: Usuario) -> int | None:
+    """Cada marca tem a sua configuração e os seus textos (22 e 23/12/2026): lidos e gravados na marca da tela. O Admin
+    Master fora das marcas mexe nos da MS, como na Renovação (as campanhas que ele monta são dela), nunca nos da
+    plataforma. Devolve a marca."""
+    ar = marca.ar_da_tela(request, usuario) or marca.ar_padrao(db)
+    usar_config_da_ar(db, ar)
+    return ar
 
 
-def _aberta_em_outra_marca(request: Request, marca_da_tela: str, ar: int | None) -> bool:
-    """A tela dos textos ficou aberta e a marca mudou: a entrada do Admin Master nela venceu (2 h) ou foi trocada em
-    outra aba. Avisa e não deixa gravar os textos de uma marca por cima dos da outra."""
-    if not marca_da_tela or marca_da_tela == str(ar or ""):
+def _aberta_em_outra_marca(request: Request, db: Session, marca_da_tela, ar: int | None) -> bool:
+    """A tela ficou aberta e a marca mudou: a entrada do Admin Master nela venceu (2 h) ou foi trocada em outra aba.
+    Avisa e não deixa gravar a configuração de uma marca por cima da outra, nem buscar por ela."""
+    if not marca_da_tela or str(marca_da_tela) == str(ar or ""):
         return False
-    avisar(request, "Nada foi mudado: esta tela tinha sido aberta em outra marca. Confira de qual marca são os textos "
-                    "abaixo e faça de novo.", "erro")
+    avisar(request, "Nada foi mudado: esta tela tinha sido aberta em outra marca. Agora ela mostra o que é "
+                    f"{marca.da_ar(db, ar)['frase']('de')}: confira e faça de novo.", "erro")
     return True
 
 
@@ -38,6 +41,7 @@ def tela_empresas_novas(request: Request, usuario: Usuario = Depends(exige("camp
                         db: Session = Depends(obter_db)):
     from .. import visual
 
+    ar = _na_marca_da_tela(db, request, usuario)
     # as campanhas seguem a hierarquia: as da pessoa e as de quem está abaixo (o administrador vê todas)
     campanhas = [c for c in empresas_novas.campanhas_recentes(db) if autorizacao.pode(usuario, "campanhas.ver", c)]
     contagem = dict(db.execute(select(Tarefa.campanha_id, func.count(func.distinct(Tarefa.lead_id)))
@@ -45,25 +49,27 @@ def tela_empresas_novas(request: Request, usuario: Usuario = Depends(exige("camp
                                .group_by(Tarefa.campanha_id)).all()) if campanhas else {}
     usuarios = db.execute(select(Usuario).where(Usuario.ativo.is_(True), Usuario.perfil != "parceiro")
                           .order_by(Usuario.nome)).scalars().all()
-    ar_dos_textos = _marca_dos_textos(db, request, usuario)
-    with config_da_ar(db, ar_dos_textos):
-        mensagens = empresas_novas.mensagens(db)
+    dono, arte = empresas_novas.dono(db), empresas_novas.arte(db)
+    pedir_dono = None if dono else _campanhas.pedir_dono(db, usuario, ar)
+    envia = dono or (None if pedir_dono else usuario)  # o "Buscar agora" sem dono escolhido sai em nome de quem clica
     return tela(request, "empresas_novas.html", {
         "cfg": {c: empresas_novas.cfg(db, c) for c in empresas_novas.PADRAO},
-        "mensagens": mensagens, "marca_dos_textos": marca.da_ar(db, ar_dos_textos), "angulos": empresas_novas.ANGULOS,
+        "mensagens": empresas_novas.mensagens(db), "marca_da_tela": marca.da_ar(db, ar),
+        "angulos": empresas_novas.ANGULOS,
         "tem_chave": bool(empresas_novas.chave_api()), "campanhas": campanhas, "empresas_por_campanha": contagem,
-        "usuarios": usuarios, "dono": empresas_novas.dono(db), "hoje": date.today(),
+        "usuarios": usuarios, "equipe": conexoes.equipe_da_marca(db, ar), "dono": dono, "pedir_dono": pedir_dono,
+        "hoje": date.today(),
         "ontem": date.today() - timedelta(days=1), "buscas": empresas_novas.buscas_recentes(db),
         "limite_teste": empresas_novas.LIMITE_TESTE, "quantidades": empresas_novas.QUANTIDADES_BUSCA,
         "limite_frios": ler_config_int(db, "limite_frios_whatsapp", 0),
-        "visuais": visual.disponiveis(db, "empresas_novas"),
-        "envio": visual.envio_atual(db, util.para_int(empresas_novas.cfg(db, "novas_visual_id")),
-                                    empresas_novas.cfg(db, "novas_visual_canais"),
+        "visuais": [v for v in visual.disponiveis(db, "empresas_novas") if v.tenant_id in (None, ar)],
+        "envio": visual.envio_atual(db, arte.id if arte else None, empresas_novas.cfg(db, "novas_visual_canais"),
                                     empresas_novas.cfg(db, "novas_visual_toques"),
                                     empresas_novas.cfg(db, "novas_email_html") != "0"),
         "email_html_liberado": visual.html_da_marca_ligado(db),
-        "vagas": vagas.para_tela(db, empresas_novas.dono(db)),  # vagas de WhatsApp do número de quem envia (23/11)
-        "vagas_email": vagas_email.para_tela(db, empresas_novas.dono(db)),  # e as de e-mail da marca (25/11/2026)
+        # vagas de WhatsApp do número de quem envia (23/11) e as de e-mail da marca (25/11/2026)
+        "vagas": vagas.para_tela(db, envia, ar=ar) if envia else None,
+        "vagas_email": vagas_email.para_tela(db, envia, ar=ar) if envia else None,
     })
 
 
@@ -82,15 +88,20 @@ def ver_busca(request: Request, busca_id: int, usuario: Usuario = Depends(exige(
     empresas = db.execute(select(EmpresaCnpja).where(EmpresaCnpja.busca_id == busca_id)
                           .order_by(EmpresaCnpja.motivo_fora != "", func.coalesce(EmpresaCnpja.capital, -1).desc(),
                                     EmpresaCnpja.razao_social)).scalars().all()
+    usar_config_da_ar(db, busca.tenant_id)  # a campanha é da marca que buscou, também com a lista aberta fora dela
     return tela(request, "empresas_novas_busca.html", {
         "busca": busca, "empresas": empresas,
+        "pedir_dono": None if empresas_novas.dono(db) else _campanhas.pedir_dono(db, usuario, busca.tenant_id),
         "campanha": db.get(Campanha, busca.campanha_id) if busca.campanha_id else None,
         "quem": db.get(Usuario, busca.usuario_id) if busca.usuario_id else None,
     })
 
 
 @rotas.post("/empresas-novas/testar", dependencies=[Depends(verificar_csrf)])
-def testar_api(request: Request, usuario: Usuario = Depends(exige("campanhas.configurar")), db: Session = Depends(obter_db)):
+def testar_api(request: Request, marca_da_tela: str = Form("", alias="marca"),
+               usuario: Usuario = Depends(exige("campanhas.configurar")), db: Session = Depends(obter_db)):
+    if _aberta_em_outra_marca(request, db, marca_da_tela, _na_marca_da_tela(db, request, usuario)):
+        return voltar("/empresas-novas")
     try:
         r = empresas_novas.testar(db, usuario)
     except empresas_novas.ErroCnpja as erro:
@@ -105,8 +116,8 @@ def testar_api(request: Request, usuario: Usuario = Depends(exige("campanhas.con
 
 
 @rotas.post("/empresas-novas/busca/{busca_id:int}/campanha", dependencies=[Depends(verificar_csrf)])
-def campanha_da_busca(request: Request, busca_id: int, usuario: Usuario = Depends(exige("campanhas.configurar")),
-                      db: Session = Depends(obter_db)):
+def campanha_da_busca(request: Request, busca_id: int, dono_id: str = Form(""),
+                      usuario: Usuario = Depends(exige("campanhas.configurar")), db: Session = Depends(obter_db)):
     from fastapi import HTTPException
 
     from ..modelos import BuscaCnpja
@@ -116,7 +127,12 @@ def campanha_da_busca(request: Request, busca_id: int, usuario: Usuario = Depend
         raise HTTPException(404)
     if busca.campanha_id:
         return voltar(f"/campanhas/{busca.campanha_id}")
-    camp = empresas_novas.criar_campanha_da_busca(db, busca, empresas_novas.dono(db) or usuario)
+    usar_config_da_ar(db, busca.tenant_id)
+    dono, falta = _campanhas.dono_escolhido(db, usuario, busca.tenant_id, dono_id, assina=empresas_novas.dono(db))
+    if falta:
+        avisar(request, falta, "erro")
+        return voltar(f"/empresas-novas/busca/{busca_id}")
+    camp = empresas_novas.criar_campanha_da_busca(db, busca, dono)
     if camp is None:
         avisar(request, "Nenhuma empresa desta lista pode entrar na campanha (todas ficaram de fora).", "erro")
         return voltar(f"/empresas-novas/busca/{busca_id}")
@@ -132,6 +148,9 @@ async def configurar(request: Request, usuario: Usuario = Depends(exige("campanh
     from .. import config
 
     form = await request.form()
+    ar = _na_marca_da_tela(db, request, usuario)
+    if _aberta_em_outra_marca(request, db, form.get("marca"), ar):
+        return voltar("/empresas-novas#configurar")
     # estados marcados (um por caixinha) ou digitados ("PE, PB")
     pedidos = ",".join(str(v) for v in form.getlist("ufs")).replace(";", ",").split(",")
     ufs = ",".join(dict.fromkeys(u for u in (p.strip().upper() for p in pedidos) if u in config.UFS))
@@ -151,7 +170,7 @@ async def configurar(request: Request, usuario: Usuario = Depends(exige("campanh
     maximo = max(1, min(500, util.para_int(form.get("maximo_dia")) or 60))
     hora = str(form.get("hora", "07:30"))[:5] or "07:30"
     dono_id = util.para_int(form.get("dono_id"))
-    if dono_id and not db.get(Usuario, dono_id):
+    if dono_id not in {p.id for p in conexoes.equipe_da_marca(db, ar)}:  # quem assina é da marca
         dono_id = None
     for chave_cfg, valor in [("novas_ativo", "1" if form.get("ativo") else "0"), ("novas_ufs", ufs),
                              ("novas_canais", canais), ("novas_maximo_dia", str(maximo)), ("novas_hora", hora),
@@ -187,8 +206,8 @@ async def salvar_mensagens(request: Request, usuario: Usuario = Depends(exige("c
     from .. import sdr
 
     form = await request.form()
-    ar = _marca_dos_textos(db, request, usuario)
-    if _aberta_em_outra_marca(request, str(form.get("marca") or ""), ar):
+    ar = _na_marca_da_tela(db, request, usuario)
+    if _aberta_em_outra_marca(request, db, form.get("marca"), ar):
         return voltar("/empresas-novas#mensagens")
     novas = {}
     for angulo in empresas_novas.ANGULOS:
@@ -200,7 +219,7 @@ async def salvar_mensagens(request: Request, usuario: Usuario = Depends(exige("c
             avisar(request, "Tire as frases de spam (\"excelente oportunidade\", \"promoção\", \"não perca\"...).", "erro")
             return voltar("/empresas-novas#mensagens")
         novas[angulo] = item
-    gravar_config_da_ar(db, ar, "novas_mensagens", json.dumps(novas, ensure_ascii=False))
+    gravar_config(db, "novas_mensagens", json.dumps(novas, ensure_ascii=False))
     registrar_log(db, usuario, "editou_mensagens_empresas_novas", "configuracao", None, request=request)
     db.commit()
     de_quem = marca.da_ar(db, ar)["frase"]("de")
@@ -211,10 +230,10 @@ async def salvar_mensagens(request: Request, usuario: Usuario = Depends(exige("c
 @rotas.post("/empresas-novas/restaurar-mensagens", dependencies=[Depends(verificar_csrf)])
 def restaurar_mensagens(request: Request, marca_da_tela: str = Form("", alias="marca"),
                         usuario: Usuario = Depends(exige("campanhas.configurar")), db: Session = Depends(obter_db)):
-    ar = _marca_dos_textos(db, request, usuario)
-    if _aberta_em_outra_marca(request, marca_da_tela, ar):
+    ar = _na_marca_da_tela(db, request, usuario)
+    if _aberta_em_outra_marca(request, db, marca_da_tela, ar):
         return voltar("/empresas-novas#mensagens")
-    gravar_config_da_ar(db, ar, "novas_mensagens", "")
+    gravar_config(db, "novas_mensagens", "")
     db.commit()
     avisar(request, f"Mensagens {marca.da_ar(db, ar)['frase']('de')} voltaram ao texto inicial.")
     return voltar("/empresas-novas#mensagens")
@@ -224,6 +243,9 @@ def restaurar_mensagens(request: Request, marca_da_tela: str = Form("", alias="m
 async def buscar_agora(request: Request, usuario: Usuario = Depends(exige("campanhas.configurar")),
                        db: Session = Depends(obter_db)):
     form = await request.form()
+    ar = _na_marca_da_tela(db, request, usuario)
+    if _aberta_em_outra_marca(request, db, form.get("marca"), ar):
+        return voltar("/empresas-novas")
     desde = util.para_data(form.get("desde")) or date.today()
     ate = util.para_data(form.get("ate")) or date.today()
     if desde > ate:
@@ -235,7 +257,12 @@ async def buscar_agora(request: Request, usuario: Usuario = Depends(exige("campa
     quantidade = util.para_int(form.get("quantidade"))
     if quantidade not in empresas_novas.QUANTIDADES_BUSCA:
         quantidade = empresas_novas.QUANTIDADES_BUSCA[0]
-    dono = empresas_novas.dono(db) or usuario
+    # de quem é a campanha: do dono escolhido na configuração da marca; sem ele, de quem busca ou, quando ele não é da
+    # marca (o Admin Master dentro dela), da pessoa que escolheu ao lado do botão. Antes de gastar os créditos
+    dono, falta = _campanhas.dono_escolhido(db, usuario, ar, form.get("dono_id"), assina=empresas_novas.dono(db))
+    if falta:
+        avisar(request, falta, "erro")
+        return voltar("/empresas-novas")
     try:
         # fora do laço de eventos: a CNPJá pode levar minutos, e o processo segue atendendo as outras telas, o webhook
         # da Meta e o relógio enquanto isso (numa rota async, a chamada direta parava tudo o que caísse nele)

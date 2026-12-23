@@ -15,6 +15,10 @@ inexistentes saem da campanha e as empresas ficam reservadas para o dono da camp
 Diferença das campanhas de parceria: aqui a mensagem é de VENDA e pode ter preço (as regras da IA SDR de "nunca
 falar valor" valem para parceiros, não para esta oferta). A IA não responde sozinha estes leads: quem conversa é
 o time.
+
+Cada marca tem a sua configuração (busca diária, horário, estados, dono, canais, arte e textos), como na Renovação
+(banco.CHAVES_SO_DA_AR, 23/12/2026): quem chama diz qual é a marca com usar_config_da_ar (a tela, a rodada diária), e a
+busca e a campanha são dela. A conta da CNPJá (chave, créditos e lista de exclusão) é uma só, de todas.
 """
 
 import json
@@ -26,7 +30,7 @@ import httpx
 from sqlalchemy import select
 
 from . import config, util
-from .banco import agora, gravar_config, ler_config, sessao, usar_config_da_ar
+from .banco import _ar_da_config, agora, gravar_config, ler_config, sessao, usar_config_da_ar
 from .modelos import Campanha, Lead, Usuario
 
 log = logging.getLogger(__name__)
@@ -139,8 +143,31 @@ def chave_api() -> str:
 
 
 def dono(db) -> Usuario | None:
+    """Quem assina as campanhas diárias da marca desta configuração: só uma pessoa dela."""
+    from . import conexoes
+
     uid = util.para_int(cfg(db, "novas_dono_id"))
-    return db.get(Usuario, uid) if uid else None
+    pessoa = db.get(Usuario, uid) if uid else None
+    return None if pessoa is None or conexoes.marca_de_fora(db, pessoa, _ar_da_config(db)) else pessoa
+
+
+def arte(db):
+    """O visual das campanhas diárias da marca desta configuração: só um dela, ativo e liberado para esta área."""
+    from .modelos import VisualCampanha
+
+    vid, ar = util.para_int(cfg(db, "novas_visual_id")), _ar_da_config(db)
+    visual = db.get(VisualCampanha, vid) if vid else None
+    if visual is None or not visual.ativo or "empresas_novas" not in (visual.usar_em or "").split(","):
+        return None
+    return visual if ar is None or visual.tenant_id in (None, ar) else None
+
+
+def marca_da_busca(db, quem: Usuario | None) -> int | None:
+    """A marca da busca, e da campanha que sai dela: a da configuração em uso (a da tela ou a da rodada diária); sem
+    nenhuma, a de quem assina."""
+    from . import cadencias
+
+    return _ar_da_config(db) or cadencias.marca_da_campanha(db, dono(db) or quem)
 
 
 # ---------------------------------------------------------------- API da CNPJá
@@ -257,13 +284,15 @@ def lista_exclusao(db) -> str:
 
 
 def atualizar_lista_exclusao(db) -> str:
-    """Manda para a CNPJá a lista de todos os CNPJs já buscados (cria a lista na 1ª vez). Criar e atualizar lista
-    com CNPJs não gasta crédito. Falha aqui não pode parar a busca: devolve o código que tinha e segue."""
+    """Manda para a CNPJá a lista de todos os CNPJs já buscados, os de todas as marcas: a conta é uma só (cria a lista na
+    1ª vez). Criar e atualizar lista com CNPJs não gasta crédito. Falha aqui não pode parar a busca: devolve o código que
+    tinha e segue."""
     from .modelos import EmpresaCnpja
 
     if not config.LISTA_EXCLUSAO_CNPJA:
         return ""
-    cnpjs = sorted({c for (c,) in db.execute(select(EmpresaCnpja.cnpj).where(EmpresaCnpja.cnpj != "")) if len(c) == 14})
+    cnpjs = sorted({c for (c,) in db.execute(select(EmpresaCnpja.cnpj).where(EmpresaCnpja.cnpj != "")
+                                             .execution_options(sem_filtro_de_ar=True)) if len(c) == 14})
     atual = ler_config(db, "novas_lista_exclusao")
     if not cnpjs:
         return atual
@@ -285,17 +314,19 @@ def atualizar_lista_exclusao(db) -> str:
         return atual
 
 
-def reaproveitaveis(db, desde: date, ate: date, ufs: list[str]) -> list[dict]:
-    """Empresas abertas no período que já vieram (e foram pagas) numa busca que NÃO virou campanha, ex.: um teste.
-    Como a lista de exclusão faz a CNPJá não devolver de novo, elas entram na busca nova a partir do que está guardado."""
+def reaproveitaveis(db, desde: date, ate: date, ufs: list[str], ar: int | None) -> list[dict]:
+    """Empresas abertas no período que já vieram (e foram pagas) numa busca da marca `ar` que NÃO virou campanha, ex.: um
+    teste. Como a lista de exclusão faz a CNPJá não devolver de novo, elas entram na busca nova a partir do que está
+    guardado. As buscas das outras marcas são delas."""
     from .modelos import BuscaCnpja, EmpresaCnpja
 
     com_campanha = {c for (c,) in db.execute(select(EmpresaCnpja.cnpj).join(BuscaCnpja, BuscaCnpja.id == EmpresaCnpja.busca_id)
-                                             .where(BuscaCnpja.campanha_id.is_not(None)))}
+                                             .where(BuscaCnpja.campanha_id.is_not(None), BuscaCnpja.tenant_id == ar))}
     vistas, linhas = set(), []
     for e in db.execute(select(EmpresaCnpja).join(BuscaCnpja, BuscaCnpja.id == EmpresaCnpja.busca_id).where(
-            BuscaCnpja.campanha_id.is_(None), EmpresaCnpja.motivo_fora == "", EmpresaCnpja.aberta_em >= desde,
-            EmpresaCnpja.aberta_em <= ate, EmpresaCnpja.uf.in_(ufs)).order_by(EmpresaCnpja.id)).scalars():
+            BuscaCnpja.campanha_id.is_(None), BuscaCnpja.tenant_id == ar, EmpresaCnpja.motivo_fora == "",
+            EmpresaCnpja.aberta_em >= desde, EmpresaCnpja.aberta_em <= ate, EmpresaCnpja.uf.in_(ufs))
+            .order_by(EmpresaCnpja.id)).scalars():
         if e.cnpj in com_campanha or e.cnpj in vistas:
             continue
         vistas.add(e.cnpj)
@@ -444,13 +475,14 @@ def registrar_busca(db, registros: list[dict], desde: date, ate: date, ufs: list
                     creditos: int | None = None):
     """Guarda a lista das empresas que a API devolveu (para o usuário conferir) e marca quem fica de fora da campanha:
     repetida, empresário individual/MEI (se configurado), já está numa lista importada (lista de exclusão) ou já é
-    lead em atendimento/que pediu para sair. As buscas e os leads que contam são os da marca da campanha."""
-    from . import cadencias
+    lead em atendimento/que pediu para sair. A busca é de uma marca (marca_da_busca), e as buscas e os leads que contam
+    são os dela."""
     from .bases_importadas import BaseDados, EmpresaBase
     from .modelos import BuscaCnpja, EmpresaCnpja
 
-    busca = BuscaCnpja(usuario_id=usuario.id if usuario else None, desde=desde, ate=ate, ufs=",".join(ufs)[:120],
-                       teste=teste, automatica=automatica,
+    ar = marca_da_busca(db, usuario)
+    busca = BuscaCnpja(tenant_id=ar, usuario_id=usuario.id if usuario else None, desde=desde, ate=ate,
+                       ufs=",".join(ufs)[:120], teste=teste, automatica=automatica,
                        encontradas=len(registros),
                        creditos=creditos if creditos is not None else -(-len(registros) // 10))
     db.add(busca)
@@ -468,9 +500,6 @@ def registrar_busca(db, registros: list[dict], desde: date, ate: date, ufs: list
                                          .join(BaseDados, BaseDados.id == EmpresaBase.base_id)
                                          .where(EmpresaBase.cnpj.in_(cnpjs[i:i + 500]))):
                 em_listas.setdefault(cnpj, nome)
-    # a marca da campanha que sai desta lista (a do dono; no Testar, `usuario` é quem clicou): a busca diária roda sem
-    # tela, e o Admin Master fora das marcas vê todas
-    ar = cadencias.marca_da_campanha(db, dono(db) or usuario)
     # Empresa que já veio numa busca anterior que virou campanha (manual, diária ou teste aproveitado): não entra de
     # novo (senão a mesma empresa receberia a campanha duas vezes). Teste que não virou campanha não conta.
     ja_vieram: dict[str, date] = {}
@@ -549,16 +578,16 @@ def incluir_emails(db, camp: Campanha) -> int:
 
 
 def criar_campanha_da_busca(db, busca, usuario: Usuario, quantidade: int | None = None) -> Campanha | None:
-    """Campanha de venda com as empresas da busca que podem entrar (sem gastar crédito: usa a lista guardada).
-    quantidade: no máximo quantas entram (a busca automática passa o máximo por dia); sem ela, entram todas as da
-    lista que podem entrar (como promete o botão "Montar a campanha com estas empresas")."""
+    """Campanha de venda, da marca da busca, com as empresas dela que podem entrar (sem gastar crédito: usa a lista
+    guardada). quantidade: no máximo quantas entram (a busca automática passa o máximo por dia); sem ela, entram todas as
+    da lista que podem entrar (como promete o botão "Montar a campanha com estas empresas")."""
     from .modelos import EmpresaCnpja
 
     empresas = db.execute(select(EmpresaCnpja).where(EmpresaCnpja.busca_id == busca.id, EmpresaCnpja.motivo_fora == "")
                           .order_by(EmpresaCnpja.id)).scalars().all()
     periodo = f"{busca.desde:%d/%m}" if busca.desde == busca.ate else f"{busca.desde:%d/%m} a {busca.ate:%d/%m}"
     camp = criar_campanha(db, [para_lead(e) for e in empresas], usuario, f"{periodo} – {busca.ufs.replace(',', ', ')}",
-                          quantidade=quantidade or len(empresas))
+                          quantidade=quantidade or len(empresas), ar=busca.tenant_id)
     if camp:
         busca.campanha_id = camp.id
         db.commit()
@@ -566,10 +595,10 @@ def criar_campanha_da_busca(db, busca, usuario: Usuario, quantidade: int | None 
 
 
 def criar_campanha(db, dados: list[dict], usuario: Usuario, rotulo: str,
-                   quantidade: int | None = None) -> Campanha | None:
+                   quantidade: int | None = None, ar: int | None = None) -> Campanha | None:
     """Cria a campanha do dia (status "gerando") com as empresas (dados de lead), no máximo `quantidade` (sem ela, o
-    máximo por dia da configuração); o trabalho em etapas cadastra os leads e monta as mensagens. Devolve None se não
-    houver nada novo."""
+    máximo por dia da configuração), na marca `ar` (sem ela, a da tela ou a de `usuario`); o trabalho em etapas cadastra
+    os leads e monta as mensagens. Devolve None se não houver nada novo."""
     from . import trabalhos
 
     dados = [d for d in dados if d["empresa"] and d["cnpj"]]
@@ -581,16 +610,14 @@ def criar_campanha(db, dados: list[dict], usuario: Usuario, rotulo: str,
     dados.sort(key=lambda d: (not (d["whatsapp"] or d["email"]), -(d.get("capital") or 0), not d["whatsapp"],
                               not d["email"]))
     canais = cfg(db, "novas_canais")
-    camp = Campanha(nome=f"Empresas novas {rotulo}"[:160], tipo=TIPO_CAMPANHA, objetivo="Vender certificado digital",
+    camp = Campanha(tenant_id=ar, nome=f"Empresas novas {rotulo}"[:160], tipo=TIPO_CAMPANHA,
+                    objetivo="Vender certificado digital",
                     estado=",".join(_ufs(db))[:2], cidade="",
                     quantidade=quantidade or util.para_int(cfg(db, "novas_maximo_dia")) or 60,
                     canais=canais, status="gerando", usuario_id=usuario.id, inicio=date.today(),
                     cadencia_id=garantir_cadencia(db).id, pedido=f"Empresas abertas {rotulo} (API CNPJá)")
-    from . import visual
-
-    vid = util.para_int(cfg(db, "novas_visual_id"))
-    escolhido = db.get(visual.VisualCampanha, vid) if vid else None
-    if escolhido is not None and escolhido.ativo and "empresas_novas" in (escolhido.usar_em or "").split(","):
+    escolhido = arte(db)
+    if escolhido is not None:
         camp.visual_id = escolhido.id
         camp.visual_canais, camp.visual_toques = cfg(db, "novas_visual_canais"), cfg(db, "novas_visual_toques")
     camp.email_html = cfg(db, "novas_email_html") != "0"
@@ -680,7 +707,7 @@ def buscar_e_criar(db, usuario: Usuario, desde: date, ate: date, automatica: boo
     # Lista de exclusão na CNPJá: quem já veio em qualquer busca anterior não volta (nem é cobrado) de novo. As já
     # pagas que ainda não entraram em campanha (ex.: de um teste) entram pelo que está guardado aqui (até o limite; as
     # que passarem ficam para a próxima busca).
-    reaproveitadas = reaproveitaveis(db, desde, ate, ufs)[:limite]
+    reaproveitadas = reaproveitaveis(db, desde, ate, ufs, marca_da_busca(db, usuario))[:limite]
     # as de maior capital social primeiro: a CNPJá devolve faixa por faixa, da mais alta para a mais baixa
     custo = {"pedidos": 0, "creditos": 0}
     registros = buscar_abertas(desde, ate, ufs, limite=max(1, limite - len(reaproveitadas)),
@@ -730,9 +757,27 @@ def buscas_recentes(db, limite: int = 30):
     return db.execute(select(BuscaCnpja).order_by(BuscaCnpja.criado_em.desc()).limit(limite)).scalars().all()
 
 
-def rodada_diaria() -> str:
-    """Chamado pelo relógio: uma vez por dia, depois do horário configurado. Devolve o que aconteceu."""
+def marcas_com_busca() -> list[tuple[int, str]]:
+    """As marcas (id, nome) com a busca diária ligada, para o relógio rodar a de cada uma. Ficam de fora a suspensa e a
+    que está com as campanhas desligadas no Painel master: ninguém de lá abre a tela para aprovar ou desligar."""
+    from .autorizacao import modulos_ligados
+    from .modelos import Tenant
+
+    ligadas = []
     with sessao() as db:
+        for ar, nome in db.execute(select(Tenant.id, Tenant.nome).where(Tenant.situacao != "suspensa")
+                                   .order_by(Tenant.id)).all():
+            usar_config_da_ar(db, ar)
+            if cfg(db, "novas_ativo") == "1" and modulos_ligados(db)["campanhas"]:
+                ligadas.append((ar, nome))
+    return ligadas
+
+
+def rodada_diaria(ar: int) -> str:
+    """A busca do dia da marca `ar`, com a configuração dela, chamada pelo relógio (rotinas._empresas_novas): uma vez por
+    dia, depois do horário configurado. Devolve o que aconteceu."""
+    with sessao() as db:
+        usar_config_da_ar(db, ar)
         if cfg(db, "novas_ativo") != "1" or not chave_api():
             return ""
         hoje = date.today()

@@ -5,18 +5,15 @@ HTML coloque para ele selecionar o modelo que vai usar naquele envio")."""
 
 import html as html_lib
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 
 from app import campanhas, visual
 from app.banco import gravar_config, ler_config, sessao
-from app.modelos import Campanha, Configuracao, VisualCampanha
-from conftest import csrf_de
+from app.modelos import Campanha, VisualCampanha
+from conftest import config_da_ms, csrf_de
 
 HTML = "<html><body><h1>Modelo</h1>{{mensagem}}</body></html>"
 PNG = b"\x89PNG\r\n\x1a\n" + b"como-enviar" * 10
-CHAVES_NOVAS = ("novas_email_html", "novas_visual_id", "novas_visual_canais", "novas_visual_toques", "novas_ativo",
-                "novas_ufs", "novas_canais", "novas_maximo_dia", "novas_hora", "novas_sem_individual", "novas_dono_id",
-                "novas_excluir_listas")
 
 
 def _arte(db, nome: str, usar_em: str = "sdr,empresas_novas", imagem: bool = True) -> VisualCampanha:
@@ -103,13 +100,12 @@ def test_nova_campanha_e_empresas_novas_com_os_botoes(cliente, monkeypatch):
         cliente.post("/empresas-novas/configurar", data={**configuracao, "envio_html": "whatsapp",
                                                          "visual_id": str(arte_id), "visual_toques": "todos"})
         with sessao() as db:
+            config_da_ms(db)
             assert [ler_config(db, c) for c in ("novas_visual_id", "novas_visual_canais", "novas_visual_toques",
                                                 "novas_email_html")] == [str(arte_id), "whatsapp", "todos", "0"]
         assert 'name="envio_html" value="whatsapp" required checked' in cliente.get("/empresas-novas").text
     finally:
         with sessao() as db:  # sai do caminho dos outros testes
-            for chave in CHAVES_NOVAS:
-                db.execute(delete(Configuracao).where(Configuracao.chave == chave))
             for camp in db.execute(select(Campanha).where(Campanha.nome.like("Envio %"))).scalars():
                 camp.status = "cancelada"
             for vid in (arte_id, sem_imagem_id):

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_vagas_whatsapp.html" import quadro_vagas %}
 {% from "_vagas_email.html" import quadro_vagas_email %}
+{% from "_dono_da_campanha.html" import lista_de_donos %}
 {% block titulo %}Empresas novas{% endblock %}
 {% block conteudo %}
 {% set SELOS = {'aguardando_aprovacao': ('selo-alerta', 'Aguardando aprovação'), 'ativa': ('selo-ok', 'Em andamento'),
@@ -14,6 +15,8 @@
   <span>3. Monta a campanha do dia</span><span>4. Você aprova</span><span>5. E-mail e WhatsApp saem sozinhos</span></div>
 
 {% set ufs_marcadas = cfg.novas_ufs.replace(' ', '').split(',') %}
+{# a marca da configuração: cada formulário a leva, para nada ser feito em outra com a tela que ficou aberta #}
+{% set desta_marca %}<input type="hidden" name="marca" value="{{ marca_da_tela.ar or '' }}">{% endset %}
 <div class="grade">
   <div class="kpi {{ 'destaque' if cfg.novas_ativo == '1' }}"><div class="rotulo">Busca automática</div>
     <div class="valor">{{ 'Ligada' if cfg.novas_ativo == '1' else 'Desligada' }}</div>
@@ -35,7 +38,8 @@
   <h2>Buscar agora</h2>
   <div class="grupo-btn" style="align-items:end">
     <form class="inline" method="post" action="/empresas-novas/buscar" data-enviando="Buscando na CNPJá..." style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">{{ desta_marca }}
+      {% if pedir_dono %}<label class="pequeno">De quem é a campanha *<br>{{ lista_de_donos(pedir_dono) }}</label>{% endif %}
       <label class="pequeno">Abertas de<br><input type="date" name="desde" value="{{ ontem.isoformat() }}"></label>
       <label class="pequeno">até<br><input type="date" name="ate" value="{{ hoje.isoformat() }}"></label>
       <div class="campo-quantas" role="radiogroup" aria-label="Quantas empresas buscar">Quantas empresas buscar
@@ -43,7 +47,7 @@
       <button class="btn btn-primario" {{ 'disabled' if not tem_chave }}>Buscar e montar campanha</button></form>
     {% if tem_chave %}
     <form class="inline" method="post" action="/empresas-novas/testar" data-enviando="Testando..." data-confirmar="Fazer uma consulta de teste com até {{ limite_teste }} empresas abertas num dia (cada teste olha um dia diferente; gasta cerca de 1 crédito)? Não cria campanha: só mostra a lista.">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Testar ({{ limite_teste }} empresas · 1 crédito)</button></form>
+      <input type="hidden" name="csrf" value="{{ csrf }}">{{ desta_marca }}<button class="btn">Testar ({{ limite_teste }} empresas · 1 crédito)</button></form>
     <form class="inline" method="post" action="/empresas-novas/saldo"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Ver saldo</button></form>{% endif %}
   </div>
   <p class="pequeno suave" style="margin-bottom:0">Escolha quantas empresas buscar: cada 10 gastam 1 crédito da CNPJá (100 empresas = 10 créditos) e a campanha leva todas as que podem entrar. A busca traz primeiro as de <b>maior capital social</b> (pergunta faixa por faixa de capital, o que pode gastar alguns créditos a mais). Em Pernambuco abrem cerca de 380 empresas por dia (≈ 1.100 créditos por mês).{% if limite_frios %}
@@ -55,7 +59,8 @@
 </div>
 
 <form method="post" action="/empresas-novas/configurar" id="configurar">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">{{ desta_marca }}
+  <p class="aviso aviso-info">Esta configuração é só {{ marca_da_tela.frase('de') }}: cada marca tem a sua. Mudar aqui não muda a das outras marcas. Os créditos da CNPJá são da mesma conta para todas.</p>
 
   <div class="cartao">
     <h2 class="passo-titulo"><span class="numero-passo">1</span> Busca automática</h2>
@@ -96,7 +101,7 @@
     <h2 class="passo-titulo"><span class="numero-passo">4</span> Quem envia e por onde</h2>
     <label style="max-width:420px">Dono das campanhas diárias<br>
       <select name="dono_id"><option value="">Escolha...</option>
-        {% for u in usuarios %}<option value="{{ u.id }}" {{ 'selected' if dono and dono.id == u.id }}>{{ u.nome }}</option>{% endfor %}</select></label>
+        {% for u in equipe %}<option value="{{ u.id }}" {{ 'selected' if dono and dono.id == u.id }}>{{ u.nome }}</option>{% endfor %}</select></label>
     <p class="ajuda">Ele assina as mensagens, e elas saem pelo e-mail e pelo WhatsApp dele.</p>
     <div class="cartoes-escolha" style="margin-top:10px">
       <label class="escolha"><input type="checkbox" name="canal_email" {{ 'checked' if 'email' in cfg.novas_canais }}>
@@ -120,9 +125,9 @@
 
 <form class="cartao" id="mensagens" method="post" action="/empresas-novas/mensagens">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <input type="hidden" name="marca" value="{{ marca_dos_textos.ar or '' }}">
+  {{ desta_marca }}
   <h2>Mensagens de venda (3 toques: dia 1, dia 3 e dia 7)</h2>
-  <p class="aviso aviso-info">Estes textos são só {{ marca_dos_textos.frase('de') }}: cada marca tem os seus. Mudar aqui não muda os das outras marcas.</p>
+  <p class="aviso aviso-info">Estes textos são só {{ marca_da_tela.frase('de') }}: cada marca tem os seus. Mudar aqui não muda os das outras marcas.</p>
   <p class="pequeno suave">Use {empresa}, {vendedor}, {cidade} e {minha_empresa}: o sistema troca pelos dados de cada empresa. A assinatura do e-mail ({vendedor} · empresa de quem assina) entra sozinha. Evite frases de spam como "promoção" e "não perca".</p>
   {% for angulo, nome in angulos.items() %}{% set m = mensagens[angulo] %}
   <details {{ 'open' if loop.first }} style="border-top:1px solid var(--borda);padding:8px 0">
@@ -136,7 +141,7 @@
   {% endfor %}
   <div class="grupo-btn"><button class="btn btn-primario">Salvar mensagens</button></div>
 </form>
-<form method="post" action="/empresas-novas/restaurar-mensagens" data-confirmar="Voltar as mensagens para o texto inicial?" style="margin:-8px 0 16px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ marca_dos_textos.ar or '' }}"><button class="btn btn-pequeno">Voltar as mensagens ao texto inicial</button></form>
+<form method="post" action="/empresas-novas/restaurar-mensagens" data-confirmar="Voltar as mensagens para o texto inicial?" style="margin:-8px 0 16px"><input type="hidden" name="csrf" value="{{ csrf }}">{{ desta_marca }}<button class="btn btn-pequeno">Voltar as mensagens ao texto inicial</button></form>
 {% endif %}
 
 <div class="cartao" id="buscas">

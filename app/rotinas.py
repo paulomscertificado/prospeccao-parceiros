@@ -381,9 +381,13 @@ def _ler_emails() -> None:
 def _empresas_novas() -> None:
     from . import empresas_novas
 
-    r = empresas_novas.rodada_diaria()
-    if r:
-        log.info("Empresas novas: %s", r)
+    erros: list = []
+    for ar, nome in empresas_novas.marcas_com_busca():  # cada marca tem a sua busca; uma com erro não para as outras
+        with _sem_parar(erros, f"busca diária das Empresas novas ({nome})"):
+            r = empresas_novas.rodada_diaria(ar)
+            if r:
+                log.info("Empresas novas (%s): %s", nome, r)
+    _erro_no_fim(erros)
 
 
 def _renovacao() -> None:

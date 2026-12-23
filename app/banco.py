@@ -70,11 +70,19 @@ def agora() -> datetime:
 # ---------------------------------------------------------------- Configurações no banco
 
 # White label, Fase 2 parte 2: as configurações que cada AR tem as suas (documento do plano, "Configurações: plataforma,
-# AR ou pessoa"). Sem valor próprio, a AR usa o da plataforma. As outras chaves são da plataforma: só o Admin Master
-# muda (proteção dos números, alertas, módulos, base da Receita, estado da ponte...). As Empresas novas ficam da
-# plataforma, menos os textos de venda; a Renovação é de cada marca desde 24/11/2026 (cada uma com a sua planilha de
-# clientes).
-CHAVES_DA_AR = frozenset({
+# AR ou pessoa"). Sem valor próprio, a AR usa o da plataforma (menos as de CHAVES_SO_DA_AR e CHAVES_DA_MARCA). As outras
+# chaves são da plataforma: só o Admin Master muda (proteção dos números, alertas, módulos, base da Receita, estado da
+# ponte...). A Renovação é de cada marca desde 24/11/2026 (cada uma com a sua planilha de clientes) e as Empresas novas
+# desde 23/12/2026; delas, só a chave da CNPJá e a lista de exclusão (novas_lista_exclusao) são da plataforma, porque a
+# conta é uma só.
+# As que nunca caem no valor da plataforma (a AR sem valor próprio fica com o padrão da tela): a busca diária das
+# Empresas novas (ligada ou não, horário, estados, dono, canais, arte e o que a tela guarda da última busca). A marca que
+# ainda não configurou fica desligada e sem dono; o que valia para todas passou para a MS (empresas_novas_para_a_ms)
+CHAVES_SO_DA_AR = frozenset({
+    "novas_ativo", "novas_ufs", "novas_hora", "novas_maximo_dia", "novas_sem_individual", "novas_canais",
+    "novas_dono_id", "novas_excluir_listas", "novas_visual_id", "novas_visual_canais", "novas_visual_toques",
+    "novas_email_html", "novas_ultima_data", "novas_ultima_busca", "novas_ultimo_resultado", "novas_tentativas"})
+CHAVES_DA_AR = CHAVES_SO_DA_AR | frozenset({
     "empresa_nome", "link_parceria", "texto_comissao", "programa_parceria", "limite_diario_whatsapp",
     "limite_diario_email", "horas_entre_contatos_whatsapp", "horas_entre_contatos_email", "pular_fim_de_semana",
     "alertas_vencimento", "dias_parceiro_parado", "dias_lead_parado", "dias_retencao_perdidos", "prioridade_canais",
@@ -99,8 +107,8 @@ CHAVES_DA_AR = frozenset({
     "renov_hora_inicio", "renov_hora_fim", "renov_feriados", "renov_ativo_desde", "renov_mensagens",
     "renov_ultima_rodada", "renov_ultimo_resultado", "renov_ultima_importacao", "renov_ultima_importacao_em",
     "renov_pontos_fora",
-    # Empresas novas: só os textos das "Mensagens de venda" (22/12/2026), para cada marca ter os seus. O resto da tela
-    # (busca diária, dono, estados, canais e a chave da CNPJá) continua da plataforma
+    # Empresas novas: os textos das "Mensagens de venda" (22/12/2026). A marca que ainda não salvou os dela usa os da
+    # plataforma, de antes da separação (o resto da tela é de CHAVES_SO_DA_AR)
     "novas_mensagens",
     # SDR Core, o agente do balão (23/12/2026): o jeito dele em cada marca e quanto ela pode perguntar. O nome, a
     # saudação, as respostas rápidas e as instruções só valem com o valor próprio da marca (agente.ajustes_da_marca)
@@ -208,6 +216,8 @@ def ler_config(db: Session, chave: str) -> str:
             valores = _valores_da_ar(db, ar)
             if chave in valores:
                 return valores[chave]
+            if chave in CHAVES_SO_DA_AR:
+                return ""
             if chave in CHAVES_DA_MARCA:
                 from . import marca
 
@@ -412,6 +422,24 @@ def devolver_linhas_da_plataforma(db: Session) -> int:
     return mudaram
 
 
+def empresas_novas_para_a_ms(db: Session) -> int:
+    """Empresas novas: cada marca tem a sua configuração (CHAVES_SO_DA_AR, 23/12/2026). A que valia para todas fica com a
+    MS, com o que a tela guardava da última busca; as outras marcas começam desligadas, até alguém de lá configurar. A
+    linha da plataforma fica onde está, sem uso. Só preenche o que a MS ainda não tem: pode rodar de novo. Devolve quantas
+    chaves passaram."""
+    from . import marca
+    from .modelos import Configuracao
+
+    ms, passaram = marca.ar_padrao(db), 0
+    for item in db.execute(select(Configuracao).where(Configuracao.chave.in_(sorted(CHAVES_SO_DA_AR)))).scalars().all():
+        if ms and config_propria_da_ar(db, ms, item.chave) is None:
+            gravar_config_da_ar(db, ms, item.chave, item.valor)
+            passaram += 1
+    if passaram:
+        logging.getLogger(__name__).info("Empresas novas: %s configurações que valiam para todas ficaram com a MS", passaram)
+    return passaram
+
+
 # Frase de saída: fechava o 1º contato da prospecção até 15/12/2026 (tons, sdr.mensagens_por_regras, os modelos de
 # cada segmento e o modelo "Primeiro contato – WhatsApp"; no tom formal, a segunda). Saiu dos textos do código a pedido
 # de 15/12/2026 ("tire essa fala no final das mensagens"); fica aqui por extenso para sair também do que estava
@@ -613,6 +641,7 @@ def criar_tabelas() -> None:
         from . import marca
 
         marca.garantir(db)  # white label, Fase 5: a marca da AR MS e os textos da MS só nela
+        empresas_novas_para_a_ms(db)  # 23/12/2026: uma configuração das Empresas novas por marca
     tirar_frase_de_saida_uma_vez()  # 15/12/2026: a frase de saída sai dos textos guardados (sessão própria)
 
 
@@ -627,6 +656,7 @@ AJUSTES_DE_DADOS = (
     "dados:marca-das-ars",                # marca.garantir: a marca da AR MS e os textos da MS só nela (Fase 5)
     "dados:sem-frase-de-saida",           # tirar_frase_de_saida_uma_vez (15/12/2026)
     "dados:linhas-da-plataforma",         # devolver_linhas_da_plataforma (23/12/2026)
+    "dados:empresas-novas-por-marca",     # empresas_novas_para_a_ms (23/12/2026)
 )
 
 

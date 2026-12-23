@@ -13,7 +13,7 @@ from app.integracoes import email_smtp, whatsapp_leads
 from app.main import app
 from app.modelos import (ArquivoVisual, Cadencia, Campanha, Configuracao, Lead, PonteWhatsApp, Tarefa, Usuario,
                          VisualCampanha)
-from conftest import csrf_de
+from conftest import config_da_ms, csrf_de
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"visual-de-teste" * 10
 HTML = ("<html><body><h1 onclick=\"alert(1)\">Parceria {{empresa}}</h1><script>alert(2)</script>"
@@ -175,13 +175,9 @@ def test_escolha_nas_duas_areas(cliente, monkeypatch):
         "csrf": csrf_de(novas), "ufs": ["PE"], "canal_whatsapp": "on", "maximo_dia": "10", "hora": "07:30",
         "visual_id": str(ids[1]), "visual_whatsapp": "on", "visual_toques": "seguintes"})
     with sessao() as db:
+        config_da_ms(db)
         assert ler_config(db, "novas_visual_id") == str(ids[1]) and ler_config(db, "novas_visual_canais") == "whatsapp"
         camp = empresas_novas.criar_campanha(db, [{"empresa": "Nova Visual Ltda", "cnpj": "12345678000199",
                                                     "whatsapp": "81975550004", "email": ""}], _admin(db), "teste visual")
         assert (camp.visual_id, camp.visual_canais) == (ids[1], "whatsapp")
-        # volta ao padrão tudo o que o formulário gravou (senão "só WhatsApp" fica valendo para os outros testes)
-        for chave in ("novas_visual_id", "novas_visual_canais", "novas_visual_toques", "novas_ativo", "novas_ufs",
-                      "novas_canais", "novas_maximo_dia", "novas_hora", "novas_sem_individual", "novas_dono_id",
-                      "novas_excluir_listas"):
-            db.execute(delete(Configuracao).where(Configuracao.chave == chave))
         camp.status = "cancelada"
