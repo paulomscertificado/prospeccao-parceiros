@@ -347,7 +347,8 @@ Certificadora credenciada junto ao SERPRO, como funciona a parceria e a comissã
 rapidinho como funciona a parceria conosco?"; no dia 15, a validação de certificado sem videoconferência. A MS não vê
 esse ritmo (a Nova campanha, as telas de Leads e o resultado da busca só o oferecem no Grupo Certy, e ele não é
 aplicado em empresas de outra marca; o Admin Master usa o ritmo entrando no Grupo Certy, ou na ficha e na busca de uma
-empresa dele). Ao escolhê-lo, o **tom** e a **pergunta final**
+empresa dele, e os envios só saem por um número e um e-mail do Grupo Certy: veja "Quem assina e envia a campanha"). Ao
+escolhê-lo, o **tom** e a **pergunta final**
 ficam apagados (não mudam nada: o 1º texto já termina na pergunta dele) e **Ver os 3 textos** mostra como eles saem,
 com os dias gravados no ritmo.
 - **"Meu nome é ..."**: o nome de quem envia, com o nome e o sobrenome do cadastro (por exemplo, "Ana Clara" de "Ana
@@ -385,7 +386,7 @@ com os dias gravados no ritmo.
 
 O tom muda as mensagens de verdade, mesmo sem a IA ligada: cada tom tem os próprios textos. Para o convite por e-mail
 levar o botão do WhatsApp, cadastre o número da empresa em **Configurações > Geral > WhatsApp > "WhatsApp dos convites
-por e-mail"** (sem ele, o convite pede para responder o e-mail).
+por e-mail"** (cada marca tem o seu; sem ele, o convite pede para responder o e-mail).
 
 A IA **encontra, pesquisa, qualifica, faz o primeiro contato e entrega o interessado para você**. Ela não negocia
 preço nem comissão e não fecha parceria.
@@ -942,6 +943,21 @@ Campanhas montadas antes desta regra podem mostrar o aviso **"⚠️ X empresas 
 responsável"**. Clique em **"Passar para ... e corrigir as assinaturas"**: as empresas passam para quem criou a
 campanha e o nome na assinatura das mensagens que ainda vão sair é trocado.
 
+**Cada marca só envia pelo que é dela (desde 23/12/2026).** A campanha fala em nome da marca em que foi feita e só sai
+por um número de WhatsApp e um e-mail **dessa marca**, seja quem for o dono da campanha. O número e o e-mail do admin
+master são da MS. Por isso, a campanha que ele faz dentro do Grupo Certy (Painel master > **Entrar na AR**) fica
+esperando até ter por onde sair. Há dois jeitos de resolver:
+- **Passar a campanha para uma pessoa da marca (o mais simples):** na página da campanha aparece o quadro **"Passar
+  esta campanha para uma pessoa do Grupo Certy"**. Escolha a pessoa e clique em **Passar a campanha**. O nome dela entra
+  nas mensagens que ainda vão sair, e tudo sai pelo WhatsApp e pelo e-mail dela. As empresas que estavam com o admin
+  master vão junto; as que já estavam com outra pessoa da equipe continuam com ela.
+- **Compartilhar com o admin master:** uma pessoa do Grupo Certy compartilha com ele, pelo nome, o número (tela
+  WhatsApp) e o e-mail (Contas de e-mail). A campanha continua no nome dele e sai por ali.
+
+Enquanto nada disso é feito, os envios esperam, o sininho do admin master diz o que falta, e os quadros de vagas mostram
+"Quem envia ainda não tem número de WhatsApp do Grupo Certy". Vale também para a Renovação e para a mensagem mandada pela
+ficha de um lead da marca.
+
 **Número em MODO TESTE:** no WhatsApp Leads, o modo teste só **simula** o envio: a mensagem não chega. Por isso a
 escolha automática do número (campanhas da IA SDR, Empresas novas e Renovação) **nunca usa um número em modo teste
 quando há um número de verdade conectado** (QR code), e no sistema de verdade **nunca usa um número em modo teste**:
@@ -1170,6 +1186,9 @@ sozinho, sem acento nem espaço; depois de criar, entre na AR e coloque a marca 
 **Suspender** (as pessoas da marca não entram até reativar); e os
 **módulos de cada marca**. O administrador de uma marca não muda os papéis do sistema, os modelos de mensagem, as
 cadências e as categorias que valem para todas: ele cria os da própria marca (pode copiar de um da plataforma).
+O admin master muda os papéis do sistema, os modelos de mensagem e as cadências da plataforma **só fora das marcas**:
+dentro de uma, um aviso aparece no lugar do botão de salvar (clique em **Sair da AR** e abra de novo). O que ele cria
+dentro de uma marca é só dela.
 O que o admin master faz dentro de uma marca aparece no histórico dela (Configurações > Logs), marcado como dele.
 
 **A marca de cada empresa nas telas e nas mensagens.** O endereço é um só para todas as marcas. A tela de entrada é
@@ -1288,6 +1307,7 @@ conectam, pausam ou desligam. Quem não é o dono não pode se incluir, não pod
 número (ou no e-mail) de um administrador: isso só o dono ou o admin master. **"Toda a equipe" vale só para a equipe
 da mesma marca do número**, como no e-mail (revisão de 04/12/2026): quem é de outra marca precisa conectar o próprio
 número ou receber um compartilhado pelo nome; até lá, os WhatsApps de campanha dele esperam e ele recebe o aviso.
+O que é de uma marca só sai por um número e um e-mail dela (veja "Quem assina e envia a campanha").
 
 **Cada pessoa com o seu e-mail:** em **Contas de e-mail** (Configurações > Comunicação, ou o item **E-mail** do grupo
 Operação do menu para quem não vê as Configurações), cada um pode cadastrar o próprio e-mail @mscertificados.com.br
@@ -1341,6 +1361,7 @@ permissão, a conta para de enviar na hora.
 | Arquivar ou excluir uma campanha | Na lista de campanhas (ou dentro da campanha): **Arquivar** tira da lista (veja em "Arquivadas"); **Excluir** apaga a campanha e cancela o que estava programado. As empresas continuam em Leads. Cada pessoa vê e mexe só nas próprias campanhas (administrador e gestor veem todas) |
 | Não vejo as campanhas da equipe | A lista abre em **Só as minhas**. Clique em **Todas** e escolha **Toda a equipe** no seletor à direita (ou clique em **Ver as campanhas da equipe**, que aparece quando a lista está vazia). As arquivadas ficam em **Arquivadas**, e as da Renovação, na tela **Renovação**. Cada usuário vê só as campanhas da própria marca, e o vendedor só as dele |
 | Onde envio os WhatsApps da campanha? | Dentro da campanha aprovada, em **WhatsApp de hoje**: um botão por mensagem, sai pelo seu número |
+| "... ainda não conectou um WhatsApp do Grupo Certy" ou "... não tem um e-mail do Grupo Certy" (admin master) | A campanha ou o lead é dessa marca, e o que é de uma marca só sai por um número e um e-mail dela. Na página da campanha, use **Passar esta campanha para uma pessoa do Grupo Certy**, ou peça para alguém de lá compartilhar o número e o e-mail com você |
 | Como testo uma campanha antes de aprovar? | Na campanha, cartão **Testar antes de aprovar**: escolha a campanha e o canal (WhatsApp ou e-mail); as mensagens chegam no SEU e-mail/WhatsApp com "[TESTE]". Nenhum lead recebe nada e não conta nos limites |
 | Testei e o e-mail chegou só em texto. O HTML não funciona? | Funciona: o **1º e-mail** sai só em texto (com a arte "do 2º toque em diante" e com o e-mail com a marca). No teste, escolha **Todos os 4 toques**: o 1º chega em texto e os outros com a arte. A tela do teste avisa isso. Se a campanha foi criada com o **Visual** em "Só texto (sem visual)", nenhum e-mail leva a arte (só o e-mail com a marca, se estiver ligado) |
 | A campanha tem empresas sem WhatsApp. O que faço? | Empresas que só têm telefone fixo entram na campanha também. No cartão **Pesquisar WhatsApp** da campanha, clique em Google/Instagram, ache o número e salve: as mensagens passam a ir para ele |

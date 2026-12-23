@@ -118,7 +118,8 @@ endereço, login e senha de app criptografada (Google Workspace: smtp.gmail.com:
   pessoa sem que ela (ou o administrador/gestor) compartilhe. A principal conta só como do cadastro do dono dela
   (`garantir_principal` dá o primeiro administrador como dono quando falta): compartilhada, ela não vale para os
   disparos de outras pessoas. Conta própria pausada: o toque espera (não troca para a compartilhada). Sem conta: o toque
-  espera e a pessoa recebe um aviso por dia.
+  espera e a pessoa recebe um aviso por dia. A conta é sempre da marca da campanha ou do lead (`conexoes.marca_do_envio`;
+  a principal e a do Admin Master são da MS): quem é de outra marca precisa de uma dela compartilhada com ele pelo nome.
 - Compartilhar (`pode_compartilhar`): dono, administrador e gestor. Trocar senha, pausar, remover: dono e administrador.
 - Respostas: `rotinas.ler_respostas_por_email` lê todas as caixas com leitura ligada (`para_ler`); conta nova só lê o
   que chegou depois de cadastrada. A resposta automática sai pela mesma conta.

@@ -102,7 +102,9 @@ dias 1, 3, 7 e 12.
 - Renovação (cliente com certificado perto de vencer): 4 avisos, em geral 30, 15, 5 e 1 dia antes. Sem preço. Os \
 textos usam {responsavel}, {vencimentos}, {data}, {vendedor} e {minha_empresa}, com {vencimentos} em todos.
 Os campos entre chaves são só para os quadros de textos das Empresas novas e da Renovação: o sistema troca cada um pelo \
-dado da empresa. Campanha espera a aprovação na página dela e, aprovada, sai sozinha no horário de envio.
+dado da empresa. Campanha espera a aprovação na página dela e, aprovada, sai sozinha no horário de envio, pelo WhatsApp \
+e pelo e-mail do dono dela, que precisam ser desta marca. A que está no nome do administrador da plataforma (role \
+"master") espera até ele passar para uma pessoa da marca, nessa mesma página.
 
 # Telas do sistema
 Leve a pessoa pelo link. Use só telas que estão em screens; para as outras, diga que o administrador da marca pode \
@@ -119,7 +121,8 @@ avisos](/renovacao#mensagens).
 - [Minha fila](/fila): o que ainda vai sair e o que atrasou. [Envios](/envios): tudo o que saiu e se chegou.
 - [Oportunidades](/oportunidades): quem respondeu. [Conversas](/conversas): responder pelo WhatsApp.
 - [Leads](/leads): a lista e a ficha de cada empresa. [Prospecção](/prospeccao): buscar escritórios numa cidade.
-- [Cadências](/cadencias): sequências e textos prontos, para mandar o mesmo texto a vários leads.
+- [Cadências](/cadencias): sequências e textos prontos, para mandar o mesmo texto a vários leads. Os da plataforma não \
+mudam dentro da marca: para ajustar, a pessoa cria um da marca.
 - [Parceiros](/parceiros), [Clientes](/clientes), [Vencimentos](/vencimentos), [Vendas](/vendas), \
 [Comissões](/comissoes), [Agenda](/agenda), [Relatórios](/relatorios) e [Inteligência](/inteligencia).
 - [Configurações](/configuracoes): dados da marca, texto da comissão, horários e limites de envio, respostas da IA.

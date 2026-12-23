@@ -166,6 +166,12 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - Marcas: o filtro automático só vale na sessão de uma tela. A de `banco.sessao()` (rotinas, campanhas, buscas, ponte)
   vê todas: procure e crie dizendo a marca (`cadencias.marca_da_campanha`, `criar_lead(..., ar=)`,
   `sdr._da_mesma_ar`) e leia a configuração com `usar_config_da_ar`. Teste: `testes/test_marcas_separadas.py`.
+- Envio: o número, a conta de e-mail e o nome da empresa no texto são os da marca da campanha ou do lead
+  (`conexoes.marca_do_envio`), não os da pessoa: o Admin Master é da MS e também faz campanhas dentro das marcas. Use
+  `conexoes.do_envio`, `contas_email.para_enviar(db, quem, ar)` e `marca.aplicar(texto, quem, ar)`. O que é da plataforma
+  (papel, cadência, modelo) só muda fora das marcas (`autorizacao.motivo_para_nao_mudar`). Teste:
+  `testes/test_marcas_admin_master.py`.
+- Ajuste de dados que roda uma vez na publicação: nome novo em `banco.AJUSTES_DE_DADOS` e a chamada em `criar_tabelas`.
 - Hora de Brasília (`config.py` fixa UTC-3): `date.today()` e `banco.agora()` são a hora local.
 - Rota `async def` que fala com a rede (sites, APIs, SMTP, IMAP) trava o site inteiro enquanto espera: use
   `await run_in_threadpool(...)` ou uma rota `def` comum (exemplos: "Enviar agora" da Minha fila, as ações da

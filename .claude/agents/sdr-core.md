@@ -217,6 +217,12 @@ do SDR Core, no site. Quem cadastra e envia é a pessoa:
   Meta, o WhatsApp sai com o modelo aprovado pela Meta, e o texto do quadro 5 vai só no e-mail.
 - **Aprovação:** a campanha espera a aprovação e, depois dela, sai sozinha. Só o Admin Master desliga essa espera, e aí
   vale para todas as marcas.
+- **Por onde sai:** a campanha fala em nome da marca e só sai por um número de WhatsApp e um e-mail dela, os do dono da
+  campanha. A que o Admin Master fizer dentro de uma marca espera até ele passá-la para uma pessoa de lá, no quadro
+  "Passar esta campanha para uma pessoa" da página dela (ou até alguém da marca compartilhar com ele o número e o
+  e-mail).
+- **Cadência e template da plataforma:** servem a todas as marcas, e só o Admin Master muda, fora delas. Para uma marca
+  só, a pessoa cria um novo dentro dela.
 - **Preço e comissão:** a tabela de produtos fica em Relacionamento > Comissões (só o administrador muda); o texto da
   comissão das mensagens, em Configurações > Geral > Parceria.
 - **Tela que não aparece no menu:** a Agenda, as Vendas e as Comissões vêm desligadas, e só o Admin Master liga, em

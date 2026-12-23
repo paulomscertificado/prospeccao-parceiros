@@ -36,6 +36,9 @@ Regras fixas de segurança:
   compartilhar o WhatsApp de um admin.
 - O papel **Administrador** tem sempre tudo e não é editável; `permissoes.gerenciar` não aceita NEGAR (ninguém tranca
   o sistema).
+- Papel **do sistema** (como a cadência e o modelo da plataforma) vale para todas as marcas: só o Admin Master muda, e só
+  fora delas (`motivo_para_nao_mudar`; dentro de uma, a tela mostra o motivo no lugar do botão de salvar). As linhas de
+  `permissoes_papel` são sempre da marca do papel (`isolamento.DO_PAI`; vazio = da plataforma).
 - **Parceiro** só recebe permissões do portal; a equipe nunca recebe `portal.usar` (vale mesmo se alguém gravar uma
   exceção direto no banco).
 - Quem tiver `configuracoes.alterar`, `usuarios.gerenciar` ou `permissoes.gerenciar` (pelo papel ou exceção) precisa da
