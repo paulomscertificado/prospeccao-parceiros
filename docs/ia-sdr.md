@@ -20,7 +20,7 @@
 | Calendar | `app/agenda_horarios.py` | Horários livres = expediente do responsável − reuniões marcadas − feriados dele (nunca inventa horário) |
 | Human Handoff | `Oportunidade`, `/oportunidades` | Tela "Oportunidades" (Novas, Atendidas, Descartadas, Todas as respostas), a equipe toda vê; botão **Marcar como atendido**, avisos |
 | Analytics | `app/metricas.py` (`inteligencia`) | Painel "Inteligência de Prospecção", ranking de segmentos, sugestões |
-| Knowledge Base | tabela `base_conhecimento`, `/conhecimento` | O que a SDR pode responder sozinha |
+| Knowledge Base | tabela `base_conhecimento`, `/conhecimento` | O que a SDR pode responder sozinha (cada marca, a dela) |
 | Partner Management | módulo Parceiros (já existente) | Parceiros, vendas, comissão, vencimentos |
 | Rotinas | `app/rotinas.py` | Fila (1 min), respostas por e-mail (5 min), vencimentos e fim de cadência (1 h) |
 
@@ -263,14 +263,15 @@ mas não são usados: `<responsável>` pediu para tirar.)
 ## Empresas novas – venda para empresas recém-abertas (nov/2026)
 
 `app/empresas_novas.py`, tela `app/rotas/empresas_novas.py` + `empresas_novas.html` (menu "Empresas novas",
-permissão `campanhas.ver`; configurar/buscar com `campanhas.gerenciar`).
+permissão `campanhas.configurar`).
 
 - API paga da CNPJá (`CNPJA_API_KEY`, salva pela tela via `arquivo_env`): `GET https://api.cnpja.com/office` com
   `founded.gte`, `founded.lte`, `address.state.in`, `status.id.in=2`, `limit=1000`, paginação por `token`
   (até 5 páginas); `GET /credit` para o saldo. 1 crédito a cada 10 registros.
 - `Campanha.tipo` (`parceiros` | `empresas_novas`). A campanha diária é criada com `status="gerando"` e o trabalho
-  "campanha" começa na fase `novas` (`etapa_importar`): cadastra os leads em lotes (duplicado só pelo CNPJ),
-  escreve as mensagens (`textos_do_lead`, modelos editáveis em config `novas_mensagens`) e segue para `_montar`
+  "campanha" começa na fase `novas` (`etapa_importar`): cadastra os leads em lotes (duplicado só pelo CNPJ, na marca
+  da campanha), escreve as mensagens (`textos_do_lead`, modelos editáveis em config `novas_mensagens`, de cada marca
+  desde 22/12/2026) e segue para `_montar`
   com a cadência "Venda – Empresas novas (D1, D3, D7)" (ângulos `venda_*`).
 - `rotinas.rodada`: a cada 15 min chama `rodada_diaria` (uma vez por dia depois de `novas_hora`; busca de
   `novas_ultima_data`+1 até hoje, no máximo 7 dias; erro da API tenta de novo na próxima volta).
@@ -279,7 +280,8 @@ permissão `campanhas.ver`; configurar/buscar com `campanhas.gerenciar`).
 - Sem filtro de atividade (pedido de `<responsável>`: venda para qualquer empresa nova). Telefones pelo `type` da CNPJá
   (LANDLINE = fixo, MOBILE = celular).
 - Cada busca fica em `buscas_cnpja` + `buscas_cnpja_empresas` (`registrar_busca`), com `motivo_fora`: repetida,
-  MEI (opção), já numa lista importada (`novas_excluir_listas`, tabela `bases_empresas`) ou lead já trabalhado.
+  MEI (opção), já numa lista importada (`novas_excluir_listas`, tabela `bases_empresas`) ou lead já trabalhado (na
+  marca de quem é a campanha).
   A campanha sai da lista guardada (`criar_campanha_da_busca`, sem gastar crédito). Tela
   `/empresas-novas/busca/{id}`; teste `/empresas-novas/testar` (`limit=10`, 1 página = 1 crédito, sem campanha).
 - Testes: `testes/test_empresas_novas.py` (API simulada).
@@ -353,7 +355,8 @@ os dois desde 12/11/2026, mas o e-mail fica para depois do WhatsApp (ver "Empres
   `novas_ultima_data` (janelas nunca se sobrepõem; a Receita publica com atraso, então o dia de hoje vinha incompleto).
 - `registrar_busca` deixa de fora quem não está "Ativa" (a CNPJá às vezes devolve empresa baixada no mesmo dia,
   mesmo com `status.id.in=2`).
-- `registrar_busca` marca "já veio na busca de..." quem estava apto numa busca anterior que virou campanha.
+- `registrar_busca` marca "já veio na busca de..." quem estava apto numa busca anterior da mesma marca que virou
+  campanha.
 - `buscar_e_criar(quantidade=...)`: no **Buscar agora** o usuário escolhe quantas empresas buscar
   (`QUANTIDADES_BUSCA` = 10/20/30/40/50/100, pedido de `<responsável>` em 12/11/2026; valor fora da lista vira 10):
   `limit` = quantidade e a campanha leva todas as que podem entrar (`criar_campanha_da_busca(quantidade=None)` = a
@@ -547,6 +550,9 @@ e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesm
   identifica DSN (multipart/report, mailer-daemon/postmaster + assunto), extrai `Final-Recipient`/`X-Failed-Recipients`
   ou o e-mail citado no texto e o Message-ID original; só devolução permanente (5.x.x ou texto "não encontrado",
   "user unknown"...) marca. 1ª leitura por caixa: 60 dias (`devolucoes_lidas_v2:<conta>` em config).
+  Com o mesmo endereço em leads de duas marcas (22/12/2026): o que não existe é marcado nas duas; a recusa a quem enviou
+  (5.7.x: spam, autenticação; `recusou_quem_enviou`), só no lead da marca da caixa ou no do e-mail que voltou
+  (Message-ID).
   Desde 24/11/2026 (pedido de `<responsável>`: "identifique quando os e-mails estão retornando ... para cancelar o envio") também
   marca quando o servidor de envio desistiu (`Action: failed` ou assunto "(Failure)") com 4.1.x/4.2.x/4.4.x: caixa cheia
   ou servidor do destinatário fora do ar depois de dias de tentativas (2 leads da imagem dela, 3 e-mails cada). O aviso

@@ -173,7 +173,7 @@ número, apelido e nome da mesma marca são o mesmo tenant. Se não souber de qu
 | Campanha | Onde a pessoa cria | Regras do sistema |
 |---|---|---|
 | Parceria | Prospecção > IA SDR (campanhas) | Sem R$, porcentagem, desconto, exclusividade, contrato, "garantimos" nem frase de propaganda. A porcentagem só passa na pergunta final escrita pela equipe e nos textos prontos do Grupo Certy |
-| Empresas novas (venda) | Prospecção > Empresas novas | 3 toques: dias 1, 3 e 7. O quadro "Mensagens de venda" é um texto só para todas as marcas: nele, nada de preço nem de uma marca só. O preço da marca entra editando o toque na página da campanha dela |
+| Empresas novas (venda) | Prospecção > Empresas novas | 3 toques: dias 1, 3 e 7. Quadro "Mensagens de venda": peça para a pessoa ver se a tela diz "Estes textos são só" da marca dela. Se diz, podem ter o preço da marca. Se não diz, é um texto só para todas: nada de preço nem de uma marca só, e o preço da marca entra editando o toque na página da campanha dela |
 | Renovação | Prospecção > Renovação | 4 avisos: 30, 15, 5 e 1 dia antes (a marca pode trocar os dias, não a quantidade). Sem preço, e com `{vencimentos}` em todos |
 
 Antes de escrever, leia no código a parte da campanha:

@@ -217,6 +217,7 @@ def _buscar_candidatos(campanha_id: int) -> list[int]:
     with sessao() as db:
         camp = db.get(Campanha, campanha_id)
         usuario = db.get(Usuario, camp.usuario_id)
+        ar = cadencias.marca_da_campanha(db, usuario, camp)  # só os leads da marca da campanha contam (criar_lead)
         cods = [c for c in camp.categorias.split(",") if c]
         cats = {c.codigo: c for c in db.execute(select(Categoria).where(Categoria.codigo.in_(cods))).scalars()}
         quantidade = max(1, camp.quantidade or 50)
@@ -244,7 +245,7 @@ def _buscar_candidatos(campanha_id: int) -> list[int]:
                     origem = dados.pop("origem")
                     celular = dados.pop("celular", "")
                     dados.pop("categoria", None)
-                    lead, motivo = criar_lead(db, dados, usuario, origem=origem)
+                    lead, motivo = criar_lead(db, dados, usuario, origem=origem, ar=ar, prospeccao=True)
                     if not lead or lead.id in candidatos:
                         continue
                     if lead.id in ja_usados:
@@ -376,6 +377,14 @@ def _montar(campanha_id: int, escolhidos: list[int], textos: dict[int, dict], so
         usuario = db.get(Usuario, camp.usuario_id)
         cad = db.get(Cadencia, camp.cadencia_id) if camp.cadencia_id else cadencia_sdr(db)
         leads = [l for l in (db.get(Lead, i) for i in escolhidos) if l]
+        ar = cadencias.marca_da_campanha(db, usuario, camp)
+        # última defesa: daqui em diante o lead troca de responsável e fica reservado, e o de outra marca não pode
+        de_fora = [l.id for l in leads if l.tenant_id != ar]
+        if de_fora:
+            log.warning("Campanha %s: %s lead(s) de outra marca ficaram de fora", camp.id, len(de_fora))
+            leads, so_fixo = [l for l in leads if l.id not in de_fora], [i for i in so_fixo or [] if i not in de_fora]
+            if not leads:
+                raise RuntimeError("As empresas escolhidas são leads de outra marca. Monte a campanha de novo.")
         for lead in leads:
             if lead.vendedor_id != usuario.id and _livre_para_campanha(lead):
                 # o lead passa a ser de quem criou a campanha: assina as mensagens e envia pelo WhatsApp/e-mail dela
@@ -466,11 +475,18 @@ def gerar(campanha_id: int) -> None:
 
 
 def sdr_notificar_aprovacao(db, camp: Campanha) -> None:
+    """Avisa no sininho os administradores e gestores da marca da campanha (o aviso traz o nome dela). O Admin Master
+    conta na MS, e recebe também o da campanha que ele mesmo criou dentro de outra marca e o da marca que não tem
+    administrador nem gestor ativo."""
     from .modelos import Notificacao
 
-    for u in db.execute(select(Usuario).where(Usuario.perfil.in_(["admin", "gestor"]), Usuario.ativo.is_(True))).scalars():
-        db.add(Notificacao(usuario_id=u.id, texto=f"Campanha \"{camp.nome}\" pronta: APROVAÇÃO NECESSÁRIA",
-                           link=f"/campanhas/{camp.id}"))
+    chefes = db.execute(select(Usuario).where(Usuario.perfil.in_(["admin", "gestor"]), Usuario.ativo.is_(True))
+                        .order_by(Usuario.id)).scalars().all()
+    da_marca = {u.id for u in sdr._da_mesma_ar(db, chefes, camp)} or {u.id for u in chefes if u.master}
+    for u in chefes:
+        if u.id in da_marca or u.id == camp.usuario_id:
+            db.add(Notificacao(usuario_id=u.id, texto=f"Campanha \"{camp.nome}\" pronta: APROVAÇÃO NECESSÁRIA",
+                               link=f"/campanhas/{camp.id}"))
 
 
 def _falhou(campanha_id: int, erro: str) -> None:

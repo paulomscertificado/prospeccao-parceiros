@@ -3,18 +3,34 @@
 import json
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Form, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from .. import autorizacao, empresas_novas, util, vagas, vagas_email
-from ..banco import gravar_config, ler_config_int, obter_db
+from .. import autorizacao, empresas_novas, marca, util, vagas, vagas_email
+from ..banco import config_da_ar, gravar_config, gravar_config_da_ar, ler_config_int, obter_db
 from ..modelos import Tarefa, Usuario
 from ..seguranca import exige, registrar_log, verificar_csrf
 from ..web import avisar, tela, voltar
 
 rotas = APIRouter()
+
+
+def _marca_dos_textos(db: Session, request: Request, usuario: Usuario) -> int | None:
+    """A marca dona das "Mensagens de venda" (22/12/2026: cada marca tem as suas): a da tela; o Admin Master fora das
+    marcas mexe nas da MS, como na Renovação (as campanhas que ele monta são dela), nunca nas da plataforma."""
+    return marca.ar_da_tela(request, usuario) or marca.ar_padrao(db)
+
+
+def _aberta_em_outra_marca(request: Request, marca_da_tela: str, ar: int | None) -> bool:
+    """A tela dos textos ficou aberta e a marca mudou: a entrada do Admin Master nela venceu (2 h) ou foi trocada em
+    outra aba. Avisa e não deixa gravar os textos de uma marca por cima dos da outra."""
+    if not marca_da_tela or marca_da_tela == str(ar or ""):
+        return False
+    avisar(request, "Nada foi mudado: esta tela tinha sido aberta em outra marca. Confira de qual marca são os textos "
+                    "abaixo e faça de novo.", "erro")
+    return True
 
 
 @rotas.get("/empresas-novas")
@@ -29,9 +45,12 @@ def tela_empresas_novas(request: Request, usuario: Usuario = Depends(exige("camp
                                .group_by(Tarefa.campanha_id)).all()) if campanhas else {}
     usuarios = db.execute(select(Usuario).where(Usuario.ativo.is_(True), Usuario.perfil != "parceiro")
                           .order_by(Usuario.nome)).scalars().all()
+    ar_dos_textos = _marca_dos_textos(db, request, usuario)
+    with config_da_ar(db, ar_dos_textos):
+        mensagens = empresas_novas.mensagens(db)
     return tela(request, "empresas_novas.html", {
         "cfg": {c: empresas_novas.cfg(db, c) for c in empresas_novas.PADRAO},
-        "mensagens": empresas_novas.mensagens(db), "angulos": empresas_novas.ANGULOS,
+        "mensagens": mensagens, "marca_dos_textos": marca.da_ar(db, ar_dos_textos), "angulos": empresas_novas.ANGULOS,
         "tem_chave": bool(empresas_novas.chave_api()), "campanhas": campanhas, "empresas_por_campanha": contagem,
         "usuarios": usuarios, "dono": empresas_novas.dono(db), "hoje": date.today(),
         "ontem": date.today() - timedelta(days=1), "buscas": empresas_novas.buscas_recentes(db),
@@ -168,6 +187,9 @@ async def salvar_mensagens(request: Request, usuario: Usuario = Depends(exige("c
     from .. import sdr
 
     form = await request.form()
+    ar = _marca_dos_textos(db, request, usuario)
+    if _aberta_em_outra_marca(request, str(form.get("marca") or ""), ar):
+        return voltar("/empresas-novas#mensagens")
     novas = {}
     for angulo in empresas_novas.ANGULOS:
         item = {campo: str(form.get(f"{angulo}_{campo}", "")).strip() for campo in ("assunto", "whatsapp", "email")}
@@ -178,19 +200,23 @@ async def salvar_mensagens(request: Request, usuario: Usuario = Depends(exige("c
             avisar(request, "Tire as frases de spam (\"excelente oportunidade\", \"promoção\", \"não perca\"...).", "erro")
             return voltar("/empresas-novas#mensagens")
         novas[angulo] = item
-    gravar_config(db, "novas_mensagens", json.dumps(novas, ensure_ascii=False))
+    gravar_config_da_ar(db, ar, "novas_mensagens", json.dumps(novas, ensure_ascii=False))
     registrar_log(db, usuario, "editou_mensagens_empresas_novas", "configuracao", None, request=request)
     db.commit()
-    avisar(request, "Mensagens salvas. Valem para as próximas campanhas diárias.")
+    de_quem = marca.da_ar(db, ar)["frase"]("de")
+    avisar(request, f"Mensagens salvas. Valem para as próximas campanhas de Empresas novas {de_quem}.")
     return voltar("/empresas-novas#mensagens")
 
 
 @rotas.post("/empresas-novas/restaurar-mensagens", dependencies=[Depends(verificar_csrf)])
-def restaurar_mensagens(request: Request, usuario: Usuario = Depends(exige("campanhas.configurar")),
-                        db: Session = Depends(obter_db)):
-    gravar_config(db, "novas_mensagens", "")
+def restaurar_mensagens(request: Request, marca_da_tela: str = Form("", alias="marca"),
+                        usuario: Usuario = Depends(exige("campanhas.configurar")), db: Session = Depends(obter_db)):
+    ar = _marca_dos_textos(db, request, usuario)
+    if _aberta_em_outra_marca(request, marca_da_tela, ar):
+        return voltar("/empresas-novas#mensagens")
+    gravar_config_da_ar(db, ar, "novas_mensagens", "")
     db.commit()
-    avisar(request, "Mensagens voltaram ao texto inicial.")
+    avisar(request, f"Mensagens {marca.da_ar(db, ar)['frase']('de')} voltaram ao texto inicial.")
     return voltar("/empresas-novas#mensagens")
 
 

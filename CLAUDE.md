@@ -150,6 +150,9 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - Coluna nova: `banco.migrar_colunas` cria no PostgreSQL no primeiro acesso depois da publicação (o mais seguro é
   nullable e sem default). Coluna de texto que cresceu no código (`String(n)` maior) cresce no PostgreSQL também (só
   aumenta; o tamanho entra em `_versao_do_esquema`).
+- Marcas: o filtro automático só vale na sessão de uma tela. A de `banco.sessao()` (rotinas, campanhas, buscas, ponte)
+  vê todas: procure e crie dizendo a marca (`cadencias.marca_da_campanha`, `criar_lead(..., ar=)`,
+  `sdr._da_mesma_ar`) e leia a configuração com `usar_config_da_ar`. Teste: `testes/test_marcas_separadas.py`.
 - Hora de Brasília (`config.py` fixa UTC-3): `date.today()` e `banco.agora()` são a hora local.
 - Rota `async def` que fala com a rede (sites, APIs, SMTP, IMAP) trava o site inteiro enquanto espera: use
   `await run_in_threadpool(...)` ou uma rota `def` comum (exemplos: "Enviar agora" da Minha fila, as ações da

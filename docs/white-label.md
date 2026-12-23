@@ -108,7 +108,9 @@ hoje podem ser editados por administrador de qualquer AR (Fase 3: cópia por AR)
 **Onde:** tabela `configuracoes_ar` (`modelos.ConfiguracaoAR`, chave = AR + configuração) e `banco.CHAVES_DA_AR` (envio,
 horários, limites de volume, textos e regras da IA SDR, score, dias, retenção, base da Receita escondida). Sem valor
 próprio, a AR usa o da plataforma (`configuracoes`). As outras chaves são da plataforma e só o Admin Master muda
-(proteção dos números, alertas, módulos, banco, Renovação e Empresas novas até as decisões da planilha e da CNPJá por AR).
+(proteção dos números, alertas, módulos, banco). A Renovação é toda de cada marca desde 24/11/2026 (`renov_*`). As
+Empresas novas são da plataforma até a decisão da CNPJá por AR, menos os textos de venda (`novas_mensagens`), de cada
+marca desde 22/12/2026: a marca que ainda não salvou os dela usa os da plataforma, de antes da separação.
 
 **Leitura e gravação** (`banco.ler_config`/`gravar_config`): numa tela de pessoa de uma AR, as chaves da AR leem e
 gravam o valor dela (os valores próprios da AR são lidos uma vez por sessão, `_valores_da_ar`); o Admin Master muda o
@@ -302,3 +304,33 @@ leads das outras ARs continuam, mas o WhatsApp Leads é um só e bloqueia o cont
 QR das outras marcas para ele não saem até alguém desbloquear lá (e-mail e número oficial seguem). Exceção desde
 26/11/2026: o SAIR em resposta a um aviso de renovação para só aquela renovação, `docs/renovacao.md`. Descadastro por
 e-mail continua por lead (AR). Testes: `testes/test_respostas_por_ar.py` e `testes/test_revisao_sdr_bx.py`.
+
+**Em segundo plano, cada marca só com o que é dela (22/12/2026):** o filtro automático (`isolamento.py`) só vale na sessão
+de uma tela. As rotinas, a montagem das campanhas, as buscas e a ponte usam `banco.sessao()`, que vê todas as marcas:
+nelas, quem procura ou cria um registro diz a marca.
+- Lead: `leads_servico.achar_duplicado` procura a empresa repetida só na marca do lead, e `criar_lead(..., ar=)` recebe a
+  da campanha ou da busca (sem ela, `isolamento.ar_da_nova`: a da tela ou a de quem é o lead). Vale para a campanha da IA
+  SDR, a Prospecção, as Empresas novas (`etapa_importar` e `registrar_busca`, pelo CNPJ) e o cadastro à mão do Admin
+  Master fora das marcas, que nasce na MS ou na marca da pessoa que ele escolher como responsável. Na montagem
+  (`campanhas._montar`), lead de outra marca fica de fora; se não sobra nenhum, a campanha termina com erro e o motivo.
+  Nas Empresas novas, a marca é a do dono das campanhas diárias, e "já veio na busca de..." também conta só as buscas
+  dela.
+- Empresa já abordada: a campanha e a busca de empresas (`criar_lead(..., prospeccao=True)`) não trazem de novo a que uma
+  campanha da mesma marca já abordou pelo lead de outra, enquanto ela não volta para a base
+  (`leads_servico.ja_abordada_pela_marca`): o envio, a resposta e o pedido para sair ficaram naquele lead.
+- E-mail devolvido (`rotinas._ler_devolucoes`): o endereço que não existe é marcado nos leads de todas as marcas; a
+  recusa a quem enviou (5.7.x), só no lead da marca da caixa ou no do e-mail que voltou.
+- Conversas (`conversas._lead_da_conversa`): a ficha é a do lead da marca do número da conversa, também para o Admin
+  Master fora das marcas, que vê os números de todas; sem um lead nela, a que ele vê.
+- Aviso "APROVAÇÃO NECESSÁRIA": administradores e gestores da marca da campanha, com o Admin Master na MS, nas campanhas
+  que ele criar e na marca sem administrador nem gestor ativo (`campanhas.sdr_notificar_aprovacao`).
+- Resposta automática: só a base de conhecimento da marca do lead (`sdr.resposta_da_base`); por e-mail, a da marca da
+  campanha a que ele respondeu. Os 5 itens de fábrica são da MS: a marca sem itens próprios responde só com o aviso de
+  que a equipe continua o atendimento. Fora das marcas, o Admin Master vê os itens de todas, com o nome da marca em cada
+  um, e o que ele adiciona nasce na MS.
+- Textos de venda das Empresas novas: os da marca da campanha (`banco.usar_config_da_ar` em `etapa_importar`), com o
+  nome e a assinatura dela (`textos_do_lead` usa a marca do lead, também na campanha que o Admin Master cria dentro de
+  uma marca). O Admin Master fora das marcas edita os da MS. O formulário leva a marca em que a tela foi aberta: se ela
+  mudou (a entrada venceu ou foi trocada em outra aba), nada é gravado.
+
+Teste: `testes/test_marcas_separadas.py`.

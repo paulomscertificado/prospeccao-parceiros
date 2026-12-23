@@ -40,3 +40,13 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   marcas, feito a partir da especificação de `<responsável>` (16 seções). A última seção, do administrador da
   plataforma, chegou cortada e foi completada com o que o Painel master faz hoje. Foi testado em 20 conversas de marcas
   diferentes: pedido sem marca, preço sem tabela, lead de outra marca, troca de marca no meio e pedido para parar.
+- 22/12/2026, a pedido de `<responsável>`: as marcas ficaram separadas também em segundo plano, onde o filtro automático
+  das telas não vale (`docs/white-label.md`):
+  - a campanha, a busca e o cadastro de uma marca só olham os leads dela: a mesma empresa pode ser lead de duas marcas.
+    A tela Conversas usa o lead da marca do número, e o e-mail recusado por causa de quem enviou só conta para a marca
+    da caixa. A empresa que a marca já abordou pela ficha de outra, em campanha de antes, não recebe o 1º contato outra
+    vez;
+  - o aviso "APROVAÇÃO NECESSÁRIA" vai para os administradores e gestores da marca da campanha;
+  - a resposta automática só usa a base de conhecimento da marca, e a tela da base diz de que marca é cada resposta;
+  - os textos de venda das Empresas novas são de cada marca, assinados em nome dela. Todas começam com o texto que valia
+    para todas, e cada uma se separa quando salva o dela. Tela aberta em uma marca não grava em outra.

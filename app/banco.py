@@ -72,7 +72,8 @@ def agora() -> datetime:
 # White label, Fase 2 parte 2: as configurações que cada AR tem as suas (documento do plano, "Configurações: plataforma,
 # AR ou pessoa"). Sem valor próprio, a AR usa o da plataforma. As outras chaves são da plataforma: só o Admin Master
 # muda (proteção dos números, alertas, módulos, base da Receita, estado da ponte...). As Empresas novas ficam da
-# plataforma; a Renovação é de cada marca desde 24/11/2026 (cada uma com a sua planilha de clientes).
+# plataforma, menos os textos de venda; a Renovação é de cada marca desde 24/11/2026 (cada uma com a sua planilha de
+# clientes).
 CHAVES_DA_AR = frozenset({
     "empresa_nome", "link_parceria", "texto_comissao", "programa_parceria", "limite_diario_whatsapp",
     "limite_diario_email", "horas_entre_contatos_whatsapp", "horas_entre_contatos_email", "pular_fim_de_semana",
@@ -98,6 +99,9 @@ CHAVES_DA_AR = frozenset({
     "renov_hora_inicio", "renov_hora_fim", "renov_feriados", "renov_ativo_desde", "renov_mensagens",
     "renov_ultima_rodada", "renov_ultimo_resultado", "renov_ultima_importacao", "renov_ultima_importacao_em",
     "renov_pontos_fora",
+    # Empresas novas: só os textos das "Mensagens de venda" (22/12/2026), para cada marca ter os seus. O resto da tela
+    # (busca diária, dono, estados, canais e a chave da CNPJá) continua da plataforma
+    "novas_mensagens",
     # módulos (autorizacao.MODULOS): cada AR tem os seus, mas só o Admin Master liga e desliga (Fase 3). Todo módulo
     # novo entra aqui E em CHAVES_SO_MASTER (testes/test_modulos_por_ar.py confere): fora daqui, o Painel master
     # gravava na plataforma e ligar/desligar em uma AR valia para todas (a Assertiva, até 19/11/2026)

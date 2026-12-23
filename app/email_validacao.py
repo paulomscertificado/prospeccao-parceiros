@@ -175,7 +175,7 @@ def texto_de_devolucao(texto: str) -> bool:
 
 def analisar_devolucao(msg) -> dict:
     """Lê uma mensagem de devolução (email.message.Message). Devolve
-    {"destinatarios": [...], "permanente": bool, "motivo": str, "ids_originais": [...]}."""
+    {"destinatarios": [...], "permanente": bool, "motivo": str, "ids_originais": [...], "recusou_quem_enviou": bool}."""
     destinatarios, status, diagnostico, acao, ids_originais, textos = [], "", "", "", [], []
     falhos = msg.get_all("X-Failed-Recipients") or []
     for f in falhos:
@@ -231,8 +231,10 @@ def analisar_devolucao(msg) -> dict:
         d = d.lower().strip(".")
         if d not in vistos and not _REMETENTE_DEVOLUCAO.search(d):
             vistos.append(d)
+    # 5.7.x (spam, autenticação, política): o endereço existe, e quem foi recusado é o remetente
+    recusou_quem_enviou = bool(re.search(r"\b5\.7\.\d", f"{status} {diagnostico}".strip() or texto))
     return {"destinatarios": vistos, "permanente": permanente, "motivo": motivo,
-            "ids_originais": [i[:120] for i in ids_originais + referencias]}
+            "ids_originais": [i[:120] for i in ids_originais + referencias], "recusou_quem_enviou": recusou_quem_enviou}
 
 
 def _motivo(status: str, diagnostico: str, texto: str, permanente: bool, nao_entregue: bool = False) -> str:

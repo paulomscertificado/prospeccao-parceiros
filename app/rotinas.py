@@ -158,11 +158,16 @@ def _ler_devolucoes(conta, enviados: dict) -> int:
             continue  # caixa cheia, servidor ocupado: o próximo envio pode dar certo
         with sessao() as db:
             leads = []
+            ids = {enviados[i] for i in d["ids_originais"] if i in enviados}  # o lead do e-mail nosso que voltou
             if d["destinatarios"]:
                 leads = list(db.execute(select(Lead).where(
                     func.lower(Lead.email).in_(d["destinatarios"]))).scalars())
+                if d.get("recusou_quem_enviou"):
+                    # a mesma empresa pode ser lead de duas marcas, e a recusa foi só a uma: a da caixa ou a do lead do
+                    # e-mail que voltou (sem nenhum dos dois, o que houver). O endereço que não existe vale para todas
+                    ar = getattr(conta, "tenant_id", None)
+                    leads = [lead for lead in leads if lead.tenant_id == ar or lead.id in ids] or leads
             if not leads:
-                ids = {enviados[i] for i in d["ids_originais"] if i in enviados}
                 leads = [lead for lead in (db.get(Lead, i) for i in ids) if lead]
                 if d["destinatarios"]:  # achou pelo e-mail enviado, mas o endereço citado é outro: não arrisca
                     leads = [lead for lead in leads if lead.email.lower() in d["destinatarios"]]

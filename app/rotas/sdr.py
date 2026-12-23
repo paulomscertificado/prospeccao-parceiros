@@ -16,7 +16,7 @@ from .. import (agenda_horarios, autorizacao, campanhas, config, hoje as fila_ho
 from ..banco import agora, ler_config, obter_db
 from ..leads_servico import historico, limpar_campos
 from ..modelos import (Cadencia, Campanha, Categoria, Conhecimento, Lead, Mensagem, Notificacao, Oportunidade, Tarefa,
-                       Usuario)
+                       Tenant, Usuario)
 from ..seguranca import diferencas, exige, registrar_log, ve_tudo, verificar_csrf
 from ..web import avisar, tela, voltar
 from .fila import DIAS_SEMANA
@@ -1304,7 +1304,10 @@ async def salvar_categoria(request: Request, cid: int, usuario: Usuario = Depend
 
 @rotas.get("/conhecimento")
 def conhecimento(request: Request, usuario: Usuario = Depends(exige("conhecimento.ver")), db: Session = Depends(obter_db)):
-    return tela(request, "conhecimento.html", {"secao": "conhecimento", "itens": db.execute(select(Conhecimento).order_by(Conhecimento.id)).scalars().all()})
+    """As respostas da marca da tela. O Admin Master fora das marcas vê as de todas: cada uma diz de qual é."""
+    return tela(request, "conhecimento.html", {
+        "secao": "conhecimento", "itens": db.execute(select(Conhecimento).order_by(Conhecimento.id)).scalars().all(),
+        "nome_da_marca": dict(db.execute(select(Tenant.id, Tenant.nome)).all())})
 
 
 @rotas.post("/conhecimento/{kid:int}", dependencies=[Depends(verificar_csrf)])

@@ -104,7 +104,7 @@ conferiam só o `leads.ver`, e o funcionário mudava o status, convertia, regist
 dos vendedores. Teste: `testes/test_revisao_sdr_c1.py`.
 
 **Renovação e Empresas novas** valem para a AR toda (planilha da certificadora, busca paga na CNPJá). As Empresas
-novas (tela, textos, "Buscar agora") exigem `campanhas.configurar`. A **Renovação tem grupo próprio** desde
+novas (tela, textos da marca, "Buscar agora") exigem `campanhas.configurar`. A **Renovação tem grupo próprio** desde
 26/11/2026 (pedido de `<responsável>`: "o módulo de renovação não está aparecendo" nas Exceções por pessoa; antes vinha
 dentro de `campanhas.configurar`, e dar a Renovação a alguém dava também a busca paga): `renovacao.ver` abre a tela
 e `renovacao.gerenciar` mexe nela (planilha, "Montar", teste, textos, configurações e a situação dos

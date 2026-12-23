@@ -3,8 +3,14 @@
 {% block config %}
 <div class="cartao topo-grupo"><div><h2 class="subtitulo-config">Base de conhecimento da IA SDR</h2>
   <div class="suave">O que a SDR pode responder sozinha. Preço, comissão, desconto, exclusividade, contrato e fechamento são sempre do time humano.</div></div></div>
+{% if marca.plataforma %}
+<p class="aviso aviso-info">Cada marca tem as suas respostas, e a IA só usa as da marca do lead. O item novo daqui vale só para a MS: para outra marca, entre nela pelo Painel master.</p>
+{% else %}
+<p class="aviso aviso-info">Estas respostas são só {{ marca.frase('de') }}. Pergunta sem resposta aqui: a IA só avisa que a equipe continua o atendimento.</p>
+{% endif %}
 {% for k in itens %}
 <form class="cartao" method="post" action="/conhecimento/{{ k.id }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if marca.plataforma %}<div><span class="selo selo-azul">{{ nome_da_marca.get(k.tenant_id, '') }}</span></div>{% endif %}
   <div class="campo"><label>Pergunta</label><input type="text" name="pergunta" value="{{ k.pergunta }}" required></div>
   <div class="campo"><label>Resposta</label><textarea name="resposta" required>{{ k.resposta }}</textarea></div>
   {% if pode('conhecimento.editar') %}<div class="grupo-btn"><label class="marcar"><input type="checkbox" name="ativa" {{ 'checked' if k.ativa }}> Ativa</label>

@@ -183,6 +183,17 @@ def _ar_do_pai(db: Session, obj, cache: dict) -> int | None:
     return _ar_sem_dono(db) if dono_master else None
 
 
+def ar_da_nova(db: Session, obj, cache: dict | None = None) -> int | None:
+    """A AR em que a linha `obj`, ainda não gravada, vai nascer: a da tela; senão a do pai ou do dono; senão a do
+    trabalho em segundo plano ou a MS. É a conta de _ar_nas_novas, para quem precisa saber antes de gravar (o cadastro
+    do lead só procura a empresa repetida na AR dele, leads_servico.criar_lead)."""
+    contexto = ar_da_sessao(db)
+    if contexto is not None and contexto != SEM_AR:
+        return contexto
+    ar = _ar_do_pai(db, obj, {} if cache is None else cache)
+    return ar if ar is not None else _ar_sem_dono(db)  # sem dono: a do trabalho, senão a MS (ars.PADRAO)
+
+
 @event.listens_for(Session, "before_flush")
 def _ar_nas_novas(db: Session, _contexto, _instancias) -> None:
     from . import ars
@@ -225,6 +236,4 @@ def _ar_nas_novas(db: Session, _contexto, _instancias) -> None:
             with db.no_autoflush:
                 ar = db.execute(select(ConexaoWhatsApp.tenant_id).where(ConexaoWhatsApp.id == obj.conexao)
                                 .execution_options(sem_filtro_de_ar=True)).scalar()
-        if ar is None:
-            ar = _ar_do_pai(db, obj, cache)
-        obj.tenant_id = ar if ar is not None else _ar_sem_dono(db)  # sem dono: a do trabalho, senão a MS (ars.PADRAO)
+        obj.tenant_id = ar if ar is not None else ar_da_nova(db, obj, cache)

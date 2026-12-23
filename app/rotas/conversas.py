@@ -395,6 +395,12 @@ def _situacao(db: Session, numero: str) -> dict:
             "sem_numero": not numero}
 
 
+def _lead_da_conversa(db: Session, chave: str, numero: str):
+    """O lead deste contato na marca do número da conversa; sem um nela, o que a pessoa vê. O Admin Master fora das
+    marcas vê os números e os leads de todas, e a mesma empresa pode ser lead de duas (22/12/2026)."""
+    return sdr.lead_pelo_telefone(db, chave, sdr.ar_da_conexao(db, numero)) or sdr.lead_pelo_telefone(db, chave)
+
+
 @rotas.get("/conversas/api/conversa/{telefone}")
 def conversa(telefone: str, numero: str = "", marca: str = "", usuario: Usuario = Depends(exige("conversas.ver")),
              db: Session = Depends(obter_db)):
@@ -438,7 +444,7 @@ def conversa(telefone: str, numero: str = "", marca: str = "", usuario: Usuario 
                                        MensagemWhatsApp.anexo).where(*da_conversa)
                                 .order_by(MensagemWhatsApp.criado_em.desc(), MensagemWhatsApp.id.desc())
                                 .limit(300)).all())[::-1]
-    lead = sdr.lead_pelo_telefone(db, chave)
+    lead = _lead_da_conversa(db, chave, numero)
     escolhido = db.get(ContatoWhatsApp, chave)
     nome = (escolhido.nome if escolhido and escolhido.nome else "") \
         or next((m.nome for m in reversed(mensagens) if m.nome), "") or (lead.responsavel or lead.empresa if lead else "")
@@ -498,11 +504,11 @@ async def enviar(request: Request, usuario: Usuario = Depends(exige("conversas.e
         return JSONResponse({"erro": "Escreva a mensagem."}, status_code=400)
     if not config.WHATSAPP_PONTE:
         return JSONResponse({"erro": "Neste computador, use a tela Conversas do próprio WhatsApp Leads."}, status_code=400)
-    lead = sdr.lead_pelo_telefone(db, chave)
+    numero = str(dados.get("numero") or "") or _numero_padrao(db, usuario)
+    lead = _lead_da_conversa(db, chave, numero)
     if lead and lead.opt_out:
         return JSONResponse({"erro": "Este contato pediu para não receber mensagens (opt-out)."}, status_code=409)
     nome = str(dados.get("nome", "")).strip()[:200] or (lead.responsavel or lead.empresa if lead else "")
-    numero = str(dados.get("numero") or "") or _numero_padrao(db, usuario)
     if numero not in _numeros(db, usuario):
         return JSONResponse({"erro": _sem_numero_para_enviar(db, numero)}, status_code=403)
     try:
@@ -604,12 +610,12 @@ async def enviar_arquivo(request: Request, usuario: Usuario = Depends(exige("con
         return JSONResponse({"erro": "Digite um celular com DDD, por exemplo (81) 99999-0000."}, status_code=400)
     if not config.WHATSAPP_PONTE:
         return JSONResponse({"erro": "Neste computador, use a tela Conversas do próprio WhatsApp Leads."}, status_code=400)
-    lead = sdr.lead_pelo_telefone(db, chave)
+    numero = str(form.get("numero") or "") or _numero_padrao(db, usuario)
+    lead = _lead_da_conversa(db, chave, numero)
     if lead and lead.opt_out:
         return JSONResponse({"erro": "Este contato pediu para não receber mensagens (opt-out)."}, status_code=409)
     digitado = str(form.get("nome") or "").strip()
     contato = digitado[:200] or (lead.responsavel or lead.empresa if lead else "")
-    numero = str(form.get("numero") or "") or _numero_padrao(db, usuario)
     if numero not in _numeros(db, usuario):
         return JSONResponse({"erro": _sem_numero_para_enviar(db, numero)}, status_code=403)
     guardado = ArquivoEnvio(nome=nome, tipo=tipo, dados=dados, tamanho=len(dados), usuario_id=usuario.id,
@@ -697,7 +703,7 @@ async def apagar_conversa(request: Request, usuario: Usuario = Depends(exige("co
     registrar_log(db, usuario, "apagou_conversa_whatsapp", "conversa_whatsapp", None,
                   f"Apagar conversa (Conversas): {len(apagar)} mensagens com {chave}, pelo número {nome_numero}",
                   request, modulo="Conversas")
-    lead = sdr.lead_pelo_telefone(db, chave)
+    lead = _lead_da_conversa(db, chave, numero)
     if lead:  # a ficha do lead conta por que a conversa sumiu (sem o conteúdo)
         historico(db, lead.id, "whatsapp", f"Conversa do WhatsApp apagada na tela Conversas ({len(apagar)} mensagens, "
                                            f"pelo número {nome_numero}).", usuario, canal="whatsapp")

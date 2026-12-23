@@ -59,8 +59,8 @@ prospeccao-parceiros/
 
 | Função | Arquivo | Faz |
 |---|---|---|
-| `criar_lead(db, dados, usuario, origem)` | leads_servico | Padroniza, deduplica, calcula score, grava histórico. Devolve `(lead, "")` ou `(existente, motivo)` |
-| `achar_duplicado(db, lead)` | leads_servico | Procura por CNPJ, domínio, telefone/WhatsApp, e-mail |
+| `criar_lead(db, dados, usuario, origem, ar=)` | leads_servico | Padroniza, deduplica, calcula score, grava histórico. Devolve `(lead, "")` ou `(existente, motivo)`. `ar` = a marca em que o lead nasce: em segundo plano, passe a da campanha ou da busca |
+| `achar_duplicado(db, lead)` | leads_servico | Procura por CNPJ, domínio, telefone/WhatsApp, e-mail, só na marca do lead |
 | `mudar_status(db, lead, novo, usuario)` | leads_servico | Histórico, datas do funil, cancela cadência quando responde, cria parceiro |
 | `score.calcular(db, lead)` | score | `(score, potencial, [(motivo, pontos, atendido)])` |
 | `cadencias.aplicar(db, cadencia, leads, usuario, inicio)` | cadencias | Cria tarefas (pula opt-out, encerrados, quem já está em cadência, fins de semana) |

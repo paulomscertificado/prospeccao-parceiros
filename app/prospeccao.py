@@ -397,7 +397,9 @@ def _encontrar_e_cadastrar(busca_id: int) -> list[int] | None:
             if len(novos) >= busca.quantidade:
                 break
             dados["busca_id"] = busca.id
-            lead, motivo = criar_lead(db, dados, usuario, origem=dados.pop("origem"))
+            # a empresa repetida é procurada só na marca da busca (a mesma pode ser lead de outra marca)
+            lead, motivo = criar_lead(db, dados, usuario, origem=dados.pop("origem"), ar=busca.tenant_id,
+                                      prospeccao=True)
             if motivo:
                 busca.duplicados += 1
                 continue

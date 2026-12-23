@@ -6,9 +6,9 @@ from datetime import date, timedelta
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from . import autorizacao, config, score, util
+from . import autorizacao, config, isolamento, score, util
 from .banco import agora, ler_config_int
-from .modelos import Historico, Lead, Parceiro, Tarefa, Usuario
+from .modelos import Campanha, Historico, Lead, Parceiro, Tarefa, Usuario
 
 CAMPOS_TEXTO = ["empresa", "cnpj", "responsavel", "cargo", "telefone", "whatsapp", "email", "site",
                 "instagram", "linkedin", "cidade", "estado", "endereco", "especialidade", "tipo_empresa",
@@ -36,8 +36,8 @@ def limpar_campos(lead: Lead) -> None:
     lead.chave_email = lead.email if util.email_valido(lead.email) else ""
 
 
-def achar_duplicado(db: Session, lead: Lead, ignorar_id: int | None = None) -> tuple[Lead | None, str]:
-    """Procura um lead já cadastrado com o mesmo CNPJ, domínio, telefone ou e-mail."""
+def _mesma_empresa(lead: Lead) -> list[tuple]:
+    """(motivo, condição) que acham a empresa do lead: o mesmo CNPJ, domínio, telefone ou e-mail."""
     testes = []
     if lead.chave_cnpj:
         testes.append(("CNPJ", Lead.chave_cnpj == lead.chave_cnpj))
@@ -47,14 +47,41 @@ def achar_duplicado(db: Session, lead: Lead, ignorar_id: int | None = None) -> t
         testes.append(("telefone", or_(Lead.chave_telefone == tel, Lead.chave_whatsapp == tel)))
     if lead.chave_email:
         testes.append(("e-mail", Lead.chave_email == lead.chave_email))
-    for motivo, condicao in testes:
+    return testes
+
+
+def achar_duplicado(db: Session, lead: Lead, ignorar_id: int | None = None) -> tuple[Lead | None, str]:
+    """Procura um lead já cadastrado com o mesmo CNPJ, domínio, telefone ou e-mail, só na marca (AR) do lead: a mesma
+    empresa pode ser lead de duas marcas (decisão de 14/11/2026). A marca é conferida aqui, e não só pelo filtro da
+    tela, porque em segundo plano (campanha, busca) e para o Admin Master fora das marcas a sessão vê todas."""
+    for motivo, condicao in _mesma_empresa(lead):
         consulta = select(Lead).where(condicao)
+        if lead.tenant_id is not None:
+            consulta = consulta.where(Lead.tenant_id == lead.tenant_id)
         if ignorar_id:
             consulta = consulta.where(Lead.id != ignorar_id)
         existente = db.execute(consulta.limit(1)).scalars().first()
         if existente:
             return existente, motivo
     return None, ""
+
+
+def ja_abordada_pela_marca(db: Session, lead: Lead) -> bool:
+    """Uma campanha da marca do lead já abordou esta empresa pela ficha de OUTRA marca (campanha de antes de
+    22/12/2026), e ela ainda não voltou para a base (app/reservas.py). O envio, a resposta e o pedido para sair ficaram
+    naquela ficha: sem esta conta, a mesma marca mandaria o 1º contato outra vez, até para quem se descadastrou."""
+    from . import reservas
+
+    condicoes = [condicao for _motivo, condicao in _mesma_empresa(lead)]
+    if not condicoes or lead.tenant_id is None:
+        return False
+    # o toque em rascunho de campanha já aprovada não conta: a aprovação na tela da marca não viu o lead da outra
+    toque_da_marca = select(Tarefa.id).join(Campanha, Tarefa.campanha_id == Campanha.id).where(
+        Tarefa.lead_id == Lead.id, Campanha.tenant_id == lead.tenant_id,
+        or_(Tarefa.status.in_(["pendente", "feita"]), Campanha.status.in_(["gerando", "aguardando_aprovacao"])))
+    de_outra = db.execute(select(Lead).where(or_(*condicoes), Lead.tenant_id != lead.tenant_id,
+                                             toque_da_marca.exists())).scalars()
+    return any(l.opt_out or l.perdido or l.etapa >= 1 or l.automacao_pausada or reservas.ativa(l) for l in de_outra)
 
 
 def historico(db: Session, lead_id: int, tipo: str, descricao: str, usuario: Usuario | None = None,
@@ -64,23 +91,30 @@ def historico(db: Session, lead_id: int, tipo: str, descricao: str, usuario: Usu
 
 
 def criar_lead(db: Session, dados: dict, usuario: Usuario | None, origem: str = "Cadastro manual",
-               checar_duplicado: bool = True) -> tuple[Lead | None, str]:
-    """Cria o lead. Devolve (lead, "") ou (lead_existente, motivo) quando for duplicado."""
+               checar_duplicado: bool = True, ar: int | None = None,
+               prospeccao: bool = False) -> tuple[Lead | None, str]:
+    """Cria o lead. Devolve (lead, "") ou (lead_existente, motivo) quando for duplicado. `ar`: a marca (AR) em que o
+    lead nasce; em segundo plano, a da campanha ou da busca. Sem ela, a da tela ou a de quem é o lead. `prospeccao`: a
+    campanha ou a busca está atrás de empresas novas; (None, motivo) para a que a marca já abordou pelo lead de outra
+    (ja_abordada_pela_marca)."""
     lead = Lead(origem=origem, criado_em=agora())
     preencher(lead, dados)
     if not lead.empresa:
         return None, "sem nome da empresa"
     limpar_campos(lead)
+    if lead.vendedor_id is None and usuario and usuario.perfil != "parceiro" and not autorizacao.ve_tudo(usuario, "leads.ver"):
+        lead.vendedor_id = usuario.id
+    lead.tenant_id = ar or isolamento.ar_da_nova(db, lead)  # antes de procurar a repetida: ela é a da mesma marca
     if checar_duplicado:
         existente, motivo = achar_duplicado(db, lead)
         if existente:
             return existente, motivo
+        if prospeccao and ja_abordada_pela_marca(db, lead):
+            return None, "já abordada por esta marca"
     if dados.get("categoria"):
         from .modelos import Categoria
 
         lead.categoria = db.execute(select(Categoria).where(Categoria.codigo == dados["categoria"])).scalars().first()
-    if lead.vendedor_id is None and usuario and usuario.perfil != "parceiro" and not autorizacao.ve_tudo(usuario, "leads.ver"):
-        lead.vendedor_id = usuario.id
     score.atualizar(db, lead)
     db.add(lead)
     db.flush()

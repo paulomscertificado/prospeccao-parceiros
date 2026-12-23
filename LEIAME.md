@@ -557,7 +557,8 @@ colorido ao lado de **WhatsApp** (em Configurações > Comunicação, ou no grup
 Configurações) mostra se o WhatsApp está conectado.
 
 Configure as categorias em Configurações > **Categorias de parceiros** e o que a IA pode responder em
-**Base de conhecimento**. Detalhes técnicos: [`docs/ia-sdr.md`](docs/ia-sdr.md).
+**Base de conhecimento**. Cada marca cadastra as respostas dela, e a IA só usa as da marca do lead: na marca sem resposta
+cadastrada, ela só avisa que a equipe continua o atendimento. Detalhes técnicos: [`docs/ia-sdr.md`](docs/ia-sdr.md).
 
 ### Escolher a base de dados (Receita ou lista da CNPJá)
 
@@ -639,8 +640,8 @@ e saem cada um no seu horário, um por vez, com as pausas e os limites do númer
 6 por hora por número, sem limite por dia desde 17/11/2026, só no horário de envio; quem pede SAIR não recebe mais). Ao aprovar,
 cada WhatsApp entra numa vaga do número de quem envia, e o que fica de um dia para o outro vai sozinho para a próxima
 vaga (veja "Vagas de WhatsApp de cada número"). São 3 toques: dia 1 (boas-vindas + oferta do e-CNPJ), dia 3 (lembrete)
-e dia 7 (último contato). As mensagens podem ser editadas na própria tela. A IA não responde sozinha esses
-leads: as respostas vão para **Oportunidades** e o time conversa.
+e dia 7 (último contato). As mensagens podem ser editadas na própria tela, e **cada marca tem as suas**: mudar as de uma
+não muda as das outras. A IA não responde sozinha esses leads: as respostas vão para **Oportunidades** e o time conversa.
 
 - **Buscar agora:** escolha as datas de abertura (até 7 dias), escolha **quantas empresas buscar** (10, 20, 30, 40,
   50 ou 100; cada 10 gastam 1 crédito) e clique em **Buscar e montar campanha**. A campanha leva **todas** as
@@ -825,11 +826,11 @@ renovação novo antes, para entrarem os clientes de janeiro).
   arte. Pode ser o endereço da página do site onde a ferramenta aparece, também em site feito no **Wix**: o sistema
   acha a ferramenta dentro da página e guarda o endereço dela. Nas artes das outras marcas, o "FALTAM N DIAS" vai
   numa etiqueta branca no alto, ao lado de "AVISO DE VENCIMENTO".
-- **Cada marca com o seu dono e o seu número:** o **dono das campanhas de renovação** e o **número dos disparos**
-  são de cada marca. Salvar o quadro 4 dentro de uma marca não muda os da outra. O resto do quadro 4 (campanha do
-  dia, dias dos avisos, horários, feriados e canais) ainda vale para todas: a tela das outras marcas avisa isso. Fora
-  das marcas, o administrador master mexe na Renovação da MS. Em branco: a MS volta para a arte do site da MS, e as outras marcas mandam os avisos só com o texto. O teste
-  do quadro 1 já usa a arte da marca em que você está.
+- **Cada marca com a sua Renovação:** o **dono das campanhas de renovação**, o **número dos disparos** e o resto do
+  quadro 4 (dias dos avisos, horários, feriados, canais e arte) são de cada marca, e os textos do quadro 5 também.
+  Salvar dentro de uma marca não muda o da outra. Fora das marcas, o administrador master mexe na Renovação da MS. Em
+  branco: a MS volta para a arte do site da MS, e as outras marcas mandam os avisos só com o texto. O teste do quadro 1
+  já usa a arte da marca em que você está.
 - **Testar antes (quadro 1, "Testar os avisos"):** como o teste da IA SDR. Escolha também **por qual número** o teste
   sai (número em modo teste: a tela avisa que não chega de verdade). Escolha um cliente da planilha (ou o
   cliente fictício), o canal (WhatsApp ou e-mail), digite o **seu** WhatsApp ou e-mail, escolha os avisos (só o 1º, um
@@ -868,7 +869,8 @@ limite dela espera sozinha, sem segurar as outras.
 ### Empresa reservada (travada) com quem fez a campanha
 
 - Quando uma empresa entra na campanha de alguém, ela fica **reservada** para essa pessoa: a campanha de **outro
-  usuário não pega essa empresa**. A ficha do lead mostra o selo **"🔒 Reservada para Fulano até dd/mm/aaaa"**.
+  usuário da mesma marca não pega essa empresa**. A ficha do lead mostra o selo **"🔒 Reservada para Fulano até
+  dd/mm/aaaa"**.
 - A reserva vale **60 dias** e **recomeça a contar a cada mudança de status** do lead (Contatado, Respondeu,
   Interessado, Reunião...).
 - **Passados 60 dias sem nenhuma mudança de status**, a empresa volta **sozinha** para a base (a conferência roda
@@ -1099,12 +1101,18 @@ e relatórios da própria marca, mesmo sendo administrador. A marca de cada pess
 (Minha conta). O admin master vê todas as marcas. Os modelos de mensagem, as cadências e as categorias continuam
 iguais para todas.
 
+A mesma empresa pode ser lead de duas marcas, cada uma com o seu responsável e a sua reserva de 60 dias: a campanha, a
+busca e o cadastro de uma marca só olham os leads dela e não mexem nos da outra. O aviso **APROVAÇÃO NECESSÁRIA** vai
+para os administradores e gestores da marca da campanha; o admin master recebe os da MS, os das campanhas que ele criar e
+os da marca que não tem administrador nem gestor ativo.
+
 **Configurações de cada marca:** em **Configurações > Geral** (organizada em grupos: Horário de envio, WhatsApp,
 E-mail, Campanhas e IA SDR, Parceria, Acompanhamento, Menu e Avisos e LGPD; chaves de liga/desliga, relógio nos
 horários e um botão "Salvar alterações" sempre à vista), o administrador de uma marca muda só as configurações da
 própria marca (horários e limites de envio, textos da parceria, regras da IA SDR, prazos). Os campos marcados como
-**"da plataforma"** (proteção dos números de WhatsApp, avisos de problema, módulos, banco, Renovação, Empresas novas)
-só o admin master muda; o que ele muda vale para as marcas que não têm valor próprio.
+**"da plataforma"** (proteção dos números de WhatsApp, avisos de problema, módulos e banco) só o admin master muda; o que
+ele muda vale para as marcas que não têm valor próprio. A **Renovação** é toda de cada marca. Nas **Empresas novas**, só
+os textos das mensagens são de cada marca: a busca (horário, estados, canais e a chave da CNPJá) é uma para todas.
 
 **Painel master** (link "Painel master", só para o admin master): mostra as marcas com os números de cada uma; **Entrar
 na AR** pede o motivo (fica registrado) e, até clicar em **Sair da AR** (na faixa amarela do topo) ou por até
@@ -1136,7 +1144,8 @@ do nome em texto (a tela de entrada continua só com o nome). Envie a versão br
 da marca pede só o símbolo quando o logo fica com menos de 120 px de largura, como na barra de cima.
 O e-mail de cada pessoa precisa ser do **domínio da marca** dela (Configurações > Marca); o e-mail principal, as
 chaves (CNPJá), a base da Receita e as listas importadas são da plataforma: só o admin master muda.
-A arte do aviso de vencimento (Renovação) é a do site da MS: só a AR MS manda; as outras marcas mandam só o texto.
+A arte do aviso de vencimento (Renovação) também é de cada marca: a MS usa a do site dela, e a marca sem o endereço da
+arte (quadro 4 da Renovação) manda só o texto.
 
 **Dados de uma marca (LGPD):** para entregar os dados a uma marca, dois cliques em **exportar_ar.bat** no computador
 que tem o acesso ao servidor, opção **2 = sistema na internet** (pede o apelido da marca e uma senha; ele entra no

@@ -26,7 +26,7 @@ import httpx
 from sqlalchemy import select
 
 from . import config, util
-from .banco import agora, gravar_config, ler_config, sessao
+from .banco import agora, gravar_config, ler_config, sessao, usar_config_da_ar
 from .modelos import Campanha, Lead, Usuario
 
 log = logging.getLogger(__name__)
@@ -122,6 +122,8 @@ def cfg(db, chave: str) -> str:
 
 
 def mensagens(db) -> dict:
+    """Os textos de venda dos 3 toques, os da marca que vale nesta sessão (22/12/2026: cada marca tem os seus). A que
+    ainda não salvou os dela usa os da plataforma, de antes da separação; o que faltar vem dos iniciais."""
     try:
         salvas = json.loads(ler_config(db, "novas_mensagens") or "{}")
     except ValueError:
@@ -415,18 +417,22 @@ def garantir_cadencia(db):
 
 
 def textos_do_lead(db, lead: Lead, usuario: Usuario | None) -> dict:
-    """Mensagens dos 3 toques para a empresa ({empresa}, {vendedor}, {cidade} trocados)."""
+    """Mensagens dos 3 toques para a empresa ({empresa}, {vendedor}, {cidade} trocados), em nome da marca do lead."""
     from . import marca
 
     vendedor = util.primeiro_nome(usuario.nome) if usuario and usuario.perfil != "parceiro" else "a equipe"
-    m = marca.da_pessoa(usuario)
-    assinatura = marca.assinatura(usuario, vendedor)
+    # campanha de uma marca que não é a da pessoa (o Admin Master dentro dela): vale a marca da campanha, sem a empresa
+    # que a pessoa representa na Minha conta, como na Renovação
+    ar = getattr(lead, "tenant_id", None)
+    quem = None if ar and ar != (getattr(usuario, "tenant_id", None) or marca.ar_padrao(db)) else usuario
+    m = marca.da_pessoa(quem, ar)
+    assinatura = marca.assinatura(quem, vendedor, ar)
     valores = {"empresa": util.nome_para_mensagem(lead.empresa), "vendedor": vendedor, "cidade": lead.cidade or "", "minha_empresa": m["nome"]}
 
     def trocar(texto: str) -> str:
         texto = re.sub(r"\{(empresa|vendedor|cidade|minha_empresa)\}",
                        lambda x: valores[x.group(1)], texto or "")
-        return marca.aplicar(texto, usuario)
+        return marca.aplicar(texto, quem, ar)
 
     return {a: {"whatsapp": trocar(m["whatsapp"]), "email": trocar(m["email"]) + assinatura,
                 "assunto": trocar(m["assunto"])[:200], "fonte": "empresas_novas"}
@@ -438,7 +444,8 @@ def registrar_busca(db, registros: list[dict], desde: date, ate: date, ufs: list
                     creditos: int | None = None):
     """Guarda a lista das empresas que a API devolveu (para o usuário conferir) e marca quem fica de fora da campanha:
     repetida, empresário individual/MEI (se configurado), já está numa lista importada (lista de exclusão) ou já é
-    lead em atendimento/que pediu para sair."""
+    lead em atendimento/que pediu para sair. As buscas e os leads que contam são os da marca da campanha."""
+    from . import cadencias
     from .bases_importadas import BaseDados, EmpresaBase
     from .modelos import BuscaCnpja, EmpresaCnpja
 
@@ -461,6 +468,9 @@ def registrar_busca(db, registros: list[dict], desde: date, ate: date, ufs: list
                                          .join(BaseDados, BaseDados.id == EmpresaBase.base_id)
                                          .where(EmpresaBase.cnpj.in_(cnpjs[i:i + 500]))):
                 em_listas.setdefault(cnpj, nome)
+    # a marca da campanha que sai desta lista (a do dono; no Testar, `usuario` é quem clicou): a busca diária roda sem
+    # tela, e o Admin Master fora das marcas vê todas
+    ar = cadencias.marca_da_campanha(db, dono(db) or usuario)
     # Empresa que já veio numa busca anterior que virou campanha (manual, diária ou teste aproveitado): não entra de
     # novo (senão a mesma empresa receberia a campanha duas vezes). Teste que não virou campanha não conta.
     ja_vieram: dict[str, date] = {}
@@ -468,12 +478,14 @@ def registrar_busca(db, registros: list[dict], desde: date, ate: date, ufs: list
         for cnpj, quando in db.execute(select(EmpresaCnpja.cnpj, BuscaCnpja.criado_em)
                                        .join(BuscaCnpja, BuscaCnpja.id == EmpresaCnpja.busca_id)
                                        .where(EmpresaCnpja.cnpj.in_(cnpjs[i:i + 500]), EmpresaCnpja.busca_id != busca.id,
-                                              EmpresaCnpja.motivo_fora == "", BuscaCnpja.campanha_id.is_not(None))):
+                                              EmpresaCnpja.motivo_fora == "", BuscaCnpja.campanha_id.is_not(None),
+                                              BuscaCnpja.tenant_id == ar)):
             ja_vieram.setdefault(cnpj, quando)
     leads = {}
     if cnpjs:
         for i in range(0, len(cnpjs), 500):
-            for lead in db.execute(select(Lead).where(Lead.chave_cnpj.in_(cnpjs[i:i + 500]))).scalars():
+            for lead in db.execute(select(Lead).where(Lead.chave_cnpj.in_(cnpjs[i:i + 500]),
+                                                      Lead.tenant_id == ar)).scalars():
                 leads[lead.chave_cnpj] = lead
     sem_individual = cfg(db, "novas_sem_individual") == "1"
     vistos = set()
@@ -592,6 +604,7 @@ def etapa_importar(campanha_id: int, estado: dict, prazo: float) -> bool:
     """Fase "novas" da montagem: cadastra as empresas (em lotes) e escreve as mensagens. True = pronta para montar."""
     import time
 
+    from . import cadencias, reservas
     from .leads_servico import criar_lead
 
     registros = estado["registros"]
@@ -601,7 +614,8 @@ def etapa_importar(campanha_id: int, estado: dict, prazo: float) -> bool:
         camp = db.get(Campanha, campanha_id)
         usuario = db.get(Usuario, camp.usuario_id)
         maximo = camp.quantidade or 60
-    from . import reservas
+        # em segundo plano a sessão vê todas as marcas: a empresa repetida e os textos são os da marca da campanha
+        ar = cadencias.marca_da_campanha(db, usuario, camp)
 
     while estado["feitos"] < len(registros) and len(estado["escolhidos"]) < maximo:
         if time.monotonic() > prazo:
@@ -615,10 +629,11 @@ def etapa_importar(campanha_id: int, estado: dict, prazo: float) -> bool:
                 # Repetida só pelo CNPJ: muitas empresas novas usam o telefone/e-mail do contador, e o controle de
                 # duplicados normal (que também olha telefone e e-mail) juntaria empresas diferentes num lead só.
                 chave = util.normalizar_cnpj(dados["cnpj"])
-                lead = db.execute(select(Lead).where(Lead.chave_cnpj == chave)).scalars().first() if chave else None
+                lead = db.execute(select(Lead).where(Lead.chave_cnpj == chave, Lead.tenant_id == ar)
+                                  ).scalars().first() if chave else None
                 motivo = "mesmo CNPJ" if lead else ""
                 if lead is None:
-                    lead, _ = criar_lead(db, dados, usuario, origem=ORIGEM, checar_duplicado=False)
+                    lead, _ = criar_lead(db, dados, usuario, origem=ORIGEM, checar_duplicado=False, ar=ar)
                 if not lead or lead.id in estado["escolhidos"]:
                     continue
                 if motivo:  # já existia: só entra se ninguém trabalhou com ela e não está com outra pessoa
@@ -634,6 +649,7 @@ def etapa_importar(campanha_id: int, estado: dict, prazo: float) -> bool:
     with sessao() as db:
         camp = db.get(Campanha, campanha_id)
         usuario = db.get(Usuario, camp.usuario_id)
+        usar_config_da_ar(db, ar)
         estado["textos"] = {str(i): textos_do_lead(db, db.get(Lead, i), usuario) for i in estado["escolhidos"]}
         estado["so_fixo"] = [i for i in estado["escolhidos"]
                              if not (db.get(Lead, i).whatsapp or db.get(Lead, i).email)]

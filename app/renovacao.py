@@ -1331,7 +1331,7 @@ def _lead_para_o_contato(db, contato: Contato, usuario: Usuario, ar: int | None 
              "whatsapp": contato.whatsapp, "email": contato.email, "telefone": contato.telefone,
              "cnpj": unico.cnpj if unico is not None and not _e_pessoa(unico) else "",
              "observacoes": "Cliente: aviso de renovação do certificado digital (planilha de renovação)."}
-    lead, _ = criar_lead(db, dados, usuario, origem=ORIGEM_LEAD, checar_duplicado=False)
+    lead, _ = criar_lead(db, dados, usuario, origem=ORIGEM_LEAD, checar_duplicado=False, ar=ar)
     if lead is not None:
         lead.base_legal = "Legítimo interesse: cliente da empresa (renovação do certificado)"
     return lead, ""

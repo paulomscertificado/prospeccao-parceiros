@@ -585,21 +585,24 @@ def classificar_resposta(db, lead: Lead, texto: str) -> dict:
         return regras
 
 
-def resposta_da_base(db, pergunta: str) -> str:
-    """Resposta da base de conhecimento para perguntas básicas (por palavras em comum)."""
+def resposta_da_base(db, pergunta: str, ar: int | None) -> str:
+    """Resposta da base de conhecimento da marca `ar` para perguntas básicas (por palavras em comum). Quem chama diz a
+    marca: as respostas que chegam são tratadas em segundo plano, onde a sessão vê a base de todas."""
     if not pergunta:
         return ""
     palavras = {p for p in re.split(r"\W+", util.chave_texto(pergunta)) if len(p) > 3}
     melhor, pontos = "", 0
-    for item in db.execute(select(Conhecimento).where(Conhecimento.ativa.is_(True))).scalars():
+    for item in db.execute(select(Conhecimento).where(Conhecimento.ativa.is_(True),
+                                                      Conhecimento.tenant_id == ar)).scalars():
         comuns = len(palavras & {p for p in re.split(r"\W+", util.chave_texto(item.pergunta)) if len(p) > 3})
         if comuns > pontos:
             melhor, pontos = item.resposta, comuns
     return melhor if pontos >= 1 else ""
 
 
-def resposta_sugerida(db, lead: Lead, analise: dict) -> str:
-    """O que a SDR responde. Nunca negocia: interesse → transfere para o time humano."""
+def resposta_sugerida(db, lead: Lead, analise: dict, ar: int | None = None) -> str:
+    """O que a SDR responde. Nunca negocia: interesse → transfere para o time humano. `ar`: a marca que escreveu para
+    ele, quando pode não ser a do lead."""
     from .agenda_horarios import horarios_livres, texto_horarios
 
     classe = analise["classe"]
@@ -614,7 +617,7 @@ def resposta_sugerida(db, lead: Lead, analise: dict) -> str:
     if classe in ("PEDIU PARA ENVIAR E-MAIL", "PEDIU PARA ENVIAR WHATSAPP"):
         return "Combinado! Nosso time comercial vai te enviar os detalhes por lá. Obrigado!"
     if classe in config.CLASSES_QUENTES:
-        base = resposta_da_base(db, analise.get("pergunta_basica", ""))
+        base = resposta_da_base(db, analise.get("pergunta_basica", ""), ar or lead.tenant_id)
         texto = (base + "\n\n" if base and classe == "QUER SABER MAIS" else "") + TEXTO_HANDOFF
         responsavel = lead.vendedor or lead.humano
         if classe == "QUER REUNIÃO" and responsavel:
@@ -699,7 +702,10 @@ def processar_resposta(db, lead: Lead, texto: str, canal: str, usuario: Usuario 
     if lead.etapa < 2:
         mudar_status(db, lead, "Respondeu", usuario)
     cancelar_tarefas_de_prospeccao(db, lead.id, "o lead respondeu")
-    analise["resposta_sugerida"] = resposta_sugerida(db, lead, analise)
+    # no WhatsApp, o lead já é o da marca do número que recebeu; por e-mail, vale a marca da campanha a que ele
+    # respondeu: as de antes de 22/12/2026 podiam usar a ficha de outra marca
+    campanha = db.get(Campanha, enviada.campanha_id) if canal == "email" and enviada and enviada.campanha_id else None
+    analise["resposta_sugerida"] = resposta_sugerida(db, lead, analise, campanha.tenant_id if campanha else None)
     analise["oportunidade_id"] = None
     if classe == "OPT-OUT":
         from . import renovacao
@@ -828,9 +834,9 @@ def criar_oportunidade(db, lead: Lead, analise: dict, texto: str, canal: str, en
     return oportunidade
 
 
-def _da_mesma_ar(db, pessoas: list[Usuario], lead: Lead) -> list[Usuario]:
-    """Só as pessoas da AR do lead (white label: o aviso traz o nome da empresa). O Admin Master, que é da plataforma
-    (sem AR), conta na AR MS, onde ficam os leads dele (ars.PADRAO); lead sem AR também conta como da MS."""
+def _da_mesma_ar(db, pessoas: list[Usuario], lead: Lead | Campanha) -> list[Usuario]:
+    """Só as pessoas da AR do lead ou da campanha (white label: o aviso traz o nome dele). O Admin Master, que é da
+    plataforma (sem AR), conta na AR MS, onde ficam os leads dele (ars.PADRAO); lead sem AR também conta como da MS."""
     from . import ars
     from .modelos import Tenant
 
