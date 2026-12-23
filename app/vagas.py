@@ -105,37 +105,50 @@ class Numeros:
     """O número de WhatsApp de cada envio, para contar as vagas: o fixado na campanha ou o do responsável pelo lead, o
     mesmo que a fila usa (conexoes.para_enviar: o próprio, se conectado, senão um compartilhado com ele e conectado).
     Ex.: quem dispara pelo número compartilhado de outra pessoa divide as vagas daquele número. Sem número conectado
-    (ou o computador do WhatsApp Leads fora do ar): o próprio, senão o primeiro compartilhado. Guarda a resposta de
-    cada pessoa."""
+    (ou o computador do WhatsApp Leads fora do ar): o próprio, senão o primeiro compartilhado. Sempre um número da marca
+    da campanha (`ar`; conexoes.marca_do_envio). Guarda a resposta de cada pessoa em cada marca."""
 
     def __init__(self, db):
         self.db = db
         self._da_pessoa: dict = {}
+        self._fixos: dict = {}
 
-    def da_pessoa(self, usuario_id: int | None) -> str:
-        if usuario_id in self._da_pessoa:
-            return self._da_pessoa[usuario_id]
+    def da_pessoa(self, usuario_id: int | None, ar: int | None = None) -> str:
+        if (usuario_id, ar) in self._da_pessoa:
+            return self._da_pessoa[(usuario_id, ar)]
         from . import conexoes
 
-        chave = f"pessoa:{usuario_id or 0}"
+        chave = f"pessoa:{usuario_id or 0}:{ar or 0}"
         pessoa = self.db.get(Usuario, usuario_id) if usuario_id else None
         if pessoa is not None:
             try:
-                chave = conexoes.para_enviar(self.db, pessoa)
+                chave = conexoes.para_enviar(self.db, pessoa, ar)
             except conexoes.SemNumero:
                 proprio = conexoes.minha(self.db, pessoa)
-                if proprio is not None:
+                if proprio is not None and conexoes.da_marca(proprio, ar):
                     chave = proprio.id
                 else:
-                    outros = sorted((c for c in conexoes.todas(self.db) if conexoes.pode_disparar(pessoa, c)),
+                    outros = sorted((c for c in conexoes.todas(self.db) if conexoes.pode_disparar(pessoa, c, ar)),
                                     key=lambda c: (c.id != conexoes.PRINCIPAL, c.criado_em or datetime.min))
                     if outros:
                         chave = outros[0].id
-        self._da_pessoa[usuario_id] = chave
+        self._da_pessoa[(usuario_id, ar)] = chave
         return chave
 
-    def do_toque(self, conexao_fixa: str | None, vendedor_id: int | None, usuario_id: int | None) -> str:
-        return conexao_fixa or self.da_pessoa(vendedor_id or usuario_id)
+    def do_toque(self, conexao_fixa: str | None, vendedor_id: int | None, usuario_id: int | None,
+                 ar: int | None = None) -> str:
+        if conexao_fixa and self._vale(conexao_fixa, ar):
+            return conexao_fixa
+        return self.da_pessoa(vendedor_id or usuario_id, ar)
+
+    def _vale(self, conexao_fixa: str, ar: int | None) -> bool:
+        """O número fixado na campanha é da marca dela? O de outra marca a fila não usa (conexoes.da_campanha)."""
+        if (conexao_fixa, ar) not in self._fixos:
+            from . import conexoes
+
+            c = self.db.get(conexoes.ConexaoWhatsApp, conexao_fixa)
+            self._fixos[(conexao_fixa, ar)] = c is None or conexoes.da_marca(c, ar)
+        return self._fixos[(conexao_fixa, ar)]
 
 
 def _hora_de(hhmm: str | None) -> int:
@@ -151,15 +164,16 @@ def ocupacao(db, desde: date, sem: set = frozenset(), numeros: Numeros | None = 
     aprovação também não (pode nem ser aprovada: ao aprovar, ela entra nas vagas que sobraram)."""
     numeros = numeros or Numeros(db)
     linhas = db.execute(
-        select(Tarefa.id, Tarefa.data, Tarefa.hora, Tarefa.usuario_id, Lead.vendedor_id, Campanha.conexao_id)
+        select(Tarefa.id, Tarefa.data, Tarefa.hora, Tarefa.usuario_id, Lead.vendedor_id, Campanha.conexao_id,
+               Campanha.tenant_id)
         .join(Lead, Tarefa.lead_id == Lead.id).join(Campanha, Tarefa.campanha_id == Campanha.id)
         .where(Tarefa.status == "pendente", Tarefa.canal == "whatsapp", Tarefa.tipo == "prospeccao",
                Tarefa.data >= desde, Campanha.status == "ativa", Campanha.envio_oficial.is_not(True), _recebe())
         .execution_options(sem_filtro_de_ar=True)).all()
     carga: Counter = Counter()
-    for tid, dia, hora, uid, vid, fixa in linhas:
+    for tid, dia, hora, uid, vid, fixa, ar in linhas:
         if tid not in sem:
-            carga[(numeros.do_toque(fixa, vid, uid), dia, _hora_de(hora))] += 1
+            carga[(numeros.do_toque(fixa, vid, uid, ar), dia, _hora_de(hora))] += 1
     return carga
 
 
@@ -289,7 +303,8 @@ def planejar(db, tarefas: list[Tarefa], desde: date | None = None, ordem=None, m
             sem_envio_de[responsavel] = feriados.dias_sem_envio(db, pessoa) if pessoa else frozenset()
         sem_envio = sem_envio_de[responsavel]
         camp = db.get(Campanha, lista[0].campanha_id) if lista[0].campanha_id else None
-        numero = numeros.do_toque(camp.conexao_id if camp else "", lead.vendedor_id, lista[0].usuario_id)
+        numero = numeros.do_toque(camp.conexao_id if camp else "", lead.vendedor_id, lista[0].usuario_id,
+                                  camp.tenant_id if camp else lead.tenant_id)
         passos: dict = {}
         for t in lista:
             passos.setdefault(_chave_do_passo(t), []).append(t)
@@ -398,7 +413,7 @@ def replanejar(db, hoje: date | None = None, so_campanhas: set | None = None) ->
                     pares.add((linha.campanha_id, linha.lead_id))  # atrasado
                     continue
                 hora = _hora_de(linha.hora)
-                numero = numeros.do_toque(linha.conexao_id, linha.vendedor_id, linha.usuario_id)
+                numero = numeros.do_toque(linha.conexao_id, linha.vendedor_id, linha.usuario_id, ar)
                 if hora in horas and carga[(numero, linha.data, hora)] > horas[hora][0]:
                     pares.add((linha.campanha_id, linha.lead_id))  # numa hora lotada do número
             if not pares:
@@ -434,17 +449,27 @@ def _titulo(dia: date, hoje: date) -> str:
     return f"{DIAS_DA_SEMANA[dia.weekday()]} {dia:%d/%m}"
 
 
-def resumo(db, pessoa: Usuario | None, dias: int = 5, conexao_fixa: str = "") -> dict:
-    """As vagas de WhatsApp do número de `pessoa` (ou do fixado na campanha) nos próximos `dias` dias de envio, para as
-    telas: {"numero", "dias": [{"dia", "titulo", "cabem", "marcados", "livres", "hoje", "desde"}], "por_hora",
-    "por_dia", "livres"}. Hoje: só as horas que faltam ("desde" = a hora em que elas começam, para o cartão dizer "a
-    partir das 13:30"; "" = não cabe mais nada hoje), e o que já venceu hoje e ainda não saiu conta como marcado."""
+def ar_da_marca(db, pessoa: Usuario | None) -> int | None:
+    """A marca das vagas nas telas: a de quem está vendo (a campanha nasce na marca da tela, como o isolamento faz com
+    as linhas novas); fora de uma marca (Admin Master), a da pessoa ou a AR MS."""
+    from . import isolamento, marca
+
+    return (isolamento.ar_da_sessao(db) or (pessoa.tenant_id if pessoa is not None else None) or marca.ar_padrao(db))
+
+
+def resumo(db, pessoa: Usuario | None, dias: int = 5, conexao_fixa: str = "", ar: int | None = None) -> dict:
+    """As vagas de WhatsApp do número de `pessoa` na marca `ar` (padrão: ar_da_marca), ou do fixado na campanha, nos
+    próximos `dias` dias de envio, para as telas: {"numero", "ar", "dias": [{"dia", "titulo", "cabem", "marcados",
+    "livres", "hoje", "desde"}], "por_hora", "por_dia", "livres"}. Hoje: só as horas que faltam ("desde" = a hora em que
+    elas começam, para o cartão dizer "a partir das 13:30"; "" = não cabe mais nada hoje), e o que já venceu hoje e
+    ainda não saiu conta como marcado."""
     from . import feriados
 
     momento = agora()
     hoje = momento.date()
     numeros = Numeros(db)
-    numero = conexao_fixa or numeros.da_pessoa(pessoa.id if pessoa else None)
+    ar = ar or ar_da_marca(db, pessoa)
+    numero = numeros.do_toque(conexao_fixa, pessoa.id if pessoa else None, None, ar)
     carga = ocupacao(db, hoje, numeros=numeros)
     horas = vagas_por_hora(db)
     pular_fds = ler_config(db, "pular_fim_de_semana") == "1"
@@ -463,7 +488,7 @@ def resumo(db, pessoa: Usuario | None, dias: int = 5, conexao_fixa: str = "") ->
                               "livres": max(0, cabem - marcados), "hoje": dia == hoje,
                               "desde": hhmm(primeiro_minuto(horas, a_partir)) if dia == hoje and cabem else ""})
         dia += timedelta(days=1)
-    return {"numero": numero, "dias": lista, "por_hora": por_hora(db),
+    return {"numero": numero, "ar": ar, "dias": lista, "por_hora": por_hora(db),
             "por_dia": sum(v for v, _de, _ate in horas.values()), "livres": sum(d["livres"] for d in lista)}
 
 
@@ -477,12 +502,14 @@ def nome_do_numero(db, numero: str) -> str:
     return c.nome if c else numero
 
 
-def para_tela(db, pessoa: Usuario | None, dias: int = 5, conexao_fixa: str = "") -> dict:
-    """resumo() com o nome do número e o intervalo da fila, para o quadro _vagas_whatsapp.html."""
-    from . import campanhas
+def para_tela(db, pessoa: Usuario | None, dias: int = 5, conexao_fixa: str = "", ar: int | None = None) -> dict:
+    """resumo() com o nome do número, o intervalo da fila e "de_fora" ("do Grupo Certy": quem envia não é da marca, e o
+    número dele não serve aqui; "" = é da marca), para o quadro _vagas_whatsapp.html."""
+    from . import campanhas, conexoes
 
-    r = resumo(db, pessoa, dias, conexao_fixa)
+    r = resumo(db, pessoa, dias, conexao_fixa, ar)
     r["nome"] = nome_do_numero(db, r["numero"])
+    r["de_fora"] = conexoes.marca_de_fora(db, pessoa, r["ar"]) if pessoa is not None else ""
     r["intervalo"] = campanhas.texto_do_intervalo(db, "whatsapp")
     return r
 
@@ -497,7 +524,8 @@ def da_campanha(db, camp: Campanha, dias: int = 7) -> dict | None:
     anterior = db.info.get("ar_config")
     usar_config_da_ar(db, camp.tenant_id)  # o horário e o ritmo da marca da campanha
     try:
-        r = para_tela(db, dono, max(dias, 20), camp.conexao_id or "")  # 20 dias para a conta; a tela mostra `dias`
+        # 20 dias para a conta; a tela mostra `dias`
+        r = para_tela(db, dono, max(dias, 20), camp.conexao_id or "", camp.tenant_id)
     finally:
         usar_config_da_ar(db, anterior)
     linhas = db.execute(select(Tarefa.lead_id, func.count(Tarefa.id), func.min(Tarefa.data))

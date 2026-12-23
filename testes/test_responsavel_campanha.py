@@ -1,12 +1,13 @@
 """Campanha de uma pessoa com empresas que estavam com outro vendedor: quem criou a campanha assina e envia."""
 
-from datetime import date
+from datetime import date, timedelta
 
+import pytest
 from sqlalchemy import select
 
-from app import campanhas
+from app import campanhas, config, empresas_novas, renovacao, sdr
 from app.banco import agora, sessao
-from app.modelos import Campanha, Lead, Tarefa, Usuario
+from app.modelos import Campanha, Certificado, Lead, Tarefa, Usuario
 from app.seguranca import resumir_senha
 
 
@@ -57,3 +58,36 @@ def test_trocar_assinatura_nao_mexe_no_resto_do_texto():
     texto = "Falei com o Jefferson ontem.\n\nJefferson\nMS Certificação Digital · mscertificados.com.br"
     novo = campanhas._trocar_assinatura(texto, "Jefferson", "Paulo")
     assert novo.startswith("Falei com o Jefferson ontem.") and novo.endswith("Paulo\nMS Certificação Digital · mscertificados.com.br")
+
+
+def _textos_do_sistema(db, tipo: str, quem: Usuario) -> dict:
+    """{toque: textos} de cada jeito de campanha, assinados por `quem`: um tom da IA SDR (com e sem a pergunta final, e
+    com cada toque que pode começar a cadência), as Empresas novas ou os avisos da Renovação (também o que começa tarde)."""
+    lead = Lead(empresa="Contábil Assinatura", cidade="Recife", estado="PE", responsavel="Carla Souza")
+    db.add(lead)
+    db.flush()
+    if tipo == "empresas_novas":
+        return empresas_novas.textos_do_lead(db, lead, quem)
+    if tipo == "renovacao":
+        cert = Certificado(cliente_nome="CLIENTE ASSINATURA", tipo="e-CPF A1", data_vencimento=date.today() + timedelta(days=9))
+        contato = renovacao.Contato("c", [cert])
+        return {(primeiro, a): t for primeiro in ("", *renovacao.mensagens(db))
+                for a, t in renovacao.textos_do_contato(db, contato, quem, primeiro=primeiro).items()}
+    return {(primeiro, bool(cta), a): t for primeiro in ("apresentacao", "pergunta", "convite", "dica")
+            for cta in ("", "Posso te mostrar como funciona?")
+            for a, t in sdr.mensagens_por_regras(db, lead, quem, cta, tipo, primeiro).items()}
+
+
+@pytest.mark.parametrize("tipo", [*config.TONS, "empresas_novas", "renovacao"])
+def test_a_troca_alcanca_todos_os_textos_do_sistema(cliente, tipo):
+    """Quem assume a campanha assina tudo o que falta sair: nenhum toque fica com o nome de quem saiu."""
+    with sessao() as db:
+        quem = Usuario(nome="Zuleica Assina", email="zuleica.assina@teste.com.br", perfil="vendedor")
+        textos = _textos_do_sistema(db, tipo, quem)
+        db.rollback()
+    com_o_nome = [(toque, campo) for toque, t in textos.items() for campo in ("whatsapp", "email") if "Zuleica" in t[campo]]
+    assert com_o_nome
+    for toque, campo in com_o_nome:
+        novo = campanhas._trocar_assinatura(textos[toque][campo], "Zuleica", "Beltrana")
+        assert "Zuleica" not in novo, (toque, campo, novo)
+        assert novo == textos[toque][campo].replace("Zuleica", "Beltrana")

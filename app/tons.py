@@ -183,12 +183,13 @@ def vocabulario(lead, confirmado: bool) -> dict:
     return dict(VOCAB_GENERICO)
 
 
-def convite(db, usuario) -> str:
-    """Final do convite: o link do WhatsApp da empresa (Configurações > Geral, de cada AR) ou "é só responder"."""
+def convite(db, usuario, ar: int | None = None) -> str:
+    """Final do convite: o link do WhatsApp da empresa (Configurações > Geral, de cada AR) ou "é só responder". `ar` = a
+    marca do lead (a configuração lida é a que quem chama ligou: banco.usar_config_da_ar)."""
     from . import marca
 
     numero = util.so_digitos(ler_config(db, "whatsapp_convite") or "")  # sem número próprio da AR: vazio (Fase 5)
-    if numero and not marca.da_pessoa(usuario)["outra_empresa"]:  # quem representa outra empresa: sem o número
+    if numero and not marca.da_pessoa(usuario, ar)["outra_empresa"]:  # quem representa outra empresa: sem o número
         link = util.link_whatsapp(numero)  # sem texto pronto: o "%" da URL esbarra na trava de percentuais
         return f"é só responder este e-mail ou chamar no WhatsApp: {link}"
     return "é só responder esta mensagem que eu explico em poucos minutos."
@@ -203,7 +204,7 @@ def _campos(db, lead, usuario, v: dict, cta: str, confirmado: bool) -> dict:
         "vendedor": v.get("vendedor") or "a equipe", "cidade": v.get("cidade") or "sua região", "cta": cta,
         "ola": f"Olá, {n}! Tudo bem?" if n else "Olá! Tudo bem?", "ola_curto": f"Olá, {n}!" if n else "Olá!",
         "oi": f"Oi, {n}! Tudo certo?" if n else "Oi! Tudo certo?", "oi_curto": f"Oi, {n}!" if n else "Oi!",
-        "prezado": f"Prezado(a) {n}," if n else "Prezados,", "convite": convite(db, usuario),
+        "prezado": f"Prezado(a) {n}," if n else "Prezados,", "convite": convite(db, usuario, lead.tenant_id),
     }
 
 

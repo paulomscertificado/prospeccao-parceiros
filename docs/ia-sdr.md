@@ -399,8 +399,9 @@ minha fila"). Em 23/11 havia 128 WhatsApps marcados para o dia (Empresas novas 7
 marcado e, com mais de 2 dias de atraso, o toque parava esperando o clique.
 
 - **Vez de cada número** (`campanhas.processar_fila_whatsapp`): saiu a trava global `_vez_do_canal(db, "whatsapp")`.
-  Cada toque descobre o número por onde sai (`_numero_do_envio`: `conexoes.da_campanha` ou `para_enviar` do
-  responsável, como `sdr.enviar_whatsapp_conectado`; sem número = sem trava, o envio recusa e avisa) e só sai se o
+  Cada toque descobre o número por onde sai (`_numero_do_envio` = `conexoes.do_envio`, como em
+  `sdr.enviar_whatsapp_conectado`: o fixado na campanha ou o do responsável, sempre um da marca da campanha; sem número =
+  sem trava, o envio recusa e avisa) e só sai se o
   número já cumpriu o intervalo (`_vez_do_numero`, config `proximo_envio_automatico:whatsapp:<número>`, sorteado por
   `_anotar_envio_do_numero` com `intervalo_automatico`). Um envio por número por rodada; `maximo` limita a rodada. O
   e-mail continua com `_vez_do_canal(db, "email")`.
@@ -410,9 +411,9 @@ marcado e, com mais de 2 dias de atraso, o toque parava esperando o clique.
   de cada hora no horário de envio da marca (fora do almoço 12:00-13:30, 20 min de folga no fim; janela da campanha
   opcional); `ocupacao` = WhatsApps pendentes das campanhas ativas por (número, dia, hora), só de quem recebe
   (`_recebe`: campo preenchido, sem SAIR/pausa/resposta/perdido) e sem a API oficial; o número de cada toque é o
-  fixado na campanha ou o do responsável (`Numeros`: o mesmo de `conexoes.para_enviar`, o conectado agora: quem
-  dispara pelo número compartilhado de outra pessoa divide as vagas dele; sem número conectado, o próprio ou o
-  primeiro compartilhado).
+  fixado na campanha ou o do responsável, sempre da marca da campanha (`Numeros`: o mesmo de `conexoes.para_enviar`, o
+  conectado agora: quem dispara pelo número compartilhado de outra pessoa divide as vagas dele; sem número conectado, o
+  próprio ou o primeiro compartilhado).
 - **`vagas.planejar(db, tarefas, desde, ordem, minimo, maximo)`:** por (campanha, lead), toque a toque (passo da
   cadência ou, sem passo, o dia): o WhatsApp fica no horário marcado se a hora tem vaga (`_primeira_vaga(atual=)`);
   senão vai para o primeiro dia com vaga, na hora mais vazia, com minutos espalhados (nunca redondos). Hoje: só o que
@@ -444,9 +445,9 @@ emails!". `app/vagas_email.py` faz o mesmo que `app/vagas.py`, com as regras do 
   (`limite_hora_email`, `limite_diario_email`) já valiam para a marca inteira, somando as contas dela (mesmo domínio,
   mesma reputação; `contas_email`, `mensagens._contar_saida`), e a fila manda um e-mail por vez para a plataforma toda.
   O quadro mostra a conta por onde saem os e-mails da pessoa (`Contas.da_pessoa` = `contas_email.para_enviar`: a
-  própria ou uma compartilhada; a principal só para o dono). Conta de outra marca não aparece (`outra_marca`: as
-  Empresas novas são da plataforma e quem envia pode ser de outra marca; `testes/test_marca_ar.py` pegou o endereço do
-  e-mail principal na tela do Grupo Certy).
+  própria ou uma compartilhada; a principal só para o dono), sempre uma da marca das vagas. Quem envia e não é dessa marca
+  (o Admin Master dentro dela) não vê o endereço da sua: o quadro diz que falta uma conta dela (`de_fora`; o quadro de
+  WhatsApp faz o mesmo).
 - **Quanto cabe:** `por_hora` = min(ritmo da fila, `limite_hora_email`); ritmo = 3600 / (média de
   `campanhas.INTERVALO_AUTOMATICO_SEG` + 30 s de espera do relógio) = 17; `vagas_por_hora` = as horas do WhatsApp
   (`vagas.vagas_por_hora(..., cabem=)`: horário da marca, fora do almoço, 20 min de folga) com 17 por hora; `por_dia` =
@@ -532,8 +533,16 @@ e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesm
   olha `lead.vendedor_id`) envia pelo WhatsApp/e-mail do dono.
 - Campanhas antigas: `responsaveis_diferentes` mostra o aviso na campanha e `assumir_empresas`
   (`POST /campanhas/{id}/assumir-empresas`) passa as empresas livres para o dono e troca a assinatura nos toques
-  rascunho/pendentes (`_trocar_assinatura`: só "\n\n<Nome>\nMS Certificação Digital" e "Sou <Nome>, da/e").
-- Testes: `testes/test_responsavel_campanha.py`.
+  rascunho/pendentes (`_trocar_assinatura`: o nome sozinho na linha antes da última e as frases "Sou <Nome>, da",
+  "Aqui é <Nome>," e "Meu nome é <Nome>,"; alcança todos os textos prontos do sistema).
+- **Dono que não é da marca da campanha** (23/12/2026; o Admin Master, que faz campanhas dentro das marcas): os envios só
+  saem por um número e uma conta da marca (`docs/white-label.md`, "O que é de uma marca sai por ela"). Enquanto falta sair
+  alguma coisa, a página da campanha mostra "Passar esta campanha para uma pessoa ..." com quem cria campanhas nela
+  (`rotas/sdr._pessoas_para_passar`). `campanhas.passar_para` troca o dono, a assinatura e quem envia nos toques
+  rascunho/pendentes, leva as empresas que estavam com o dono de antes (com a reserva, também as já contatadas) e tira o
+  número fixado que a pessoa nova não pode usar. Ficam como estão as empresas de outra pessoa da equipe e as que alguém
+  já atende (`humano_id`).
+- Testes: `testes/test_responsavel_campanha.py` e `testes/test_marcas_admin_master.py`.
 
 ## E-mails que não existem (nov/2026)
 
@@ -831,11 +840,11 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
   - Nome: "Meu nome é ..." com `nome_de_apresentacao` (o 1º nome e o seguinte do cadastro; partícula leva a palavra
     seguinte; inicial de uma letra fica de fora; `_maiuscula` só arruma a palavra toda em minúscula ou maiúscula, e
     "Dall'Agnol" ou "McAllister" ficam como foram escritos) de quem envia (`quem_se_apresenta`, como
-    `mensagens.valores_variaveis`); sem nome, "Sou do Grupo Certy". `campanhas.assumir_empresas` troca "Meu nome é" e
-    a assinatura pelo nome de quem assumiu.
+    `mensagens.valores_variaveis`); sem nome, "Sou do Grupo Certy". `campanhas.assumir_empresas` e `passar_para` trocam
+    "Meu nome é" e a assinatura pelo nome de quem assumiu.
   - Assinatura do e-mail: o nome e `empresa_da_assinatura` (a marca Grupo Certy, `marca.da_ar`, com o site), não a
-    marca de quem envia: o Admin Master fala pela MS e quem tem "empresa que representa" fala por ela, e o texto diz
-    "sou do Grupo Certy". O `marca.aplicar` da montagem e do envio não muda nada nesses textos.
+    "empresa que representa" de quem envia: o texto diz "sou do Grupo Certy". O `marca.aplicar` da montagem e do envio não
+    muda nada nesses textos.
   - Saudação: o texto fica com "Olá, boa tarde!" e `com_a_saudacao_da_hora` troca a do começo no envio (bom dia até
     11:59, boa tarde até 17:59, boa noite depois; `textos_prontos.agora`, hora de Brasília). Só a saudação do começo
     (`_RE_SAUDACAO`: antes dela só `[\W_]*` (símbolos, emojis, espaços, quebras de linha, "_"), "Olá"/"Oi" e até 3

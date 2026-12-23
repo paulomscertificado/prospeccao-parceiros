@@ -8,7 +8,7 @@ import threading
 from contextlib import contextmanager
 from datetime import datetime
 
-from sqlalchemy import create_engine, event, select
+from sqlalchemy import create_engine, event, select, update
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from . import config
@@ -364,6 +364,49 @@ def marcar_conversas_respondidas(db: Session) -> int:
     return conexoes.marcar_respondidas(db)
 
 
+def devolver_linhas_da_plataforma(db: Session) -> int:
+    """Papel e cadência da plataforma valem para todas as marcas, e as linhas deles (as permissões do papel, os passos da
+    cadência) também (isolamento.DO_PAI, 23/12/2026). As que tinham ficado com uma marca voltam a ser da plataforma:
+    - permissões do papel: juntam-se às que ele já tem, sem repetir (da repetida fica a gravada por último);
+    - passos da cadência: ficam os gravados por último, de uma vez só (a cadência é uma sequência inteira); os outros
+      saem, e o toque que apontava para um deles continua como está, só sem o passo.
+    Devolve quantos papéis e cadências mudaram. Pode rodar de novo."""
+    from .modelos import Cadencia, Papel, PassoCadencia, PermissaoPapel, Tarefa
+
+    registro, mudaram = logging.getLogger(__name__), 0
+    for papel in db.execute(select(Papel).where(Papel.tenant_id.is_(None), Papel.id.in_(
+            select(PermissaoPapel.papel_id).where(PermissaoPapel.tenant_id.is_not(None))))).scalars().all():
+        vistas = set()
+        for linha in db.execute(select(PermissaoPapel).where(PermissaoPapel.papel_id == papel.id)
+                                .order_by(PermissaoPapel.id.desc())).scalars().all():
+            if linha.permissao in vistas:
+                db.delete(linha)
+                continue
+            vistas.add(linha.permissao)
+            linha.tenant_id = None
+        registro.warning("Papel %s: as permissões salvas dentro de uma marca voltaram a valer para todas (%s)",
+                         papel.codigo, len(vistas))
+        mudaram += 1
+    for cad in db.execute(select(Cadencia).where(Cadencia.tenant_id.is_(None), Cadencia.id.in_(
+            select(PassoCadencia.cadencia_id).where(PassoCadencia.tenant_id.is_not(None))))).scalars().all():
+        passos = db.execute(select(PassoCadencia).where(PassoCadencia.cadencia_id == cad.id)
+                            .order_by(PassoCadencia.id)).scalars().all()
+        ultima = passos[-1].tenant_id
+        for passo in passos:
+            if passo.tenant_id == ultima:
+                continue
+            db.execute(update(Tarefa).where(Tarefa.passo_id == passo.id).values(passo_id=None))
+            db.delete(passo)
+        for passo in passos:
+            if passo.tenant_id == ultima:
+                passo.tenant_id = None
+        registro.warning("Cadência %s: os passos salvos dentro de uma marca voltaram a valer para todas", cad.id)
+        mudaram += 1
+    if mudaram:
+        db.flush()
+    return mudaram
+
+
 # Frase de saída: fechava o 1º contato da prospecção até 15/12/2026 (tons, sdr.mensagens_por_regras, os modelos de
 # cada segmento e o modelo "Primeiro contato – WhatsApp"; no tom formal, a segunda). Saiu dos textos do código a pedido
 # de 15/12/2026 ("tire essa fala no final das mensagens"); fica aqui por extenso para sair também do que estava
@@ -558,6 +601,7 @@ def criar_tabelas() -> None:
         base_receita.ajustar_base_antiga(db)
         migrar_conversas_com_nono(db)
         marcar_conversas_respondidas(db)
+        devolver_linhas_da_plataforma(db)
         from . import whatsapp_oficial
 
         whatsapp_oficial.guardar_imagens_que_faltam(db)  # 23/11/2026: a arte dos avisos que já tinham saído
@@ -569,6 +613,16 @@ def criar_tabelas() -> None:
 
 _banco_pronto = False
 _trava_preparo = threading.Lock()
+# Ajustes de dados: um nome novo aqui faz o servidor preparar o banco de novo na publicação, e criar_tabelas roda o ajuste
+AJUSTES_DE_DADOS = (
+    "dados:conversas-com-nono",           # migrar_conversas_com_nono
+    "dados:cadencias-sem-repeticao",      # modelos._remover_cadencias_repetidas
+    "dados:conversas-respondidas-lidas",  # marcar_conversas_respondidas
+    "dados:imagens-dos-avisos-oficiais",  # whatsapp_oficial.guardar_imagens_que_faltam
+    "dados:marca-das-ars",                # marca.garantir: a marca da AR MS e os textos da MS só nela (Fase 5)
+    "dados:sem-frase-de-saida",           # tirar_frase_de_saida_uma_vez (15/12/2026)
+    "dados:linhas-da-plataforma",         # devolver_linhas_da_plataforma (23/12/2026)
+)
 
 
 def _versao_do_esquema() -> str:
@@ -584,13 +638,8 @@ def _versao_do_esquema() -> str:
     from .autorizacao import CATALOGO
 
     partes += [f"{p.codigo}:{p.padrao}" for p in CATALOGO]  # permissão nova: a nuvem dá o padrão aos papéis
-    partes += ["dados:conversas-com-nono"]  # ajuste de dados novo (migrar_conversas_com_nono): roda uma vez na nuvem
-    partes += ["dados:cadencias-sem-repeticao"]
-    partes += ["dados:conversas-respondidas-lidas"]  # marcar_conversas_respondidas: roda uma vez na nuvem
-    partes += ["dados:imagens-dos-avisos-oficiais"]  # whatsapp_oficial.guardar_imagens_que_faltam: idem
+    partes += AJUSTES_DE_DADOS
     partes += [f"indice:{nome}" for nome, *_ in INDICES_PARCIAIS]  # índice parcial novo: a nuvem cria na publicação
-    partes += ["dados:marca-das-ars"]  # marca.garantir: a marca da AR MS e os textos da MS só nela (Fase 5)  # modelos._remover_cadencias_repetidas: roda uma vez na nuvem
-    partes += ["dados:sem-frase-de-saida"]  # tirar_frase_de_saida_uma_vez: a nuvem roda na publicação (15/12/2026)
     from .modelos import CADENCIAS_SDR_EXTRAS
 
     partes += [f"cadencia:{nome}" for nome, _, _ in CADENCIAS_SDR_EXTRAS]  # cadência nova: a nuvem cria na publicação

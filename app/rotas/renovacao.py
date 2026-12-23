@@ -126,7 +126,7 @@ def tela_renovacao(request: Request, ver: str = "avisar", q: str = "", usuario: 
 
     numeros = renovacao.numeros_para_escolher(db)
     try:
-        auto = renovacao.numero_automatico(db, renovacao.dono(db) or usuario)
+        auto = renovacao.numero_automatico(db, renovacao.dono(db) or usuario, ar)
         numero_auto = next((f"{n['nome']}{' · ' + n['numero'] if n['numero'] else ''}"
                             + (" · MODO TESTE" if n["teste"] else "") for n in numeros if n["id"] == auto), auto)
     except conexoes.SemNumero:
@@ -149,7 +149,7 @@ def tela_renovacao(request: Request, ver: str = "avisar", q: str = "", usuario: 
         "artes": renovacao.situacao_das_artes(db),
         "exemplos": renovacao.exemplos_para_teste(db), "avisos_teste": renovacao.avisos_teste(db),
         "remetente": renovacao.dono(db) or usuario, "numeros": numeros,
-        "numeros_disparo": renovacao.numeros_para_escolher(db, renovacao.dono(db) or usuario),
+        "numeros_disparo": renovacao.numeros_para_escolher(db, renovacao.dono(db) or usuario, ar),
         "numero_auto": numero_auto, "pode_escolher_numero": autorizacao.pode(usuario, "campanhas.escolher_numero"),
         **_api_oficial(db, request, usuario),
         "aprovaveis": {c.id for c in campanhas if autorizacao.pode(usuario, "campanhas.gerenciar", c)},
@@ -390,7 +390,8 @@ def _configurar(request: Request, usuario: Usuario, db: Session, form):
         conexao = str(form.get("conexao") or "")
         c = db.get(ConexaoWhatsApp, conexao) if conexao else None
         quem_assina = db.get(Usuario, dono_id) if dono_id else usuario
-        if c is not None and not _conexoes.pode_disparar(quem_assina, c):  # regra da Maria em 13/11/2026
+        # regra de 13/11/2026: nunca o número de outra pessoa (nem o de outra marca)
+        if c is not None and not _conexoes.pode_disparar(quem_assina, c, _ar_da_renovacao(db, request, usuario)):
             avisar(request, f"O número {c.nome} não é de {quem_assina.nome} nem está compartilhado com ele: pela regra "
                             "do sistema, os disparos de cada pessoa saem só pelo WhatsApp dela (ou um compartilhado com ela).",
                    "erro")

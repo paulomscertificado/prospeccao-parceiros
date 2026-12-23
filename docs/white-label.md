@@ -91,7 +91,9 @@ campanha ou da busca: `trabalhos.ar_do_trabalho`) e, fora de um trabalho, AR MS.
 campanha de renovação que a administradora do Grupo Certy montou foram parar na MS (o lead criado por administrador
 nasce sem vendedor): a campanha ficou vazia na tela dela e a aprovação não achou os avisos (`testes/test_renovacao_ar.py`).
 Pessoa nova: a da tela de quem criou ou, pelo sistema, a da empresa representada. Notificações e registros de ação: a
-da pessoa (as do Admin Master ficam vazias). A rotina de hora em hora (`ars.preencher_novos`) segue de rede de segurança.
+da pessoa (as do Admin Master ficam vazias). Permissões de um papel e passos de uma cadência: sempre a do papel ou da
+cadência, vazia no que é da plataforma, salve quem salvar (`isolamento.DO_PAI`). A rotina de hora em hora
+(`ars.preencher_novos`) segue de rede de segurança.
 
 **Testes** (`testes/test_isolamento.py`): uma administradora do Grupo Certy percorre todas as rotas GET (com e sem os
 ids de tudo da AR MS) sem ver nada da MS; as rotas POST com ids da MS não mudam nada; a AR MS não abre lead do Grupo
@@ -140,11 +142,17 @@ banco; o Grupo Certy gravou 09:45 e só ele viu; AR MS e Admin Master seguiram c
 
 **Administrador de AR** = perfil `admin` que não é o Admin Master. Pelo isolamento ele já vê e mexe só na própria AR;
 desde a Fase 3 também não muda o que vale para todas as ARs: papéis do sistema, modelos de mensagem e cadências sem AR,
-categorias e módulos (`autorizacao.pode_mudar` / `da_plataforma`, mensagem `MSG_DA_PLATAFORMA`), nem as regras de
+categorias e módulos (`autorizacao.motivo_para_nao_mudar` / `da_plataforma`, mensagem `MSG_DA_PLATAFORMA`), nem as regras de
 envio do WhatsApp Leads, que são uma só para os números de todas as ARs (ele vê sem poder mudar; revisão de
 04/12/2026, `rotas/whatsapp.comando_whatsapp`). Ele cria os próprios
 (papel novo copiando de um do sistema, modelo e cadência novos), que nascem na AR dele. Nomes que são únicos no sistema
 todo (código do papel, nome da equipe) são conferidos também nas outras ARs (`sem_filtro_de_ar`).
+
+**O Admin Master muda o que é da plataforma só fora das marcas** (23/12/2026): papel do sistema, cadência e modelo de
+mensagem sem AR. Dentro de uma marca, a tela mostra o texto com o nome dela e só o que ela vê; por isso, no lugar do
+botão de salvar aparece o motivo (`MSG_FORA_DAS_MARCAS`), e a gravação também recusa. O que ele cria ali nasce na marca.
+As linhas de papel ou de cadência da plataforma que estiverem com uma marca voltam para a plataforma na preparação do
+banco (`banco.devolver_linhas_da_plataforma`, em `AJUSTES_DE_DADOS`).
 
 **Painel /master** (`app/rotas/master.py`, link "Painel master" só para o Admin Master; para os outros as rotas dão
 404): lista das ARs com pessoas, leads, campanhas ativas, WhatsApps e administradores; **Entrar na AR** pede o motivo,
@@ -183,6 +191,18 @@ mesma AR (`contas_email.compartilhadas_para_disparo`) e, desde a revisão de 04/
 sem o filtro da AR, o WhatsApp de campanha de uma pessoa de outra marca sem número conectado saía pelo número principal
 da MS. Agora o toque espera e a pessoa recebe o aviso para conectar o próprio número (ou para alguém compartilhar um
 com ela pelo nome). Testes: `testes/test_revisao_sdr_a1.py`.
+
+**O que é de uma marca sai por ela** (23/12/2026): a marca do envio é a da campanha do toque ou, fora de campanha, a do
+lead (`conexoes.marca_do_envio`), seja quem for o responsável. Dela são o número (`conexoes.do_envio`,
+`para_enviar(..., ar)`), a conta de e-mail (`contas_email.para_enviar(..., ar)`) e o nome da empresa no texto
+(`marca.aplicar(..., ar)`): nas filas, na Minha fila, na Agenda, na ficha do lead, na Renovação e nas contas de vagas e de
+capacidade. O Admin Master é da MS: para enviar por outra marca, precisa de um número e de uma conta dela compartilhados
+com ele pelo nome, ou cadastrados por ele dentro dela (o que ele cadastra numa marca é dela: `contas_email.minha(..., ar)`
+acha a conta de cada uma, e o domínio pedido e o nome que o lead vê são os da marca). Sem isso o envio espera, o sininho
+diz o que falta (um aviso por dia e por marca) e a página da campanha oferece passá-la para uma pessoa da marca
+(`campanhas.passar_para`, `POST /campanhas/{id}/passar-campanha`): essa pessoa assina o que falta sair, e as empresas que
+estavam com o dono de antes vão junto, com a reserva.
+Testes: `testes/test_marcas_admin_master.py`.
 
 **Avisos por AR** (`alertas._admins`, `destinatarios(db, ar, todos)`, `_avisar(..., ar, todos)`): número desconectado
 e pausa de contatos frios vão para o Admin Master (ou a lista `alertas_emails`) e para os administradores da AR dona do
@@ -230,9 +250,10 @@ Pillow, que já vinha com o fpdf2) vale para o arquivo novo ou, sem arquivo, par
 bordas da imagem (90% delas perto de uma cor só, senão fica como veio), vira transparente por "cor para transparência"
 (a borda do desenho fica meio transparente, sem contorno da cor antiga; diferenças de até 3 tons contam como fundo,
 por causa do JPG), as sobras em volta são cortadas, imagem acima de 240 px de altura diminui, e sai PNG.
-**Mensagens:** os modelos continuam escritos com o nome da MS e `marca.aplicar` troca pela empresa de quem envia: a
-"empresa que eu represento" (Minha conta) ou, sem ela, a marca da AR (Admin Master: a AR MS). O que é só da MS
-(validação em Recife, a arte do aviso de vencimento do site da MS, o WhatsApp do convite) sai para as outras.
+**Mensagens:** os modelos continuam escritos com o nome da MS e `marca.aplicar` troca pela marca do envio (a da campanha
+ou do lead) ou, para quem é dela, pela "empresa que eu represento" (Minha conta). Sem campanha nem lead, a marca da AR de
+quem envia (Admin Master: a AR MS). O que é só da MS (validação em Recife, a arte do aviso de vencimento do site da MS, o
+WhatsApp do convite) sai para as outras.
 `banco.CHAVES_DA_MARCA` (nome, link e texto do programa de parceria, WhatsApp do convite): sem valor próprio da AR, vêm
 da marca dela (`marca.config_da_marca`), nunca da plataforma; os textos da MS que eram da plataforma passaram para a
 AR MS (`marca.garantir`, uma vez por publicação, que também cria a marca da AR MS com o logo de sempre e troca o papel
@@ -322,6 +343,13 @@ nelas, quem procura ou cria um registro diz a marca.
   recusa a quem enviou (5.7.x), só no lead da marca da caixa ou no do e-mail que voltou.
 - Conversas (`conversas._lead_da_conversa`): a ficha é a do lead da marca do número da conversa, também para o Admin
   Master fora das marcas, que vê os números de todas; sem um lead nela, a que ele vê.
+- Configurações: a montagem e a personalização da campanha, a pesquisa das empresas e a busca da Prospecção ligam as da
+  marca em cada sessão que abrem (`banco.usar_config_da_ar`): o WhatsApp do convite, a comissão, o horário, a aprovação e
+  os pesos do score são os dela.
+- Resposta por um número: é do lead que recebeu a última mensagem por ele (`sdr.lead_que_recebeu_por`), mesmo que seja de
+  outra marca; sem ela, do lead da marca do número. O SAIR vale para os leads da marca do número e para os que receberam
+  mensagem por ele (`sdr.leads_do_sair_no_qr`). A resposta automática só volta por um número ou uma conta da marca do lead
+  (`rotinas._pela_marca_do_lead`); nos outros casos, quem responde é a equipe.
 - Aviso "APROVAÇÃO NECESSÁRIA": administradores e gestores da marca da campanha, com o Admin Master na MS, nas campanhas
   que ele criar e na marca sem administrador nem gestor ativo (`campanhas.sdr_notificar_aprovacao`).
 - Resposta automática: só a base de conhecimento da marca do lead (`sdr.resposta_da_base`); por e-mail, a da marca da
@@ -333,4 +361,5 @@ nelas, quem procura ou cria um registro diz a marca.
   uma marca). O Admin Master fora das marcas edita os da MS. O formulário leva a marca em que a tela foi aberta: se ela
   mudou (a entrada venceu ou foi trocada em outra aba), nada é gravado.
 
-Teste: `testes/test_marcas_separadas.py`.
+Testes: `testes/test_marcas_separadas.py` e, para o que o Admin Master faz dentro de uma marca,
+`testes/test_marcas_admin_master.py`.

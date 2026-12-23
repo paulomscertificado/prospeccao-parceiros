@@ -399,15 +399,16 @@ def da_tela(request, usuario, db=None) -> dict:
 # ---------------------------------------------------------------- em nome de quem as mensagens saem
 def da_pessoa(usuario: Usuario | None, ar: int | None = None, db=None) -> dict:
     """A empresa em nome de quem as mensagens desta pessoa saem: a que ela representa (Minha conta) ou, sem ela, a
-    marca da AR (`ar` quando a mensagem é de uma AR que não é a da pessoa; Admin Master e sem AR: a AR MS)."""
+    marca da AR (`ar` quando a mensagem é de uma AR que não é a da pessoa; Admin Master e sem AR: a AR MS). A empresa
+    de Minha conta vale só na AR da pessoa: o Admin Master que envia dentro de outra marca fala por ela."""
     with _sessao(db, usuario) as s:
-        if ar is None:
-            ar = getattr(usuario, "tenant_id", None) or ar_padrao(s)
+        dela = getattr(usuario, "tenant_id", None) or ar_padrao(s)
+        ar = dela if ar is None else ar
         base = da_ar(s, ar)
     m = {"nome": base["nome"], "site": base["site"], "descricao": base["descricao"], "curto": base["curto"],
          "artigo": base["artigo"], "dominio_email": base["dominio_email"], "ar": base["ar"]}
     for campo in ("nome", "site", "descricao"):
-        valor = (getattr(usuario, f"empresa_{campo}", "") or "").strip() if usuario is not None else ""
+        valor = (getattr(usuario, f"empresa_{campo}", "") or "").strip() if usuario is not None and ar == dela else ""
         if valor:
             m[campo] = valor
     m["outra_empresa"] = m["nome"] != base["nome"]  # a pessoa representa uma empresa que não é a marca da AR dela

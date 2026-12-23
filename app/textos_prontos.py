@@ -139,7 +139,7 @@ def previa(db, usuario, cadencia) -> list[dict]:
     from . import marca
 
     return [{"dia": p.dia, "acao": p.acao or ANGULOS[p.angulo],
-             "texto": marca.aplicar(mensagem(db, None, usuario, p.angulo)["whatsapp"], usuario)}
+             "texto": marca.aplicar(mensagem(db, None, usuario, p.angulo)["whatsapp"], usuario, cadencia.tenant_id)}
             for p in sorted(getattr(cadencia, "passos", None) or [], key=lambda p: (p.dia, p.id or 0))
             if (p.angulo or "") in ANGULOS]
 

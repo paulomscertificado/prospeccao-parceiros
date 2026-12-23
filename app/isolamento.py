@@ -27,6 +27,9 @@ log = logging.getLogger(__name__)
 SEM_AR = -1  # pessoa sem AR (que não é o Admin Master): não enxerga nada
 # Vazio = da plataforma, que todas as ARs veem (modelos, papéis do sistema, o Admin Master)
 COM_PLATAFORMA = {"templates", "cadencias", "passos_cadencia", "papeis", "permissoes_papel", "usuarios"}
+# As linhas de um papel ou de uma cadência são sempre da AR dele (vazio = da plataforma), salve quem salvar e de onde
+# for: na AR de quem salvou, as outras deixavam de ver a linha do que é de todas (23/12/2026)
+DO_PAI = {"permissoes_papel": ("papel", "papel_id", "Papel"), "passos_cadencia": ("cadencia", "cadencia_id", "Cadencia")}
 NUNCA = {"configuracoes"}  # chave única no sistema todo até a Fase 2b (configurações por AR): sem filtro e sem AR
 SO_DA_PESSOA = {"notificacoes", "logs"}  # a AR da pessoa; a do Admin Master fica vazia
 DA_CONEXAO = {"mensagens_whatsapp", "ponte_whatsapp"}  # a AR do número por onde passou
@@ -194,6 +197,19 @@ def ar_da_nova(db: Session, obj, cache: dict | None = None) -> int | None:
     return ar if ar is not None else _ar_sem_dono(db)  # sem dono: a do trabalho, senão a MS (ars.PADRAO)
 
 
+def _ar_do_que_ela_faz_parte(db: Session, obj, contexto: int | None, cache: dict) -> int | None:
+    """A AR do papel ou da cadência de que a linha nova `obj` faz parte (DO_PAI). O pai criado agora, na mesma gravação,
+    ganha a AR da tela (`contexto`), e a linha dele também."""
+    from . import modelos
+
+    relacao, chave, classe = DO_PAI[obj.__tablename__]
+    pai = obj.__dict__.get(relacao)  # já ligado (a cadência nova ainda não tem id)
+    if pai is not None:
+        return contexto if pai.tenant_id is None and pai in db.new else pai.tenant_id
+    id_ = getattr(obj, chave)
+    return _ar_de(db, getattr(modelos, classe), id_, cache) if id_ else contexto
+
+
 @event.listens_for(Session, "before_flush")
 def _ar_nas_novas(db: Session, _contexto, _instancias) -> None:
     from . import ars
@@ -208,6 +224,9 @@ def _ar_nas_novas(db: Session, _contexto, _instancias) -> None:
     for obj in novas:
         tabela = obj.__tablename__
         if tabela in NUNCA:
+            continue
+        if tabela in DO_PAI:
+            obj.tenant_id = _ar_do_que_ela_faz_parte(db, obj, contexto, cache)
             continue
         if tabela in COM_PLATAFORMA and tabela != "usuarios":
             obj.tenant_id = contexto  # modelo criado na tela: da AR; criado pelo sistema: da plataforma

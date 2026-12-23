@@ -38,7 +38,7 @@ from sqlalchemy import and_, func, or_, select
 
 from . import config, vagas
 from .banco import agora, ler_config, ler_config_int, usar_config_da_ar
-from .modelos import Campanha, Lead, Mensagem, Tarefa, Tenant, Usuario
+from .modelos import Campanha, Lead, Mensagem, Tarefa, Usuario
 
 log = logging.getLogger(__name__)
 
@@ -112,25 +112,27 @@ def chave_da_marca(ar) -> str:
 
 class Contas:
     """A conta de e-mail por onde sai cada envio, a mesma da fila (campanhas.conta_do_toque): a do responsável pelo
-    lead ou, sem ela, uma compartilhada com ele; a principal só para o dono dela. Sem conta (contas_email.SemConta), o
-    e-mail espera e a fila avisa a pessoa: ele não ocupa vaga. Guarda a resposta de cada pessoa."""
+    lead ou, sem ela, uma compartilhada com ele; a principal só para o dono dela. Sempre uma conta da marca da campanha
+    (`ar`; conexoes.marca_do_envio). Sem conta (contas_email.SemConta), o e-mail espera e a fila avisa a pessoa: ele não
+    ocupa vaga. Guarda a resposta de cada pessoa em cada marca."""
 
     def __init__(self, db):
         self.db = db
         self._contas: dict = {}
         self._dono_principal: int | None = None
 
-    def da_pessoa(self, usuario_id: int | None):
-        """A conta (ContaEmail) por onde saem os e-mails da pessoa; None = sem conta."""
-        if usuario_id not in self._contas:
+    def da_pessoa(self, usuario_id: int | None, ar: int | None = None):
+        """A conta (ContaEmail) por onde saem os e-mails da pessoa na marca `ar`; None = sem conta."""
+        if (usuario_id, ar) not in self._contas:
             from . import contas_email
 
             pessoa = self.db.get(Usuario, usuario_id) if usuario_id else None
             try:
-                self._contas[usuario_id] = contas_email.para_enviar(self.db, pessoa) if pessoa is not None else None
+                conta = contas_email.para_enviar(self.db, pessoa, ar) if pessoa is not None else None
             except contas_email.SemConta:
-                self._contas[usuario_id] = None
-        return self._contas[usuario_id]
+                conta = None
+            self._contas[(usuario_id, ar)] = conta
+        return self._contas[(usuario_id, ar)]
 
     def responsavel(self, vendedor_id: int | None, usuario_id: int | None, dono_da_campanha: int | None) -> int | None:
         """De quem é o envio (conexoes.responsavel): o responsável pelo lead; senão quem recebeu o toque, o dono da
@@ -146,7 +148,7 @@ class Contas:
 
     def chave(self, ar, vendedor_id: int | None, usuario_id: int | None, dono_da_campanha: int | None) -> str | None:
         """A chave das vagas do envio (a marca). None = sem conta para sair."""
-        if self.da_pessoa(self.responsavel(vendedor_id, usuario_id, dono_da_campanha)) is None:
+        if self.da_pessoa(self.responsavel(vendedor_id, usuario_id, dono_da_campanha), ar) is None:
             return None
         return chave_da_marca(ar)
 
@@ -465,16 +467,6 @@ def replanejar(db, hoje: date | None = None, so_campanhas: set | None = None) ->
 
 # ---------------------------------------------------------------- Telas
 
-def _ar_da_marca(db, pessoa: Usuario | None) -> int | None:
-    """A marca das vagas nas telas: a de quem está vendo (a campanha nasce na marca da tela, como o isolamento faz com
-    as linhas novas); fora de uma marca (Admin Master), a da pessoa ou a AR MS."""
-    from . import ars, isolamento
-
-    return (isolamento.ar_da_sessao(db) or (pessoa.tenant_id if pessoa is not None else None)
-            or db.execute(select(Tenant.id).where(Tenant.slug == ars.AR_MS)
-                          .execution_options(sem_filtro_de_ar=True)).scalar())
-
-
 def nome_da_conta(conta) -> str:
     """O endereço da conta, para as telas ("" = sem conta)."""
     if conta is None:
@@ -487,15 +479,15 @@ def nome_da_conta(conta) -> str:
 
 
 def resumo(db, pessoa: Usuario | None, dias: int = 5, ar: int | None = None) -> dict:
-    """As vagas de e-mail da marca de `pessoa` (ou da marca `ar`) nos próximos `dias` dias de envio, para as telas:
-    {"conta" (por onde saem os e-mails da pessoa; None = sem conta), "dias": [{"dia", "titulo", "cabem", "marcados",
-    "livres", "hoje", "desde"}], "por_hora", "por_dia", "livres"}. Hoje: só o que falta do dia e do limite do dia (os
-    que já saíram contam; "desde" = a hora em que começa o que falta, como no WhatsApp: vagas.primeiro_minuto; "" = não
-    cabe mais nada hoje), e os atrasados contam como marcados."""
+    """As vagas de e-mail da marca `ar` (padrão: vagas.ar_da_marca) nos próximos `dias` dias de envio, para as telas:
+    {"conta" (a da marca por onde saem os e-mails da pessoa; None = sem conta), "ar", "dias": [{"dia", "titulo",
+    "cabem", "marcados", "livres", "hoje", "desde"}], "por_hora", "por_dia", "livres"}. Hoje: só o que falta do dia e do
+    limite do dia (os que já saíram contam; "desde" = a hora em que começa o que falta, como no WhatsApp:
+    vagas.primeiro_minuto; "" = não cabe mais nada hoje), e os atrasados contam como marcados."""
     from . import feriados
 
     contas = Contas(db)
-    ar = ar or _ar_da_marca(db, pessoa)
+    ar = ar or vagas.ar_da_marca(db, pessoa)
     chave = chave_da_marca(ar)
     horas = vagas_por_hora(db)
     agenda = _agenda(db, {ar}, set(), contas, horas)
@@ -514,24 +506,18 @@ def resumo(db, pessoa: Usuario | None, dias: int = 5, ar: int | None = None) -> 
                               "marcados": marcados, "livres": max(0, cabem - marcados), "hoje": hoje,
                               "desde": vagas.hhmm(desde)})
         dia += timedelta(days=1)
-    conta = contas.da_pessoa(pessoa.id) if pessoa else None
-    # white label: a conta de outra marca não aparece (as Empresas novas são da plataforma: quem envia pode ser de outra
-    # marca que a de quem está vendo)
-    outra_marca = conta is not None and (_ar_da_conta(db, conta) or ar) != ar
-    return {"conta": None if outra_marca else conta, "outra_marca": outra_marca, "ar": ar, "dias": lista,
+    return {"conta": contas.da_pessoa(pessoa.id, ar) if pessoa else None, "ar": ar, "dias": lista,
             "por_hora": por_hora(db), "por_dia": agenda.teto, "livres": sum(d["livres"] for d in lista)}
 
 
-def _ar_da_conta(db, conta):
-    from . import contas_email
-
-    return contas_email._ar_da_conta(db, conta)
-
-
 def para_tela(db, pessoa: Usuario | None, dias: int = 5, ar: int | None = None) -> dict:
-    """resumo() com o endereço da conta, o intervalo da fila e os limites, para o quadro _vagas_email.html."""
+    """resumo() com o endereço da conta, o intervalo da fila, os limites e "de_fora" ("do Grupo Certy": quem envia não é
+    da marca, e a conta dele não serve aqui; "" = é da marca), para o quadro _vagas_email.html."""
+    from . import conexoes
+
     r = resumo(db, pessoa, dias, ar)
     r["nome"] = nome_da_conta(r["conta"])
+    r["de_fora"] = conexoes.marca_de_fora(db, pessoa, r["ar"]) if pessoa is not None else ""
     r["intervalo"] = texto_do_intervalo(db)
     r["limite_dia"] = ler_config_int(db, "limite_diario_email", 0)
     r["limite_hora"] = ler_config_int(db, "limite_hora_email", 0)

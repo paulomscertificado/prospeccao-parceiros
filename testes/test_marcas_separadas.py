@@ -465,7 +465,7 @@ def test_a_recusa_a_quem_enviou_so_marca_o_lead_da_marca_da_caixa(marcas, monkey
     assert rotinas._ler_devolucoes(SimpleNamespace(id=9001, principal=False, tenant_id=marcas.ms),
                                    {"<do-certy@exemplo.com.br>": certy}) == 1
     assert situacao()[certy] == (True, "cancelada")
-    # a empresa que só é lead do Grupo Certy: o e-mail saiu por esta caixa (campanha do Admin Master), sem dúvida
+    # a empresa que só é lead do Grupo Certy: se a recusa voltou para esta caixa, foi por ela que o e-mail saiu
     chegou[:] = [_devolucao(outro_endereco, *recusa)]
     assert rotinas._ler_devolucoes(SimpleNamespace(id=9001, principal=False, tenant_id=marcas.ms), {}) == 1
     with sessao() as db:
@@ -486,7 +486,7 @@ def test_o_endereco_que_nao_existe_vale_para_as_duas_marcas(marcas, monkeypatch)
 
 def test_conversas_usa_a_ficha_da_marca_do_numero(cliente, marcas, monkeypatch):
     """O Admin Master fora das marcas vê os números das duas: a conversa é com o lead da marca do número. Sem um lead
-    nela, com o que houver (a campanha que ele faz dentro do Grupo Certy sai pelo número dele)."""
+    nela, com o que houver."""
     _como_no_servidor(monkeypatch)
     telefone = "81967720088"
     with sessao() as db:

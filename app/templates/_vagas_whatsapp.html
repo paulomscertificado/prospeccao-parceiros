@@ -6,7 +6,8 @@
 <div class="vagas-zap" id="vagas-whatsapp">
   <div class="vagas-topo"><b>{{ titulo }}{% if v.nome %}: {{ v.nome }}{% endif %}</b>
     <span class="pequeno suave">cabem {{ v.por_hora }} por hora, {{ v.por_dia }} num dia inteiro (um a cada {{ v.intervalo }})</span></div>
-  {% if not v.nome %}<p class="pequeno vagas-nota"><b>Ainda sem número de WhatsApp conectado.</b> Conecte em WhatsApp &gt; Meu WhatsApp (ou peça um número compartilhado): sem número, o WhatsApp espera.</p>{% endif %}
+  {% if not v.nome and v.de_fora %}<p class="pequeno vagas-nota"><b>Quem envia ainda não tem número de WhatsApp {{ v.de_fora }}.</b> O WhatsApp de uma marca só sai por um número dela: compartilhe um número {{ v.de_fora }} com quem envia (tela WhatsApp). Sem número, o WhatsApp espera.</p>
+  {% elif not v.nome %}<p class="pequeno vagas-nota"><b>Ainda sem número de WhatsApp conectado.</b> Conecte em WhatsApp &gt; Meu WhatsApp (ou peça um número compartilhado): sem número, o WhatsApp espera.</p>{% endif %}
   <div class="vagas-dias">{% for d in v.dias %}
     <div class="vaga-dia {{ 'cheio' if d.livres == 0 else ('apertado' if d.livres * 4 < d.cabem else '') }}" title="{% if d.hoje %}Só o resto de hoje{% if d.desde %}, a partir das {{ d.desde }}{% endif %}: {% endif %}{{ d.marcados }} já marcados de {{ d.cabem }} que cabem">
       <span class="vaga-titulo">{{ d.titulo }}</span><b>{{ d.livres }}</b> <span class="pequeno suave">livres de {{ d.cabem }}</span>

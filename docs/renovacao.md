@@ -53,7 +53,9 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    diária roda sem tela e enxergava todas: a campanha automática da MS levaria os clientes da planilha do Grupo Certy;
    o cliente do Grupo Certy com o mesmo celular de um lead da MS ganha um lead próprio). O lead e os avisos criados em
    segundo plano ficam na AR da campanha (`isolamento.no_trabalho_da_ar`). O número gravado na campanha só é o da
-   configuração (`renov_conexao`) se quem monta puder disparar por ele; senão fica no automático.
+   configuração (`renov_conexao`) se quem monta puder disparar por ele e ele for da marca da campanha; senão fica no
+   automático. Os avisos falam em nome da marca da campanha e só saem por um número e uma conta dela, também quando quem
+   assina é o Admin Master (`docs/white-label.md`, "O que é de uma marca sai por ela").
 4. **Avisos** (`datas_dos_avisos`): 30, 15, 5 e 1 dia antes do vencimento do PRIMEIRO certificado do contato. Fim de
    semana vem para a sexta antes. Quem entra tarde começa pelo aviso da **etapa dos dias que faltam** (pedido de
    `<responsável>` em 19/11/2026: "se o certificado vence dia 20/11, não envie a primeira mensagem, mas a de acordo com os dias
@@ -63,7 +65,7 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    ou 3 = "Faltam poucos dias", 1 ou vence hoje = "Último aviso"); quem recebe cada aviso no dia certo fica sempre com
    o próprio aviso. Começando por outro aviso, o primeiro contato se apresenta como o 1º aviso: a frase que diz quem
    escreve ("Aqui é {vendedor}, da {minha_empresa}.", tirada do 1º aviso por `_frase_de_apresentacao` e posta depois
-   da saudação por `_com_apresentacao`), com a marca de quem é a campanha, no WhatsApp e no e-mail, e no WhatsApp a
+   da saudação por `_com_apresentacao`), com a marca da campanha, no WhatsApp e no e-mail, e no WhatsApp a
    frase do SAIR (`linha_do_sair`); é o `primeiro=` de `textos_do_contato`. As datas vão prontas para `cadencias.aplicar`
    (`datas_por_lead`); o "dia" dos passos da cadência só ordena. Cada tarefa guarda em `certificado_id` o certificado
    que define as datas (`depois_de_montar`).
@@ -85,11 +87,11 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    o SAIR); o WhatsApp que não é o 1º aviso e chega sem o SAIR, sem nenhum WhatsApp antes (ex.: o 1º foi cancelado
    num feriado), também. Campanha aprovada depois (`reajustar_na_aprovacao`): os avisos de etapas que passaram são
    cancelados ("a etapa deste aviso já passou") e o primeiro que fica se apresenta.
-   **Todas as marcas:** os dias dos avisos, os textos e os "Outros feriados" da Renovação são da plataforma (iguais
-   para todas as ARs); os feriados do estado e da cidade são os do dono da campanha (`feriados.da_pessoa`, com as
-   listas da AR dele) e a marca do texto é a dele (`marca.da_pessoa`). Assim a etapa e o texto saem iguais seja quem
-   for que dispare: a fila (sem tela), a pessoa da AR ou o Admin Master de fora (a cadência é buscada pelo id, sem o
-   filtro da AR). Teste: `testes/test_renovacao_ar.py::test_etapa_e_apresentacao_valem_igual_para_todas_as_marcas`.
+   **Todas as marcas:** os dias dos avisos, os textos e os "Outros feriados" da Renovação são os da marca da campanha, e
+   a marca do texto também (`textos_do_contato(ar=)`); os feriados do estado e da cidade são os do dono da campanha
+   (`feriados.da_pessoa`, com as listas da AR dele). Assim a etapa e o texto saem iguais seja quem for que dispare: a
+   fila (sem tela), a pessoa da AR ou o Admin Master de fora (a cadência é buscada pelo id, sem o filtro da AR). Teste:
+   `testes/test_renovacao_ar.py::test_etapa_e_apresentacao_valem_igual_para_todas_as_marcas`.
    Começa em `primeiro_dia` (hoje, se o horário de envio de hoje não acabou). Quem só tem e-mail não ocupa vaga.
 5. **Textos** (`textos_do_contato`, editáveis na tela, `renov_mensagens`): `{vencimentos}` vira a frase do certificado
    ("O certificado digital e-CNPJ A1 em nome de X vence no dia dd/mm/aaaa." / "O seu certificado..." no e-CPF do

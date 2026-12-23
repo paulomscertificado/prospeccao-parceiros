@@ -1163,9 +1163,9 @@ def textos_do_contato(db, contato: Contato, usuario: Usuario | None, primeiro: s
                       ar: int | None = None) -> dict:
     """Mensagens dos 4 avisos para o contato (WhatsApp, e-mail com a assinatura e assunto). `primeiro`: o aviso que é
     o primeiro contato da campanha quando não é o 1º aviso (entrou tarde ou atrasou; pedido da Maria em 19/11/2026):
-    como o 1º aviso, ele diz quem escreve ("Aqui é Thamires, da Grupo Certy.", com a marca de quem é a campanha) e,
-    no WhatsApp, traz a frase do SAIR. `ar`: a marca das mensagens quando não é a da pessoa (o teste do Admin Master
-    dentro de uma AR sai com a marca dela)."""
+    como o 1º aviso, ele diz quem escreve ("Aqui é Ana, da Grupo Certy.", com a marca da campanha) e, no
+    WhatsApp, traz a frase do SAIR. `ar`: a marca das mensagens, a da campanha (o Admin Master também assina campanhas
+    e faz testes dentro das marcas)."""
     from . import marca
 
     vendedor = util.primeiro_nome(usuario.nome) if usuario and usuario.perfil != "parceiro" else "a equipe"
@@ -1245,13 +1245,13 @@ def criar_campanha(db, usuario: Usuario, quantidade: int | None = None, ate: dat
     from . import conexoes
 
     try:  # o número dos disparos fica gravado na campanha (dá para trocar na página dela): nunca um de modo teste
-        numero = numero_do_envio(db, usuario)
+        numero = numero_do_envio(db, usuario, ar=ar)
     except conexoes.SemNumero:  # sem número agora: vale o escolhido na tela se for de quem monta (ou compartilhado com
         # ele); senão, o automático na hora do envio. Em 17/11/2026 a campanha da Thamires (Grupo Certy) ficou gravada
         # com o número do Paulo Lucas (MS), o da configuração da Renovação
         escolhido = cfg(db, "renov_conexao")
         fixo = db.get(conexoes.ConexaoWhatsApp, escolhido) if escolhido else None
-        numero = fixo.id if fixo is not None and conexoes.pode_disparar(usuario, fixo) else ""
+        numero = fixo.id if fixo is not None and conexoes.pode_disparar(usuario, fixo, ar) else ""
     camp = Campanha(tenant_id=ar, nome=(nome or f"Renovação {hoje:%d/%m} – vencem até {ultimo:%d/%m}")[:160],
                     tipo=TIPO_CAMPANHA,
                     objetivo="Renovar o certificado digital dos clientes", quantidade=len(escolhidos),
@@ -1384,7 +1384,7 @@ def etapa_preparar(campanha_id: int, estado: dict, prazo: float) -> bool:
                     for c in certs:
                         c.campanha_id, c.lead_id = campanha_id, lead.id
                     estado.setdefault("ondas", {}).setdefault(str(lead.id), []).append(
-                        {"textos": textos_do_contato(db, contato, usuario), "cert": certs[0].id,
+                        {"textos": textos_do_contato(db, contato, usuario, ar=camp.tenant_id), "cert": certs[0].id,
                          "datas": [d.isoformat() if d else None for d in datas]})
                     continue
                 lead, motivo = _lead_para_o_contato(db, contato, usuario, camp.tenant_id)
@@ -1397,7 +1397,8 @@ def etapa_preparar(campanha_id: int, estado: dict, prazo: float) -> bool:
                 estado["escolhidos"].append(lead.id)
                 # entrou tarde e começa por um aviso que não é o 1º: ele diz quem escreve e traz o SAIR
                 estado["textos"][str(lead.id)] = textos_do_contato(db, contato, usuario,
-                                                                   primeiro=_angulo_do_primeiro(datas))
+                                                                   primeiro=_angulo_do_primeiro(datas),
+                                                                   ar=camp.tenant_id)
                 estado["datas"][str(lead.id)] = [d.isoformat() if d else None for d in datas]
             db.commit()
         estado["feitos"] += len(lote)
@@ -1566,12 +1567,15 @@ def _usar_textos(t: Tarefa, texto: dict) -> None:
 
 def _textos_de_primeiro(db, t: Tarefa, dono: Usuario | None) -> bool:
     """O aviso `t` é o primeiro contato da campanha, mas não é o 1º aviso: refaz os textos dele dizendo quem escreve
-    (e, no WhatsApp, com o SAIR), com a marca de quem é a campanha. False = sem certificado ativo (fica como está)."""
+    (e, no WhatsApp, com o SAIR), com a marca da campanha. False = sem certificado ativo (fica como está)."""
+    from . import conexoes
+
     certs = certificados_do_aviso(db, t)
     if not certs:
         return False
     contato = Contato(chave_do_contato(certs[0]), certs)
-    _usar_textos(t, textos_do_contato(db, contato, dono, primeiro=t.angulo)[t.angulo])
+    _usar_textos(t, textos_do_contato(db, contato, dono, primeiro=t.angulo,
+                                      ar=conexoes.marca_do_envio(db, t.lead, t))[t.angulo])
     return True
 
 
@@ -1597,7 +1601,7 @@ def ajustar_a_etapa(db, t: Tarefa, hoje: date | None = None) -> bool:
     conta) cuja etapa já passou ganha o texto, o assunto e o tipo do aviso de agora (etapa_do_dia); os avisos do mesmo
     canal que ele substitui são cancelados, e o seguinte também, se ficaria a menos de INTERVALO_MINIMO_DIAS dias
     (nunca em dias seguidos). O primeiro aviso que o contato recebe na campanha por um canal, quando não é o 1º aviso,
-    diz quem escreve, com a marca de quem é a campanha, e no WhatsApp traz o SAIR (textos_do_contato, primeiro=).
+    diz quem escreve, com a marca da campanha, e no WhatsApp traz o SAIR (textos_do_contato, primeiro=).
     Vale igual para todas as marcas: dias, textos e feriados vêm da campanha e do dono dela, não de quem clica.
     Chamado por todos os envios (filas, Minha fila, Disparar, Agenda e API oficial). Devolve False quando este aviso
     não deve mais sair: o desta etapa (ou um depois dele) já saiu por este canal; ele fica cancelado."""
@@ -1629,7 +1633,7 @@ def ajustar_a_etapa(db, t: Tarefa, hoje: date | None = None) -> bool:
             novo = ordem[etapa]
             primeiro = novo if not _ja_recebeu(db, t) else ""  # o primeiro contato diz quem escreve (e o SAIR)
             _usar_textos(t, textos_do_contato(db, Contato(chave_do_contato(certs[0]), certs), dono,
-                                              primeiro=primeiro)[novo])
+                                              primeiro=primeiro, ar=camp.tenant_id)[novo])
             # a cadência da campanha (pode ser de outra AR que a de quem clica: a busca é pelo id dela)
             passos = ({p.angulo: p for p in db.execute(select(PassoCadencia).where(
                 PassoCadencia.cadencia_id == camp.cadencia_id).execution_options(sem_filtro_de_ar=True)).scalars()}
@@ -2315,16 +2319,17 @@ def situacao_das_artes(db, dias: int = 7) -> dict:
 # TESTE (o WhatsApp Leads só simula o envio). Ela escolhe o número do teste e o dos disparos; no automático, a
 # Renovação nunca escolhe um número em modo teste se houver um de verdade conectado.
 
-def numeros_para_escolher(db, dono: Usuario | None = None) -> list[dict]:
+def numeros_para_escolher(db, dono: Usuario | None = None, ar: int | None = None) -> list[dict]:
     """Os números de WhatsApp cadastrados, com a situação: conectado e se está em modo teste (simulado). Com `dono`,
-    só os dele ou compartilhados com ele (os disparos: regra da Maria em 13/11/2026; o teste pode usar qualquer um)."""
+    só os dele ou compartilhados com ele, da marca `ar` (os disparos: regra de 13/11/2026; o teste pode usar
+    qualquer um)."""
     from . import conexoes
     from .integracoes import whatsapp_leads
 
     base = whatsapp_leads.status()
     lista = []
     for c in conexoes.todas(db):
-        if dono is not None and not conexoes.pode_disparar(dono, c):
+        if dono is not None and not conexoes.pode_disparar(dono, c, ar):
             continue
         s = conexoes.situacao(c.id, base)
         numero = util.normalizar_telefone(str(s.get("numero") or ""))
@@ -2333,30 +2338,32 @@ def numeros_para_escolher(db, dono: Usuario | None = None) -> list[dict]:
     return lista
 
 
-def numero_automatico(db, remetente: Usuario | None) -> str:
+def numero_automatico(db, remetente: Usuario | None, ar: int | None = None) -> str:
     """Sem número escolhido: o de quem assina, ou um compartilhado com ele e conectado, sempre preferindo um número DE
-    VERDADE a um em modo teste (que só simula: a mensagem não chega). Lança conexoes.SemNumero."""
+    VERDADE a um em modo teste (que só simula: a mensagem não chega). `ar` = a marca da campanha (só um número dela).
+    Lança conexoes.SemNumero."""
     from . import conexoes
     from .integracoes import whatsapp_leads
 
     if remetente is None:
         raise conexoes.SemNumero("Escolha quem assina as campanhas de renovação.")
-    return conexoes.para_enviar(db, remetente)  # já prefere um número de verdade a um em modo teste
+    return conexoes.para_enviar(db, remetente, ar)  # já prefere um número de verdade a um em modo teste
 
 
-def numero_do_envio(db, remetente: Usuario | None, escolhido: str = "", teste: bool = False) -> str:
+def numero_do_envio(db, remetente: Usuario | None, escolhido: str = "", teste: bool = False, ar: int | None = None) -> str:
     """O número por onde sai: o escolhido (no teste), senão o da configuração da Renovação, senão o automático.
     Número escolhido e desconectado: avisa (lança conexoes.SemNumero), nunca troca sozinho. Fora do teste, só um número
-    de quem assina ou compartilhado com ele (regra da Maria em 13/11/2026: nunca misturar os disparos)."""
+    de quem assina ou compartilhado com ele (regra de 13/11/2026: nunca misturar os disparos), da marca da
+    campanha (`ar`)."""
     from . import conexoes
     from .integracoes import whatsapp_leads
 
     escolhido = escolhido or cfg(db, "renov_conexao")
     c = db.get(conexoes.ConexaoWhatsApp, escolhido) if escolhido else None
-    if c is not None and not teste and remetente is not None and not conexoes.pode_disparar(remetente, c):
+    if c is not None and not teste and remetente is not None and not conexoes.pode_disparar(remetente, c, ar):
         c = None
     if c is None:
-        return numero_automatico(db, remetente)
+        return numero_automatico(db, remetente, ar)
     base = whatsapp_leads.status()
     if not base.get("disponivel"):
         raise conexoes.SemNumero(base.get("erro") or "O WhatsApp Leads não está respondendo.")

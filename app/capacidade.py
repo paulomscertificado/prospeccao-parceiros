@@ -115,7 +115,7 @@ def da_marca(db, ar: int, toques: int = TOQUES_PADRAO) -> dict | None:
         sem_numero = []
         for pessoa in pessoas:
             try:
-                numero = conexoes.para_enviar(db, pessoa)
+                numero = conexoes.para_enviar(db, pessoa, ar)
             except conexoes.SemNumero:
                 numero = None
             if numero in de_verdade:
@@ -131,7 +131,7 @@ def da_marca(db, ar: int, toques: int = TOQUES_PADRAO) -> dict | None:
         sem_conta, quem_envia_email = [], None
         for pessoa in pessoas:
             try:
-                conta = contas_email.para_enviar(db, pessoa)
+                conta = contas_email.para_enviar(db, pessoa, ar)
             except contas_email.SemConta:
                 conta = None
             if conta is not None and conta.id in por_id:
@@ -154,7 +154,7 @@ def da_marca(db, ar: int, toques: int = TOQUES_PADRAO) -> dict | None:
         marcados = cabem = 0
         for n in de_verdade.values():
             dono = db.get(Usuario, n["dono_id"]) if n["dono_id"] else None
-            r = vagas.resumo(db, dono, DIAS_DA_OCUPACAO, n["id"])
+            r = vagas.resumo(db, dono, DIAS_DA_OCUPACAO, n["id"], ar)
             marcados += sum(d["marcados"] for d in r["dias"])
             cabem += sum(d["cabem"] for d in r["dias"])
         email_marcados = email_cabem = 0

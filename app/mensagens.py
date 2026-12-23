@@ -52,14 +52,15 @@ def aplicar_variaveis(texto: str, valores: dict[str, str]) -> str:
 
 
 def montar(db: Session, template: Template | None, lead: Lead | None, usuario: Usuario | None) -> tuple[str, str]:
-    """(assunto, corpo) do template com as variáveis do lead."""
+    """(assunto, corpo) do template com as variáveis do lead, em nome da marca dele (sem lead, a de quem envia)."""
     if not template:
         return "", ""
     from . import marca
 
     valores = valores_variaveis(db, lead, usuario)
-    return (marca.aplicar(aplicar_variaveis(template.assunto, valores), usuario),
-            marca.aplicar(aplicar_variaveis(template.corpo, valores), usuario))
+    ar = lead.tenant_id if lead is not None else None
+    return (marca.aplicar(aplicar_variaveis(template.assunto, valores), usuario, ar),
+            marca.aplicar(aplicar_variaveis(template.corpo, valores), usuario, ar))
 
 
 def template_padrao(db: Session, canal: str) -> Template | None:

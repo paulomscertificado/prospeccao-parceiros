@@ -697,6 +697,8 @@ def exige(*permissoes: str):
 
 MSG_DA_PLATAFORMA = ("Este é um modelo da plataforma, usado por todas as ARs: só o admin master muda. Para ajustar só "
                      "na sua AR, crie um novo (pode copiar deste).")
+MSG_FORA_DAS_MARCAS = ("Isto é da plataforma e vale para todas as marcas: para mudar, saia da marca (botão \"Sair da AR\", "
+                       "no alto da tela) e abra de novo. Para ajustar só nesta marca, crie um novo (pode copiar deste).")
 
 
 def da_plataforma(obj) -> bool:
@@ -704,6 +706,15 @@ def da_plataforma(obj) -> bool:
     return obj is not None and getattr(obj, "tenant_id", None) is None
 
 
-def pode_mudar(usuario, obj) -> bool:
-    """O que é da plataforma só o Admin Master muda; o que é da AR, quem tem a permissão da tela."""
-    return e_master(usuario) or not da_plataforma(obj)
+def motivo_para_nao_mudar(usuario, obj) -> str:
+    """Por que `usuario` não muda `obj` nesta tela; "" = pode mudar. O que é da AR muda quem tem a permissão da tela. O que
+    é da plataforma, só o Admin Master, e só fora das marcas (23/12/2026): dentro de uma, a tela mostra o texto com o
+    nome dela e a lista só do que ela vê, e salvar mudaria o de todas."""
+    from . import isolamento
+
+    if not da_plataforma(obj):
+        return ""
+    if not e_master(usuario):
+        return MSG_DA_PLATAFORMA
+    db = object_session(obj) or _sessao(usuario)
+    return MSG_FORA_DAS_MARCAS if db is not None and isolamento.ar_da_sessao(db) else ""

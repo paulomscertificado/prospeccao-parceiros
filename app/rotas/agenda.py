@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import autorizacao, cadencias, config, ia, leads_servico, mensagens, util
+from .. import autorizacao, cadencias, config, ia, leads_servico, marca, mensagens, util
 from ..banco import agora, ler_config, obter_db, sessao
 from ..leads_servico import historico
 from ..modelos import Cadencia, Campanha, Lead, PassoCadencia, Tarefa, Template, Usuario
@@ -53,7 +53,8 @@ def editar_cadencia_tela(request: Request, cad_id: int, usuario: Usuario = Depen
     if cad is None:
         raise HTTPException(404)
     templates = db.execute(select(Template).where(Template.ativo.is_(True)).order_by(Template.canal, Template.nome)).scalars().all()
-    return tela(request, "cadencia_form.html", {"cad": cad, "templates": templates})
+    return tela(request, "cadencia_form.html", {
+        "cad": cad, "templates": templates, "nao_muda": autorizacao.motivo_para_nao_mudar(usuario, cad) if cad_id else ""})
 
 
 @rotas.post("/cadencias/{cad_id:int}", dependencies=[Depends(verificar_csrf)])
@@ -62,8 +63,8 @@ async def salvar_cadencia(request: Request, cad_id: int, usuario: Usuario = Depe
     cad = db.get(Cadencia, cad_id) if cad_id else Cadencia()
     if cad is None:
         raise HTTPException(404)
-    if cad_id and not autorizacao.pode_mudar(usuario, cad):  # white label: cadência da plataforma
-        avisar(request, autorizacao.MSG_DA_PLATAFORMA, "erro")
+    if cad_id and (motivo := autorizacao.motivo_para_nao_mudar(usuario, cad)):  # white label: cadência da plataforma
+        avisar(request, motivo, "erro")
         return voltar(f"/cadencias/{cad_id}")
     cad.nome = str(form.get("nome", "")).strip() or "Cadência sem nome"
     cad.descricao = str(form.get("descricao", ""))
@@ -104,9 +105,10 @@ def template_tela(request: Request, tid: int, usuario: Usuario = Depends(exige("
     if t is None:
         raise HTTPException(404)
     exemplo = Lead(empresa="Contabilidade Exemplo", responsavel="João Silva", cidade="São Paulo", estado="SP",
-                   especialidade="Contabilidade empresarial")
+                   especialidade="Contabilidade empresarial", tenant_id=marca.ar_da_tela(request, usuario))
     previa = mensagens.montar(db, t, exemplo, usuario) if tid else ("", "")
     return tela(request, "template_form.html", {"t": t, "variaveis": mensagens.VARIAVEIS, "previa": previa,
+                                                "nao_muda": autorizacao.motivo_para_nao_mudar(usuario, t) if tid else "",
                                                 "ia_ligada": ia.disponivel()})
 
 
@@ -117,8 +119,8 @@ def salvar_template(request: Request, tid: int, nome: str = Form(...), canal: st
     t = db.get(Template, tid) if tid else Template()
     if t is None:
         raise HTTPException(404)
-    if tid and not autorizacao.pode_mudar(usuario, t):  # white label: modelo da plataforma
-        avisar(request, autorizacao.MSG_DA_PLATAFORMA, "erro")
+    if tid and (motivo := autorizacao.motivo_para_nao_mudar(usuario, t)):  # white label: modelo da plataforma
+        avisar(request, motivo, "erro")
         return voltar(f"/templates/{tid}")
     t.nome, t.canal, t.assunto, t.corpo = nome.strip(), canal, assunto.strip(), corpo.strip()
     t.nome_meta, t.ativo = nome_meta.strip(), ativo == "on"

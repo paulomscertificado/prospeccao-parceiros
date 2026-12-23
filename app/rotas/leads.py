@@ -564,7 +564,7 @@ def enviar_api(request: Request, lead_id: int, canal: str = Form(...), template_
             from .. import conexoes, contas_email
 
             try:
-                conta = contas_email.para_enviar(db, conexoes.responsavel(db, lead, usuario))
+                conta = contas_email.para_enviar(db, conexoes.responsavel(db, lead, usuario), lead.tenant_id)
             except contas_email.SemConta as erro:
                 raise email_smtp.ErroEmail(str(erro)) from None
             id_externo = email_smtp.enviar(lead.email, assunto, corpo, lead_id=lead.id, conta=conta)

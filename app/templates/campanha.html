@@ -23,6 +23,20 @@
 </div>
 {% if dono %}<p class="pequeno suave" style="margin-top:-8px">Campanha de <b>{{ dono.nome }}</b>{% if c.arquivada %} · <span class="selo">arquivada</span>{% endif %}</p>{% endif %}
 
+{% if passar_para %}
+<form class="cartao" id="passar-campanha" method="post" action="/campanhas/{{ c.id }}/passar-campanha" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap"
+      data-confirmar="Passar a campanha? A pessoa escolhida assina o que falta sair, e tudo sai pelo WhatsApp e pelo e-mail dela.">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div style="flex:1;min-width:260px"><label for="dono_id">Passar esta campanha para uma pessoa {{ da_marca }}</label>
+    <select name="dono_id" id="dono_id" required>
+      <option value="">Escolha a pessoa…</option>
+      {% for p in passar_para %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}
+    </select>
+    <p class="ajuda" style="margin:4px 0 0">A campanha é {{ da_marca }}, e {{ dono.nome }} não é dessa marca: as mensagens só saem por um
+      WhatsApp e um e-mail {{ da_marca }}. Quem ficar com ela assina o que falta sair, e tudo sai pelo WhatsApp e pelo e-mail dessa pessoa.</p></div>
+  <button class="btn btn-primario">Passar a campanha</button>
+</form>
+{% endif %}
 {% if numeros_admin %}{% set atual = c.conexao_id %}
 <form class="cartao" method="post" action="/campanhas/{{ c.id }}/numero" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
   <input type="hidden" name="csrf" value="{{ csrf }}">

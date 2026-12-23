@@ -250,8 +250,10 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
                 assunto, corpo = mensagens.montar(db, template, lead, responsavel)
             from . import marca
 
-            assunto, corpo = marca.aplicar(assunto, responsavel), marca.aplicar(corpo, responsavel)
-            modelos = {k: marca.aplicar(v, responsavel) for k, v in modelos.items()}
+            # em nome da marca da campanha, seja quem for o responsável (o Admin Master também monta dentro das marcas)
+            ar = (campanha.tenant_id if campanha is not None else None) or lead.tenant_id
+            assunto, corpo = marca.aplicar(assunto, responsavel, ar), marca.aplicar(corpo, responsavel, ar)
+            modelos = {k: marca.aplicar(v, responsavel, ar) for k, v in modelos.items()}
             if canal_extra:
                 # cada mensagem fica num canal só (sem reserva do outro), para o mesmo toque nunca sair duas vezes
                 if canal_extra == "whatsapp":

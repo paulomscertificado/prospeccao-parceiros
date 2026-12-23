@@ -61,6 +61,7 @@ def tela_permissoes(request: Request, aba: str = "papeis", papel: str = "", pess
         # dentro das Configurações (moldura _configuracoes.html): qual item do menu fica marcado
         "secao": {"usuarios": "excecoes", "equipes": "equipes", "modulos": "modulos"}.get(aba, "papeis"),
         "aba": aba, "papeis": papeis, "papel": escolhido, "do_papel": do_papel,
+        "nao_muda": autorizacao.motivo_para_nao_mudar(usuario, escolhido) if escolhido is not None else "",
         "grupos": _grupos([p for p in CATALOGO if escolhido is None
                            or autorizacao.permitidas_no_perfil(escolhido.base, p)]),
         "todas": CATALOGO, "todas_por_codigo": POR_CODIGO, "escopos": ESCOPOS, "modulos_info": MODULOS,
@@ -92,8 +93,8 @@ async def salvar_papel(request: Request, pid: int, usuario: Usuario = Depends(GE
     if papel is None:
         raise HTTPException(404)
     destino = f"{DESTINO}?papel={papel.codigo}"
-    if not autorizacao.pode_mudar(usuario, papel):  # white label: os papéis do sistema valem para todas as ARs
-        avisar(request, autorizacao.MSG_DA_PLATAFORMA, "erro")
+    if motivo := autorizacao.motivo_para_nao_mudar(usuario, papel):  # white label: o papel do sistema é de todas as ARs
+        avisar(request, motivo, "erro")
         return voltar(destino)
     if papel.codigo == "admin":
         avisar(request, "O papel Administrador tem sempre acesso a tudo (assim o sistema nunca fica sem quem cuide dele).",
@@ -173,8 +174,8 @@ def excluir_papel(request: Request, pid: int, usuario: Usuario = Depends(GERENCI
     if papel.sistema:
         avisar(request, "Os 5 papéis do sistema não podem ser excluídos.", "erro")
         return voltar(DESTINO)
-    if not autorizacao.pode_mudar(usuario, papel):
-        avisar(request, autorizacao.MSG_DA_PLATAFORMA, "erro")
+    if motivo := autorizacao.motivo_para_nao_mudar(usuario, papel):
+        avisar(request, motivo, "erro")
         return voltar(DESTINO)
     if db.execute(select(Usuario.id).where(Usuario.papel_id == papel.id)).first():
         avisar(request, "Ainda há usuários com este papel. Troque o papel deles em Configurações > Usuários antes.", "erro")

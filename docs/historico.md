@@ -50,3 +50,12 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   - a resposta automática só usa a base de conhecimento da marca, e a tela da base diz de que marca é cada resposta;
   - os textos de venda das Empresas novas são de cada marca, assinados em nome dela. Todas começam com o texto que valia
     para todas, e cada uma se separa quando salva o dela. Tela aberta em uma marca não grava em outra.
+- 23/12/2026, a pedido de `<responsável>`: o que é de uma marca sai por ela também quando quem age é o Admin Master
+  (`docs/white-label.md`):
+  - a campanha e a renovação falam em nome da marca em que foram feitas e só saem por um número e um e-mail dela. Sem um
+    deles para o dono da campanha, os envios esperam e a pessoa é avisada; a página da campanha do Admin Master ganhou o
+    quadro "Passar esta campanha para uma pessoa ..." da marca;
+  - quem responde a um número fala com o lead que recebeu a mensagem por ele, e o SAIR vale para esse lead;
+  - a montagem da campanha, a busca de empresas e a nota do lead usam as configurações da marca;
+  - papel, cadência e modelo da plataforma só mudam fora das marcas. A preparação do banco na publicação confere se as
+    linhas deles são mesmo da plataforma.

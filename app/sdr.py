@@ -282,17 +282,17 @@ def _trechos_da_pergunta(texto: str, perguntas) -> list[tuple[int, int]]:
     return trechos
 
 
-def perguntas_do_toque(cta: str, usuarios, *textos: str) -> tuple[str, ...]:
+def perguntas_do_toque(cta: str, usuarios, *textos: str, ar: int | None = None) -> tuple[str, ...]:
     """A pergunta final escrita na campanha nos jeitos em que ela pode estar num toque já montado: como foi escrita e
-    como a marca deixou (marca.aplicar, que a montagem passa com o responsável pelo lead: o vendedor dele ou o dono da
-    campanha; `usuarios` = as pessoas que podem ter sido). Vazio quando o toque não leva a pergunta: a exceção da
-    porcentagem vale só no toque que ela fecha (14/12/2026)."""
+    como a marca deixou (marca.aplicar, que a montagem passa com a marca da campanha, `ar`, e o responsável pelo lead: o
+    vendedor dele ou o dono da campanha; `usuarios` = as pessoas que podem ter sido). Vazio quando o toque não leva a
+    pergunta: a exceção da porcentagem vale só no toque que ela fecha (14/12/2026)."""
     from . import marca
 
     if not cta or cta == config.CTA_VARIAR:
         return ()
     lidos = [_quebras(x) for x in textos if x]
-    jeitos = {cta} | {marca.aplicar(cta, u) for u in usuarios}
+    jeitos = {cta} | {marca.aplicar(cta, u, ar) for u in usuarios}
     return tuple(p for p in jeitos if _quebras(p).strip() and any(_quebras(p).strip() in x for x in lidos))
 
 
@@ -339,7 +339,7 @@ def gerar_mensagens(db, lead: Lead, usuario, cta: str = "", tom: str = "consulti
     vendedor = util.primeiro_nome(usuario.nome) if usuario and usuario.perfil != "parceiro" else "a equipe"
     from . import marca
 
-    empresa_usuario = marca.da_pessoa(usuario)["nome"]
+    empresa_usuario = marca.da_pessoa(usuario, lead.tenant_id)["nome"]
     pedido = (
         f"Você é a SDR virtual da {empresa_usuario}. Objetivo do contato: CONSEGUIR UMA RESPOSTA, não vender.\n"
         "Escreva 4 mensagens (uma por toque da cadência) para ESTA empresa, cada uma com ângulo diferente:\n"
@@ -366,7 +366,7 @@ def gerar_mensagens(db, lead: Lead, usuario, cta: str = "", tom: str = "consulti
     resultado = {}
     for angulo in config.ANGULOS:
         m = dados.get(angulo) or {}
-        m = {k: (marca.aplicar(v, usuario) if isinstance(v, str) else v) for k, v in m.items()}
+        m = {k: (marca.aplicar(v, usuario, lead.tenant_id) if isinstance(v, str) else v) for k, v in m.items()}
         pergunta = cta if angulo == alvo else ""  # a porcentagem da pergunta só vale no toque que ela fecha
         if texto_seguro(m.get("whatsapp"), pergunta) and texto_seguro(m.get("email"), pergunta):
             assunto = (m.get("assunto") or "").strip()
@@ -1041,7 +1041,8 @@ def enviar_whatsapp_conectado(db, texto: str, usuario: Usuario | None, lead: Lea
     texto = (texto or "").strip()
     if not texto:
         raise EnvioRecusado("A mensagem está vazia.")
-    texto = marca.aplicar(texto, usuario or (lead.vendedor if lead is not None else None))
+    texto = marca.aplicar(texto, usuario or (lead.vendedor if lead is not None else None),
+                          conexoes.marca_do_envio(db, lead, tarefa))
     from . import textos_prontos
 
     if textos_prontos.do_ritmo(tarefa):  # ritmo humanizado: "Olá, bom dia/boa tarde/boa noite!" pela hora em que o
@@ -1064,10 +1065,7 @@ def enviar_whatsapp_conectado(db, texto: str, usuario: Usuario | None, lead: Lea
             raise EnvioRecusado(perto_do_fim)
     if not conexao:
         try:
-            quem = conexoes.responsavel(db, lead, usuario, tarefa)  # de quem é o disparo (nunca o número de outro)
-            conexao = (conexoes.da_campanha(db, db.get(Campanha, tarefa.campanha_id) if tarefa and tarefa.campanha_id
-                                            else None, quem)
-                       or conexoes.para_enviar(db, quem))
+            conexao = conexoes.do_envio(db, lead, usuario, tarefa)  # o de quem é o disparo (nunca o de outra pessoa)
         except conexoes.SemNumero as erro:
             raise EnvioRecusado(str(erro)) from None
     bloqueio = mensagens.limite_do_numero(db, conexao)
@@ -1183,19 +1181,37 @@ def ar_da_conexao(db, conexao: str | None) -> int | None:
                       .execution_options(sem_filtro_de_ar=True)).scalar()
 
 
+def lead_que_recebeu_por(db, telefone: str, conexao: str) -> Lead | None:
+    """O lead deste telefone que recebeu o último WhatsApp por este número, de qualquer marca: quem responde ali fala
+    da mensagem que recebeu por ele, mesmo que o número seja de outra marca que a do lead."""
+    candidatos = variantes_do_telefone(telefone)
+    if not candidatos or not conexao:
+        return None
+    return db.execute(select(Lead).join(Mensagem, Mensagem.lead_id == Lead.id).where(
+        Lead.chave_whatsapp.in_(candidatos) | Lead.chave_telefone.in_(candidatos), Mensagem.conexao == conexao,
+        Mensagem.direcao == "saida", Mensagem.canal == "whatsapp", Mensagem.status.in_(mensagens.ENVIADAS))
+        .order_by(Mensagem.criado_em.desc(), Mensagem.id.desc()).limit(1)).scalars().first()
+
+
 def leads_do_sair_no_qr(db, telefone: str, leads: list[Lead], recebidas: list) -> list[Lead] | None:
     """Os leads deste telefone a que vale o SAIR que um número QR recebeu: os da AR (marca) desse número (decisão de
-    05/12/2026). O WhatsApp Leads bloqueia o contato para todos os números dele e a lista de bloqueados não diz qual
-    recebeu o pedido. Vale a última mensagem dele que pede para parar, nas respostas deste lote (a conexão) ou na cópia
-    das conversas (mensagens_whatsapp guarda a AR do número por onde a mensagem passou); sem ela (ex.: bloqueado à mão
-    no WhatsApp Leads), a AR do lead que recebeu o último WhatsApp pelos números QR (a conversa a que ele respondeu,
-    como em renovacao.aviso_respondido); sem nada disso, todos (como antes: na dúvida, o pedido para parar vale).
-    None: não dá para saber agora (com a cópia das conversas ainda chegando, espera a próxima troca)."""
+    05/12/2026) e os que receberam WhatsApp por um número dela (o pedido é sobre a mensagem que receberam). O WhatsApp
+    Leads bloqueia o contato para todos os números dele e a lista de bloqueados não diz qual recebeu o pedido. Vale a
+    última mensagem dele que pede para parar, nas respostas deste lote (a conexão) ou na cópia das conversas
+    (mensagens_whatsapp guarda a AR do número por onde a mensagem passou); sem ela (ex.: bloqueado à mão no WhatsApp
+    Leads), a AR do lead que recebeu o último WhatsApp pelos números QR (a conversa a que ele respondeu, como em
+    renovacao.aviso_respondido); sem nada disso, todos (como antes: na dúvida, o pedido para parar vale). None: não dá
+    para saber agora (com a cópia das conversas ainda chegando, espera a próxima troca)."""
     from .banco import ler_config_int
-    from .modelos import MensagemWhatsApp
+    from .modelos import ConexaoWhatsApp, MensagemWhatsApp
 
     def da_ar(ar: int) -> list[Lead]:
-        return [l for l in leads if l.tenant_id == ar]
+        por_ela = set(db.execute(select(Mensagem.lead_id).join(ConexaoWhatsApp, ConexaoWhatsApp.id == Mensagem.conexao)
+                                 .where(Mensagem.lead_id.in_([l.id for l in leads]), Mensagem.direcao == "saida",
+                                        Mensagem.canal == "whatsapp", Mensagem.status.in_(mensagens.ENVIADAS),
+                                        ConexaoWhatsApp.tenant_id == ar)
+                                 .execution_options(sem_filtro_de_ar=True)).scalars())
+        return [l for l in leads if l.tenant_id == ar or l.id in por_ela]
 
     candidatos = variantes_do_telefone(telefone)
     if not candidatos:
@@ -1234,10 +1250,15 @@ def aplicar_novidades_whatsapp(db, dados: dict) -> dict:
 
     def lead_do_telefone(telefone: str, conexao: str | None = None) -> Lead | None:
         """O lead da AR do número que recebeu a mensagem (número sem AR conhecida: de qualquer AR); com vários, o que
-        recebeu o último WhatsApp pelos números QR (leads_pelo_telefone: o do número oficial é outra conversa)."""
+        recebeu o último WhatsApp pelos números QR (leads_pelo_telefone: o do número oficial é outra conversa). Se a
+        última mensagem que saiu por este número foi para o lead de outra AR, a resposta é dele."""
         if conexao not in ars_das_conexoes:
             ars_das_conexoes[conexao] = ar_da_conexao(db, conexao)
-        return lead_pelo_telefone(db, telefone, ars_das_conexoes[conexao], conexao=conexao or "principal")
+        ar = ars_das_conexoes[conexao]
+        recebeu = lead_que_recebeu_por(db, telefone, conexao or "principal")
+        if recebeu is not None and ar is not None and recebeu.tenant_id != ar:
+            return recebeu
+        return lead_pelo_telefone(db, telefone, ar, conexao=conexao or "principal")
 
     situacao = {"enviada": "enviada", "erro": "falhou", "cancelada": "falhou"}
     # Status dos envios: UMA consulta, só com o que muda (antes era uma por envio, com a mensagem inteira, a cada

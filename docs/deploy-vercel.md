@@ -174,7 +174,9 @@ pessoas escolhidas). "Toda a equipe" é a equipe da marca (AR) do número, como 
 `conexoes._mesma_marca`): as filas rodam sem o filtro da AR e, antes, os WhatsApps de campanha de quem é de outra marca
 e não tinha número saíam pelo principal da MS (e as respostas chegavam na MS); agora esperam e a pessoa é avisada para
 conectar o próprio número. Sem AR conta como a AR MS (o Admin Master dispara pela MS, como os leads e as campanhas
-dele). Compartilhar com uma pessoa pelo nome continua valendo. Conversas filtram por número acessível.
+dele). Compartilhar com uma pessoa pelo nome continua valendo. O número é sempre da marca da campanha ou do lead
+(`conexoes.marca_do_envio`; `do_envio` junta tudo), também o próprio da pessoa e o fixado na campanha: dentro de outra
+marca, o Admin Master só envia por um número dela compartilhado com ele pelo nome. Conversas filtram por número acessível.
 
 **Tela Conversas** (`rotas/conversas.py`, menu "Conversas"): a troca manda `desde_conversas` e o retorno traz
 `conversas` = todas as mensagens do WhatsApp Leads (qualquer contato, entrada e saída) depois desse id, de 300 em

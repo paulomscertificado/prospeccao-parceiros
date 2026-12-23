@@ -1229,11 +1229,12 @@ def _categorias_novas(db) -> None:
 
 def _remover_cadencias_repetidas(db) -> int:
     """Duas cópias da nuvem subindo juntas criaram as cadências novas em dobro (12/11/2026). Fica a mais antiga de
-    cada nome; a repetida só sai se nenhuma campanha ou toque usa ela."""
+    cada nome; a repetida só sai se nenhuma campanha ou toque usa ela. Só conta como repetida a da mesma marca: a que
+    uma marca criou com o nome de uma da plataforma, ou de outra marca, é dela (23/12/2026)."""
     vistas, removidas = set(), 0
     for cad in db.execute(select(Cadencia).order_by(Cadencia.id)).scalars().all():
-        if cad.nome not in vistas:
-            vistas.add(cad.nome)
+        if (cad.tenant_id, cad.nome) not in vistas:
+            vistas.add((cad.tenant_id, cad.nome))
             continue
         passos = [p.id for p in cad.passos]
         usada = db.execute(select(Campanha.id).where(Campanha.cadencia_id == cad.id).limit(1)).first() or (

@@ -7,13 +7,15 @@ dono de cada número e com quem ele está compartilhado; a situação (conectado
 Regras:
 - cada pessoa usa o próprio número e os números compartilhados com ela; o administrador vê e controla todos;
 - a IA SDR envia pelo número do responsável pelo lead (o próprio dele ou um compartilhado com ele);
-  sem número conectado, o envio espera e a pessoa é avisada para conectar.
+  sem número conectado, o envio espera e a pessoa é avisada para conectar;
+- o que é de uma marca (AR) só sai por um número dela (marca_do_envio), seja quem for o responsável: o Admin Master
+  também faz campanhas dentro das marcas, e o número dele é da MS.
 """
 
 import json
 
 from sqlalchemy import and_, func, or_, select, update
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import aliased, object_session
 
 from . import autorizacao, config
 from .integracoes import whatsapp_leads
@@ -82,16 +84,22 @@ def pode_ver_removido(usuario: Usuario, id_conexao: str) -> bool:
     return id_conexao == id_do_usuario(usuario.id) or autorizacao.pode(usuario, "whatsapp.gerenciar_todos")
 
 
-def pode_disparar(quem: Usuario, c: ConexaoWhatsApp) -> bool:
+def pode_disparar(quem: Usuario, c: ConexaoWhatsApp, ar: int | None = None) -> bool:
     """Os disparos de `quem` (campanhas, filas, Minha fila) podem sair por este número: é dele ou foi compartilhado com
     ele. Regra da Maria (13/11/2026): "cada usuário tem seu disparo, nunca misture os disparos de um usuário com outro
     usuário". Ser administrador não basta: o administrador vê e cuida de todos os números, mas não dispara pelo de
     outra pessoa sem que ela compartilhe.
     "Toda a equipe" é a equipe da marca (AR) do número, como no e-mail (contas_email.compartilhadas_para_disparo): as
     filas rodam sem o filtro da AR e, sem isso, os WhatsApps de campanha de outra marca saíam pelo número da MS (e as
-    respostas chegavam na MS). Revisão de 04/12/2026."""
-    return (c.dono_id == quem.id or c.id == id_do_usuario(quem.id)
-            or (c.compartilhada_todos and _mesma_marca(quem, c)) or quem.id in compartilhada_com(c))
+    respostas chegavam na MS). Revisão de 04/12/2026.
+    `ar` = a marca do envio (marca_do_envio): o número tem de ser dela, mesmo o próprio da pessoa (22/12/2026)."""
+    return da_marca(c, ar) and (c.dono_id == quem.id or c.id == id_do_usuario(quem.id)
+                                or (c.compartilhada_todos and _mesma_marca(quem, c)) or quem.id in compartilhada_com(c))
+
+
+def da_marca(c: ConexaoWhatsApp, ar: int | None) -> bool:
+    """O número é da marca `ar`? None = qualquer uma. Número sem AR é de antes das marcas: da MS."""
+    return ar is None or c.tenant_id == ar or (c.tenant_id is None and ar == _ms(c))
 
 
 def _mesma_marca(quem: Usuario, c: ConexaoWhatsApp) -> bool:
@@ -101,13 +109,16 @@ def _mesma_marca(quem: Usuario, c: ConexaoWhatsApp) -> bool:
         return True
     if c.tenant_id is not None and quem.tenant_id is not None:
         return False
-    from sqlalchemy.orm import object_session
+    ms = _ms(c, quem)
+    return ms is not None and (c.tenant_id or ms) == (quem.tenant_id or ms)
 
+
+def _ms(*linhas) -> int | None:
+    """A AR MS, pela sessão de uma das linhas."""
     from . import ars, isolamento
 
-    db = object_session(c) or object_session(quem)
-    ms = isolamento._id_da_ar(db, ars.AR_MS) if db is not None else None
-    return ms is not None and (c.tenant_id or ms) == (quem.tenant_id or ms)
+    db = next((s for s in map(object_session, linhas) if s is not None), None)
+    return isolamento._id_da_ar(db, ars.AR_MS) if db is not None else None
 
 
 def acessiveis(db, usuario: Usuario) -> list[ConexaoWhatsApp]:
@@ -187,14 +198,32 @@ def responsavel(db, lead: Lead | None = None, usuario: Usuario | None = None, ta
     return db.get(Usuario, principal.dono_id) if principal.dono_id else None
 
 
+def marca_do_envio(db, lead: Lead | None = None, tarefa: Tarefa | None = None) -> int | None:
+    """Em nome de qual marca (AR) o envio sai: a da campanha do toque; fora de campanha, a do lead. Dela vêm o número,
+    a caixa de e-mail e o nome da empresa no texto, seja quem for o responsável. None = não se sabe (vale a dele)."""
+    camp = db.get(Campanha, tarefa.campanha_id) if tarefa is not None and tarefa.campanha_id else None
+    return (camp.tenant_id if camp is not None else None) or (lead.tenant_id if lead is not None else None)
+
+
+def marca_de_fora(db, quem: Usuario, ar: int | None) -> str:
+    """Quem envia não é da marca do envio (ex.: o Admin Master numa campanha feita dentro dela): a marca, para os avisos
+    ("do Grupo Certy"). Vazio = a pessoa é da marca."""
+    from . import marca
+
+    if ar is None or (quem.tenant_id or marca.ar_padrao(db)) == ar:
+        return ""
+    return marca.frase(marca.da_ar(db, ar), "de", nome=True)
+
+
 def em_modo_teste(id_conexao: str, base: dict | None = None) -> bool:
     """O número está em MODO TESTE no WhatsApp Leads: o envio é só simulado e a mensagem NÃO chega."""
     return situacao(id_conexao, base).get("tipo") == "teste"
 
 
-def para_enviar(db, quem: Usuario | None) -> str:
+def para_enviar(db, quem: Usuario | None, ar: int | None = None) -> str:
     """Número por onde sai o envio de `quem`: o próprio, se conectado; senão um compartilhado com ele e conectado
-    (nunca o de outra pessoa sem compartilhar, nem para o administrador: pode_disparar).
+    (nunca o de outra pessoa sem compartilhar, nem para o administrador: pode_disparar). `ar` = a marca do envio
+    (marca_do_envio): só vale um número dela; sem nenhum, o envio espera.
     Sempre um número DE VERDADE antes de um em MODO TESTE (que só simula: em 11 e 12/11/2026, 14 mensagens de campanha
     saíram pelo principal em modo teste e não chegaram, com um número de verdade conectado). Só com números em modo
     teste: no sistema de verdade (config.PRODUCAO) o envio ESPERA e avisa (em 17/11/2026 o número do Paulo Lucas caiu às
@@ -206,7 +235,9 @@ def para_enviar(db, quem: Usuario | None) -> str:
     if not base.get("disponivel"):
         raise SemNumero(base.get("erro") or "O WhatsApp Leads não está respondendo.")
     proprio = minha(db, quem)
-    outros = sorted((c for c in todas(db) if c.id != (proprio.id if proprio else "") and pode_disparar(quem, c)),
+    if proprio is not None and not da_marca(proprio, ar):
+        proprio = None
+    outros = sorted((c for c in todas(db) if c.id != (proprio.id if proprio else "") and pode_disparar(quem, c, ar)),
                     key=lambda c: (c.id != PRINCIPAL, c.criado_em))
     conectados = [c for c in ([proprio] if proprio else []) + outros if situacao(c.id, base).get("conectado")]
     escolhido = next((c for c in conectados if not em_modo_teste(c.id, base)), None)
@@ -220,6 +251,11 @@ def para_enviar(db, quem: Usuario | None) -> str:
         escolhido = conectados[0]  # sistema de teste ou demonstração: só simula
     if escolhido is not None:
         return escolhido.id
+    de_fora = marca_de_fora(db, quem, ar)
+    if de_fora:  # o número da pessoa é de outra marca. "ainda não conectou" também aqui: a fila espera e avisa
+        raise SemNumero(f"{quem.nome} ainda não conectou um WhatsApp {de_fora}, e o envio de uma marca só sai por um "
+                        f"número dela. Compartilhe um número {de_fora} com {quem.nome} (tela WhatsApp) ou passe a "
+                        f"campanha para uma pessoa {de_fora}.")
     raise SemNumero(f"{quem.nome} ainda não conectou o WhatsApp. Conecte em WhatsApp > Meu WhatsApp para enviar "
                     "(ou peça ao administrador para compartilhar um número).")
 
@@ -227,11 +263,11 @@ def para_enviar(db, quem: Usuario | None) -> str:
 def da_campanha(db, campanha: Campanha | None, quem: Usuario | None = None) -> str:
     """Número fixado pelo administrador na campanha ("" = automático, pelo responsável). Desconectado: avisa. Número
     que não é de `quem` nem compartilhado com ele não vale: o disparo sai pelo do responsável (regra da Maria em
-    13/11/2026: nunca misturar os disparos de um usuário com os de outro)."""
+    13/11/2026: nunca misturar os disparos de um usuário com os de outro). Nem o de outra marca que a da campanha."""
     if campanha is None or not campanha.conexao_id:
         return ""
     c = db.get(ConexaoWhatsApp, campanha.conexao_id)
-    if c is None or (quem is not None and not pode_disparar(quem, c)):
+    if c is None or not da_marca(c, campanha.tenant_id) or (quem is not None and not pode_disparar(quem, c)):
         return ""
     base = whatsapp_leads.status()
     if not base.get("disponivel"):
@@ -240,6 +276,14 @@ def da_campanha(db, campanha: Campanha | None, quem: Usuario | None = None) -> s
         raise SemNumero(f"O número escolhido para esta campanha ({c.nome}) está desconectado. Conecte em WhatsApp "
                         "ou troque o número na página da campanha.")
     return c.id
+
+
+def do_envio(db, lead: Lead | None = None, usuario: Usuario | None = None, tarefa: Tarefa | None = None) -> str:
+    """O número por onde sai o WhatsApp deste lead ou toque: o fixado na campanha ou o do responsável, sempre da marca
+    do envio. Lança SemNumero."""
+    quem = responsavel(db, lead, usuario, tarefa)
+    camp = db.get(Campanha, tarefa.campanha_id) if tarefa is not None and tarefa.campanha_id else None
+    return da_campanha(db, camp, quem) or para_enviar(db, quem, marca_do_envio(db, lead, tarefa))
 
 
 def para_o_menu(db, usuario: Usuario) -> dict:

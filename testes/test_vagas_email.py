@@ -15,7 +15,7 @@ from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import select, update
 
-from app import campanhas, feriados, vagas_email
+from app import campanhas, feriados, marca, vagas_email
 from app.banco import agora, gravar_config, sessao, usar_config_da_ar
 from app.modelos import Campanha, ContaEmail, Lead, Mensagem, Tarefa, Tenant, Usuario
 from app.seguranca import resumir_senha
@@ -34,6 +34,7 @@ def _marca(db, nome="Marca vagas de e-mail") -> int:
     ar = Tenant(slug=f"vagas-email-{_contador['marca']}", nome=f"{nome} {_contador['marca']}")
     db.add(ar)
     db.flush()
+    marca.esquecer(ar.id)  # os testes desfazem as marcas: o número volta e o nome guardado seria o da anterior
     usar_config_da_ar(db, ar.id)
     for chave, valor in REGRAS.items():
         gravar_config(db, chave, valor)
@@ -427,8 +428,8 @@ def test_telas_mostram_as_vagas_de_email(cliente):
 
 
 def test_conta_de_outra_marca_nao_aparece(cliente):
-    """White label: as Empresas novas são da plataforma e quem envia pode ser de outra marca; o quadro de quem está
-    vendo mostra as vagas da marca dele, sem o endereço da conta da outra marca."""
+    """White label: quem envia pode ser de fora da marca (o Admin Master dentro dela); o quadro mostra as vagas da marca,
+    sem o endereço da conta da outra, e diz que falta uma conta desta."""
     with sessao() as db:
         ar, outra = _marca(db), _marca(db, "Outra marca")
         dono = _remetente(db, ar, "Vagas Email Da Plataforma")
@@ -437,6 +438,11 @@ def test_conta_de_outra_marca_nao_aparece(cliente):
             tela = vagas_email.para_tela(db, dono, dias=3, ar=outra)
         finally:
             usar_config_da_ar(db, None)
-        assert tela["outra_marca"] and tela["conta"] is None and tela["nome"] == ""
-        assert vagas_email.para_tela(db, dono, dias=3, ar=ar)["nome"] == dono.email
+        assert tela["conta"] is None and tela["nome"] == "" and tela["de_fora"].startswith("da Outra marca")
+        quadro = modelos_html.env.from_string(
+            '{% from "_vagas_email.html" import quadro_vagas_email %}{{ quadro_vagas_email(v) }}').render(v=tela)
+        assert "Quem envia ainda não tem conta de e-mail da Outra marca" in quadro and dono.email not in quadro
+        dela = vagas_email.para_tela(db, dono, dias=3, ar=ar)
+        assert dela["nome"] == dono.email and dela["de_fora"] == ""
+        marca.esquecer(outra)
         db.rollback()

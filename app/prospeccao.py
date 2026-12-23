@@ -19,7 +19,7 @@ import httpx
 from sqlalchemy import select
 
 from . import base_receita, config, rede, score, trabalhos, util
-from .banco import agora, sessao
+from .banco import agora, sessao, usar_config_da_ar
 from .leads_servico import cnpj_inativo, criar_lead, historico, limpar_campos, preencher
 from .modelos import Busca, Lead, Usuario
 
@@ -360,6 +360,7 @@ def _encontrar_e_cadastrar(busca_id: int) -> list[int] | None:
     """Etapa 1: procura nas fontes, elimina duplicados e cadastra. None = a busca terminou com erro."""
     with sessao() as db:
         busca = db.get(Busca, busca_id)
+        usar_config_da_ar(db, busca.tenant_id)  # em segundo plano não há a marca da tela (a nota é a da marca)
         usuario = db.get(Usuario, busca.usuario_id) if busca.usuario_id else None
         busca.status, busca.etapa = "buscando", "Procurando escritórios nas fontes públicas..."
         db.commit()
@@ -415,7 +416,9 @@ def _encontrar_e_cadastrar(busca_id: int) -> list[int] | None:
 
 
 def _usuario_da_busca(db, busca_id: int) -> Usuario | None:
+    """Quem pediu a busca. Liga também as configurações da marca dela nesta sessão (a nota do lead: score.atualizar)."""
     busca = db.get(Busca, busca_id)
+    usar_config_da_ar(db, busca.tenant_id if busca else None)
     return db.get(Usuario, busca.usuario_id) if busca and busca.usuario_id else None
 
 

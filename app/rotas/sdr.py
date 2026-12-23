@@ -11,8 +11,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
 
-from .. import (agenda_horarios, autorizacao, campanhas, config, hoje as fila_hoje, ia, metricas, sdr, textos_prontos,
-               util, vagas, vagas_email, visual)
+from .. import (agenda_horarios, autorizacao, cadencias, campanhas, config, hoje as fila_hoje, ia, metricas, sdr,
+               textos_prontos, util, vagas, vagas_email, visual)
 from ..banco import agora, ler_config, obter_db
 from ..leads_servico import historico, limpar_campos
 from ..modelos import (Cadencia, Campanha, Categoria, Conhecimento, Lead, Mensagem, Notificacao, Oportunidade, Tarefa,
@@ -577,11 +577,10 @@ def _cadencias_da_ia(db: Session, dono: Usuario | None = None, campanha: Campanh
     Só as da plataforma e as da marca da campanha (`dono` = de quem é; `campanha` = a que está sendo corrigida, que
     fica na marca dela): o ritmo humanizado é só do Grupo Certy, e o Admin Master, que enxerga todas as marcas, não o
     leva para uma campanha da MS (15/12/2026)."""
-    from .. import cadencias as cadencias_
     from .. import empresas_novas, renovacao
 
     ativas, nomes = [], set()
-    for c in cadencias_.ativas_da_marca(db, cadencias_.marca_da_campanha(db, dono, campanha)):
+    for c in cadencias.ativas_da_marca(db, cadencias.marca_da_campanha(db, dono, campanha)):
         if c.nome not in nomes:  # uma de cada nome (a nuvem já criou cadência em dobro)
             nomes.add(c.nome)
             ativas.append(c)
@@ -605,10 +604,11 @@ def _contexto_da_tela_nova(db: Session, usuario: Usuario, dono: Usuario, base: s
     uf = (entendido or {}).get("estado") or (ultima.estado if ultima else "PE")
     lista = _cadencias_da_ia(db, dono, corrigindo)
     prontas = [c for c in lista if textos_prontos.e_de_textos_prontos(c)]  # ritmo humanizado (15/12/2026)
+    ar = cadencias.marca_da_campanha(db, dono, corrigindo)
     return {
         "entendido": entendido, "base": base, "bases": bases_importadas.opcoes(db),
         "contagem": bases_importadas.contar(db, base, uf, "" if cidade == TODAS_AS_CIDADES else cidade),
-        "numeros_admin": _numeros_para_admin(db, usuario, dono),
+        "numeros_admin": _numeros_para_admin(db, usuario, dono, ar),
         "ultima_cidade": ultima.cidade if ultima else "", "ultima_uf": ultima.estado if ultima else "",
         "categorias": db.execute(select(Categoria).where(Categoria.ativa.is_(True)).order_by(Categoria.prioridade)).scalars().all(),
         "cadencias": lista, "cadencia_sdr": campanhas.cadencia_sdr(db), "ia_ligada": ia.disponivel(),
@@ -617,8 +617,8 @@ def _contexto_da_tela_nova(db: Session, usuario: Usuario, dono: Usuario, base: s
         "visuais": visual.disponiveis(db, "sdr"),
         "email_html_liberado": visual.html_da_marca_ligado(db), "envio": visual.envio_da_campanha(db, envio_de),
         "whatsapp_sozinho_padrao": ler_config(db, "whatsapp_sozinho_padrao") != "0",
-        "vagas": vagas.para_tela(db, dono),  # as vagas de WhatsApp do número de quem é a campanha (23/11/2026)
-        "vagas_email": vagas_email.para_tela(db, dono),  # e as de e-mail da marca, com a conta dele (25/11/2026)
+        "vagas": vagas.para_tela(db, dono, ar=ar),  # as vagas de WhatsApp do número de quem é a campanha (23/11/2026)
+        "vagas_email": vagas_email.para_tela(db, dono, ar=ar),  # e as de e-mail da marca, com a conta dele (25/11/2026)
         "corrigir": None, "cta_marcada": "", "cta_livre": "",
         # as mesmas regras de sdr.pergunta_segura (porcentagem pode desde 14/12/2026), para a tela avisar antes de
         # enviar (sem perder o que foi preenchido)
@@ -753,7 +753,8 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         "canais": ",".join(canais), "objetivo": str(form.get("objetivo") or "Encontrar parceiros")[:200],
         "tom": str(form.get("tom")) if str(form.get("tom")) in config.TONS else "consultivo",
         "cta": cta[:config.CTA_MAXIMO], "cadencia_id": cadencia_id,
-        "conexao_id": _numero_escolhido(db, usuario, form, dono),  # só um número do dono (regra de 13/11/2026)
+        # só um número do dono (regra de 13/11/2026), da marca da campanha
+        "conexao_id": _numero_escolhido(db, usuario, form, dono, cadencias.marca_da_campanha(db, dono, corrigida)),
         "inicio": util.para_data(form.get("inicio")) or date.today(),
         "personalizar_ia": ia.disponivel() and not prontos,
     }
@@ -780,9 +781,10 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
     return voltar(f"/campanhas/{camp.id}")
 
 
-def _numeros_para_admin(db: Session, usuario: Usuario, dono: Usuario | None = None) -> list[dict]:
+def _numeros_para_admin(db: Session, usuario: Usuario, dono: Usuario | None = None, ar: int | None = None) -> list[dict]:
     """Números de WhatsApp que o administrador pode escolher para disparar a campanha (com a situação de cada um): só
-    os do dono da campanha ou compartilhados com ele (regra da Maria em 13/11/2026: nunca misturar os disparos)."""
+    os do dono da campanha ou compartilhados com ele (regra de 13/11/2026: nunca misturar os disparos), e da
+    marca dela (`ar`)."""
     from .. import conexoes
     from ..integracoes import whatsapp_leads
 
@@ -791,21 +793,33 @@ def _numeros_para_admin(db: Session, usuario: Usuario, dono: Usuario | None = No
     base = whatsapp_leads.status()
     return [{"id": c.id, "nome": c.nome, "conectado": bool(conexoes.situacao(c.id, base).get("conectado")),
              "teste": conexoes.em_modo_teste(c.id, base)} for c in conexoes.todas(db)
-            if dono is None or conexoes.pode_disparar(dono, c)]
+            if conexoes.da_marca(c, ar) and (dono is None or conexoes.pode_disparar(dono, c))]
 
 
-def _numero_escolhido(db: Session, usuario: Usuario, form, dono: Usuario | None = None) -> str:
+def _numero_escolhido(db: Session, usuario: Usuario, form, dono: Usuario | None = None, ar: int | None = None) -> str:
     """Só o administrador escolhe o número; vazio = automático (número do responsável pelo lead). Só vale um número do
-    dono da campanha ou compartilhado com ele (regra da Maria em 13/11/2026)."""
+    dono da campanha ou compartilhado com ele (regra de 13/11/2026), e da marca dela (`ar`)."""
     from .. import conexoes
 
     escolhido = str(form.get("conexao_id") or "")
     c = db.get(conexoes.ConexaoWhatsApp, escolhido) if escolhido else None
-    if not autorizacao.pode(usuario, "campanhas.escolher_numero") or c is None:
+    if not autorizacao.pode(usuario, "campanhas.escolher_numero") or c is None or not conexoes.da_marca(c, ar):
         return ""
     if dono is not None and not conexoes.pode_disparar(dono, c):
         return ""
     return escolhido
+
+
+def _pessoas_para_passar(db: Session, camp: Campanha) -> list[Usuario]:
+    """Para quem a campanha pode passar: quando o dono não é da marca dela (o Admin Master, que fez a campanha dentro da
+    marca), as pessoas da marca que criam campanhas. Vazio = o dono é da marca, ou não falta sair nada."""
+    from .. import conexoes
+
+    dono = db.get(Usuario, camp.usuario_id) if camp.usuario_id else None
+    if (dono is None or camp.status not in ("aguardando_aprovacao", "ativa", "pausada")
+            or not conexoes.marca_de_fora(db, dono, camp.tenant_id)):
+        return []
+    return autorizacao.quem_tem(db, "campanhas.criar", camp.tenant_id)
 
 
 def _nome_automatico(db: Session, cats: list[str], cidade: str) -> str:
@@ -824,8 +838,7 @@ def ver_campanha(request: Request, cid: int, usuario: Usuario = Depends(exige("c
     numero, sem_numero, numero_simulado = "", "", ""
     if whatsapp_hoje:
         try:
-            numero_id = (conexoes.da_campanha(db, camp)
-                         or conexoes.para_enviar(db, conexoes.responsavel(db, None, usuario)))
+            numero_id = conexoes.do_envio(db, whatsapp_hoje[0].lead, usuario, whatsapp_hoje[0])
             numero = (db.get(conexoes.ConexaoWhatsApp, numero_id).nome if db.get(conexoes.ConexaoWhatsApp, numero_id)
                       else numero_id)
         except conexoes.SemNumero as erro:
@@ -855,6 +868,7 @@ def ver_campanha(request: Request, cid: int, usuario: Usuario = Depends(exige("c
     abre_a_area = {"renovacao": "renovacao.ver", "empresas_novas": "campanhas.configurar"}.get(camp.tipo)
     area = AREAS_DAS_CAMPANHAS.get(camp.tipo) if abre_a_area and autorizacao.pode(usuario, abre_a_area) else None
     pode_gerenciar = autorizacao.pode(usuario, "campanhas.gerenciar", camp)
+    passar_para = _pessoas_para_passar(db, camp) if pode_gerenciar else []
     resumo = campanhas.resumo_aprovacao(db, camp)
     return tela(request, "campanha.html", {
         "nome_base": bases_importadas.nome(db, camp.base or "receita"),
@@ -866,11 +880,15 @@ def ver_campanha(request: Request, cid: int, usuario: Usuario = Depends(exige("c
         "so_fixo": so_fixo,
         "emails_invalidos": campanhas.emails_invalidos(db, camp),
         "responsaveis_diferentes": campanhas.responsaveis_diferentes(db, camp),
+        # o dono não é da marca da campanha (23/12/2026): passar para uma pessoa dela
+        "passar_para": passar_para,
+        "da_marca": conexoes.marca_de_fora(db, db.get(Usuario, camp.usuario_id), camp.tenant_id) if passar_para else "",
         "andamento": campanhas.andamento(db, camp) if camp.status not in ("gerando", "erro") else [],
         "whatsapp_hoje": whatsapp_hoje, "numero_whatsapp": numero, "sem_numero": sem_numero,
         "numero_simulado": numero_simulado,
         "disparar": {k: len(v) for k, v in campanhas.para_disparar(db, camp).items()},
-        "numeros_admin": _numeros_para_admin(db, usuario, db.get(Usuario, camp.usuario_id) if camp.usuario_id else None),
+        "numeros_admin": _numeros_para_admin(db, usuario, db.get(Usuario, camp.usuario_id) if camp.usuario_id else None,
+                                             camp.tenant_id),
         "visual_resumo": visual.resumo_da_campanha(db, camp),
         "pode_whatsapp_sozinho": autorizacao.pode(usuario, "campanhas.whatsapp_sozinho"),
         "pode_gerenciar": pode_gerenciar,
@@ -904,7 +922,7 @@ def html_do_toque(cid: int, tid: int, usuario: Usuario = Depends(exige("campanha
     if t is None or t.campanha_id != camp.id or t.canal != "email" or t.lead is None:
         raise HTTPException(404)
     quem = conexoes.responsavel(db, t.lead, usuario, t)
-    html = visual.html_do_email(db, t, t.lead, quem, marca.aplicar(t.mensagem, quem),
+    html = visual.html_do_email(db, t, t.lead, quem, marca.aplicar(t.mensagem, quem, camp.tenant_id),
                                 f"{config.URL_PUBLICA}/descadastrar/exemplo")
     if not html:
         html = ('<p style="font-family:Arial,sans-serif;font-size:14px;color:#555;margin:16px">Este e-mail vai só em '
@@ -982,6 +1000,19 @@ def _acao_campanha(request: Request, cid: int, acao: str, usuario: Usuario, db: 
                       "(tire da campanha se não for para enviar).")
         avisar(request, texto)
         return voltar(f"/campanhas/{cid}")
+    if acao == "passar-campanha":
+        novo = next((p for p in _pessoas_para_passar(db, camp) if p.id == util.para_int(form.get("dono_id"))), None)
+        if novo is None:
+            avisar(request, "Escolha uma pessoa da marca da campanha para ficar com ela.", "erro")
+            return voltar(f"/campanhas/{cid}#passar-campanha")
+        r = campanhas.passar_para(db, camp, novo, usuario)
+        registrar_log(db, usuario, "passou_campanha", "campanha", cid, f"para {novo.nome}: {r['empresas']} empresas",
+                      request)
+        db.commit()
+        avisar(request, f"A campanha agora é de {novo.nome}: {r['empresas']} empresa(s) passaram junto e {r['mensagens']} "
+                        "mensagem(ns) tiveram a assinatura trocada. O que falta sai pelo WhatsApp e pelo e-mail dessa "
+                        "pessoa: confira se ela já conectou os dois.")
+        return voltar(f"/campanhas/{cid}")
     if acao == "conferir-emails":
         r = campanhas.conferir_emails(db, camp)
         registrar_log(db, usuario, "conferiu_emails_campanha", "campanha", cid,
@@ -1027,7 +1058,8 @@ def _acao_campanha(request: Request, cid: int, acao: str, usuario: Usuario, db: 
             # a marca do texto é a de quem era responsável pelo lead na montagem: o do toque, o vendedor do lead ou o dono
             ids = {camp.usuario_id, t.usuario_id, t.lead.vendedor_id if t.lead else None} - {None}
             pessoas = [p for p in (db.get(Usuario, i) for i in ids) if p]
-            perguntas = sdr.perguntas_do_toque(camp.cta, pessoas, t.mensagem, t.mensagem_whatsapp, t.mensagem_email)
+            perguntas = sdr.perguntas_do_toque(camp.cta, pessoas, t.mensagem, t.mensagem_whatsapp, t.mensagem_email,
+                                               ar=camp.tenant_id)
             # o texto pronto do ritmo humanizado (15/12/2026) é da equipe e tem a comissão de 30%: só sem spam
             regra = (sdr.texto_sem_spam if camp.tipo in ("empresas_novas", "renovacao") or textos_prontos.do_ritmo(t)
                      else lambda texto: sdr.texto_seguro(texto, perguntas))
@@ -1153,11 +1185,12 @@ def _acao_campanha(request: Request, cid: int, acao: str, usuario: Usuario, db: 
             avisar(request, "Só o administrador escolhe o número da campanha.", "erro")
         else:
             dono = db.get(Usuario, camp.usuario_id) if camp.usuario_id else None
-            camp.conexao_id = _numero_escolhido(db, usuario, form, dono)
+            camp.conexao_id = _numero_escolhido(db, usuario, form, dono, camp.tenant_id)
             if form.get("conexao_id") and not camp.conexao_id:
                 avisar(request, "Esse número não é de " + (dono.nome if dono else "quem é dono da campanha")
-                       + " nem está compartilhado com ele: pela regra do sistema, os disparos de cada pessoa saem só pelo "
-                         "WhatsApp dela (ou um compartilhado com ela). A campanha ficou no automático.", "erro")
+                       + " nem está compartilhado com ele, ou é de outra marca: pela regra do sistema, os disparos de "
+                         "cada pessoa saem só pelo WhatsApp dela (ou um compartilhado com ela), da marca da campanha. "
+                         "A campanha ficou no automático.", "erro")
             else:
                 avisar(request, "Número da campanha atualizado.")
     elif acao == "whatsapp-sozinho":

@@ -6,7 +6,8 @@
 <div class="vagas-zap vagas-email" id="vagas-email">
   <div class="vagas-topo"><b>{{ titulo }}{% if v.nome %}: {{ v.nome }}{% endif %}</b>
     <span class="pequeno suave">cabem {{ v.por_hora }} por hora, {{ v.por_dia }} num dia inteiro (um a cada {{ v.intervalo }})</span></div>
-  {% if not v.nome and not v.outra_marca %}<p class="pequeno vagas-nota"><b>Ainda sem conta de e-mail.</b> Cadastre a sua em Contas de e-mail (ou peça uma compartilhada): sem conta, o e-mail espera.</p>{% endif %}
+  {% if not v.nome and v.de_fora %}<p class="pequeno vagas-nota"><b>Quem envia ainda não tem conta de e-mail {{ v.de_fora }}.</b> O e-mail de uma marca só sai por uma conta dela: compartilhe uma conta {{ v.de_fora }} com quem envia (Contas de e-mail). Sem conta, o e-mail espera.</p>
+  {% elif not v.nome %}<p class="pequeno vagas-nota"><b>Ainda sem conta de e-mail.</b> Cadastre a sua em Contas de e-mail (ou peça uma compartilhada): sem conta, o e-mail espera.</p>{% endif %}
   <div class="vagas-dias">{% for d in v.dias %}
     <div class="vaga-dia {{ 'cheio' if d.livres == 0 else ('apertado' if d.livres * 4 < d.cabem else '') }}" title="{% if d.hoje %}Só o resto de hoje{% if d.desde %}, a partir das {{ d.desde }}{% endif %}: {% endif %}{{ d.marcados }} já marcados de {{ d.cabem }} que cabem">
       <span class="vaga-titulo">{{ d.titulo }}</span><b>{{ d.livres }}</b> <span class="pequeno suave">livres de {{ d.cabem }}</span>

@@ -36,6 +36,8 @@ def responder_automaticamente(db, lead: Lead, canal: str, analise: dict, conexao
         return False  # venda para empresa nova: quem responde é o time, não a SDR de parcerias
     if canal == "email" and lead.email_invalido:
         return False  # e-mail que não existe: responder só gera outra devolução
+    if not _pela_marca_do_lead(db, lead, canal, conexao, conta_email):
+        return False  # chegou no número ou na caixa de outra marca: responde alguém da equipe
     from datetime import timedelta
 
     from sqlalchemy import select
@@ -66,7 +68,7 @@ def responder_automaticamente(db, lead: Lead, canal: str, analise: dict, conexao
 
             if not conexao:
                 try:
-                    conexao = conexoes.para_enviar(db, conexoes.responsavel(db, lead))
+                    conexao = conexoes.do_envio(db, lead)
                 except conexoes.SemNumero:
                     return False
             if mensagens.limite_do_numero(db, conexao):
@@ -85,6 +87,17 @@ def responder_automaticamente(db, lead: Lead, canal: str, analise: dict, conexao
     mensagens.registrar(db, lead.id, canal, texto, None, modo="api", status="enviada", id_externo=id_externo,
                         categoria_id=lead.categoria_id, angulo="resposta")
     return True
+
+
+def _pela_marca_do_lead(db, lead: Lead, canal: str, conexao: str | None, conta_email) -> bool:
+    """O número ou a caixa que recebeu a mensagem é da marca do lead? A resposta automática volta por ali, e o que é de
+    uma marca só sai por um número ou uma conta dela (conexoes.marca_do_envio). Sem a conta = a caixa principal."""
+    from . import conexoes, contas_email
+
+    if canal == "email":
+        return contas_email.da_marca(db, conta_email or contas_email.garantir_principal(db), lead.tenant_id)
+    numero = db.get(conexoes.ConexaoWhatsApp, conexao) if conexao else None
+    return numero is None or conexoes.da_marca(numero, lead.tenant_id)
 
 
 def ler_respostas_por_email() -> int:

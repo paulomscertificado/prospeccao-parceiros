@@ -118,12 +118,14 @@ def _pesquisar(lead_id: int, usar_ia: bool) -> None:
         with sessao() as db:
             lead = db.get(Lead, lead_id)
             if lead and not lead.pesquisado_em:
+                usar_config_da_ar(db, lead.tenant_id)  # em segundo plano não há a marca da tela (a nota é a da marca)
                 pesquisar_lead(db, lead, usar_ia=usar_ia)
     except Exception as erro:  # noqa: BLE001 - uma empresa com problema não pode travar a campanha
         log.warning("Pesquisa da empresa %s falhou: %s", lead_id, erro)
         with sessao() as db:
             lead = db.get(Lead, lead_id)
             if lead and not lead.pesquisado_em:
+                usar_config_da_ar(db, lead.tenant_id)
                 lead.pesquisado_em = agora()  # não tenta de novo a cada rodada
                 from . import score
 
@@ -137,6 +139,7 @@ def _mensagens(lead_id: int, usuario_id: int, cta: str, tom: str, primeiro: str 
     ângulo do 1º toque da cadência, o que termina na pergunta final escolhida."""
     with sessao() as db:
         lead = db.get(Lead, lead_id)
+        usar_config_da_ar(db, lead.tenant_id)  # o WhatsApp do convite, a comissão e o link são os da marca
         # quem criou a campanha assina e envia (mesmo que a ficha já tivesse outro vendedor: ver _montar)
         usuario = db.get(Usuario, usuario_id)
         try:
@@ -218,6 +221,7 @@ def _buscar_candidatos(campanha_id: int) -> list[int]:
         camp = db.get(Campanha, campanha_id)
         usuario = db.get(Usuario, camp.usuario_id)
         ar = cadencias.marca_da_campanha(db, usuario, camp)  # só os leads da marca da campanha contam (criar_lead)
+        usar_config_da_ar(db, ar)
         cods = [c for c in camp.categorias.split(",") if c]
         cats = {c.codigo: c for c in db.execute(select(Categoria).where(Categoria.codigo.in_(cods))).scalars()}
         quantidade = max(1, camp.quantidade or 50)
@@ -372,8 +376,8 @@ def _montar(campanha_id: int, escolhidos: list[int], textos: dict[int, dict], so
             datas: dict | None = None, ondas: dict | None = None) -> None:
     with sessao() as db:
         camp = db.get(Campanha, campanha_id)
-        if camp.tipo == "renovacao":  # em segundo plano não há a marca da tela: a Renovação da marca da campanha (o
-            usar_config_da_ar(db, camp.tenant_id)  # horário e os feriados da 2ª onda saíam da plataforma; 26/11/2026)
+        # em segundo plano não há a marca da tela: o horário, a aprovação e os textos são os da marca da campanha
+        usar_config_da_ar(db, camp.tenant_id)
         usuario = db.get(Usuario, camp.usuario_id)
         cad = db.get(Cadencia, camp.cadencia_id) if camp.cadencia_id else cadencia_sdr(db)
         leads = [l for l in (db.get(Lead, i) for i in escolhidos) if l]
@@ -523,6 +527,7 @@ def etapa_personalizar(campanha_id: int, usuario_id: int, estado: dict, prazo: f
     for lote, proximo in trabalhos.em_lotes(tarefas, estado["i"], 1, prazo):
         with sessao() as db:
             campanha = db.get(Campanha, campanha_id)
+            usar_config_da_ar(db, campanha.tenant_id)
             usuario = db.get(Usuario, usuario_id)
             tarefa = db.get(Tarefa, lote[0])
             # o texto pronto do ritmo humanizado não é trocado pela IA (15/12/2026)
@@ -1044,10 +1049,11 @@ def _chave_pausa(conta) -> str:
 
 
 def conta_do_toque(db, t: Tarefa, usuario: Usuario | None = None):
-    """Conta de e-mail por onde sai o toque: a do responsável pelo lead (app/contas_email.py)."""
+    """Conta de e-mail por onde sai o toque: a do responsável pelo lead, da marca da campanha (app/contas_email.py)."""
     from . import conexoes
 
-    return contas_email.para_enviar(db, conexoes.responsavel(db, t.lead, usuario, t))
+    return contas_email.para_enviar(db, conexoes.responsavel(db, t.lead, usuario, t),
+                                    conexoes.marca_do_envio(db, t.lead, t))
 
 
 def _avisar_caixa_com_erro(db, t: Tarefa, conta, erro: str) -> None:
@@ -1078,14 +1084,16 @@ def _avisar_caixa_com_erro(db, t: Tarefa, conta, erro: str) -> None:
 
 
 def _avisar_sem_conta(db, t: Tarefa, motivo: str) -> None:
-    """Responsável sem e-mail para enviar: avisa uma vez por dia (o toque continua esperando)."""
+    """Responsável sem e-mail para enviar: avisa uma vez por dia (o toque continua esperando). O Admin Master pode ter o
+    da MS e não ter o da marca da campanha: um aviso por marca."""
     from . import conexoes
     from .modelos import Notificacao
 
     quem = conexoes.responsavel(db, t.lead, None, t)
     if quem is None:
         return
-    marca = f"aviso_sem_email:{quem.id}"
+    ar = conexoes.marca_do_envio(db, t.lead, t)
+    marca = f"aviso_sem_email:{quem.id}" + (f":{ar}" if conexoes.marca_de_fora(db, quem, ar) else "")
     if ler_config(db, marca) == date.today().isoformat():
         return
     gravar_config(db, marca, date.today().isoformat())
@@ -1115,8 +1123,8 @@ def _enviar_email_da_tarefa(db, t: Tarefa, usuario: Usuario | None, resultado: s
 
     from . import visual
 
-    quem = conexoes.responsavel(db, lead, usuario, t)
-    t.assunto, t.mensagem = marca.aplicar(t.assunto, quem), marca.aplicar(t.mensagem, quem)
+    quem, ar = conexoes.responsavel(db, lead, usuario, t), conexoes.marca_do_envio(db, lead, t)
+    t.assunto, t.mensagem = marca.aplicar(t.assunto, quem, ar), marca.aplicar(t.mensagem, quem, ar)
     if textos_prontos.do_ritmo(t):  # ritmo humanizado: "Olá, bom dia/boa tarde/boa noite!" pela hora do envio
         t.mensagem = textos_prontos.com_a_saudacao_da_hora(t.mensagem)
     html = visual.html_do_email(db, t, lead, quem, t.mensagem, email_smtp.link_descadastro(lead.id))
@@ -1129,7 +1137,7 @@ def _enviar_email_da_tarefa(db, t: Tarefa, usuario: Usuario | None, resultado: s
         if not html and visual.usa_html_da_marca_na_renovacao(db, t):  # sem a arte: o e-mail com a marca
             html = visual.html_da_marca(db, t.tenant_id, t.mensagem, email_smtp.link_descadastro(lead.id))
     try:
-        id_externo = email_smtp.enviar(lead.email, t.assunto or marca.da_pessoa(quem)["nome"], corpo,
+        id_externo = email_smtp.enviar(lead.email, t.assunto or marca.da_pessoa(quem, ar)["nome"], corpo,
                                        lead_id=lead.id, conta=conta, html=html, **({"imagens": imagens} if imagens else {}))
     except email_smtp.ErroEmail as erro:
         do_lead = isinstance(erro, email_smtp.ErroDestinatario)
@@ -1826,17 +1834,15 @@ def processar_fila_whatsapp(db, maximo: int = 3) -> dict:
 
 
 def _numero_do_envio(db, t: Tarefa, guardados: dict) -> str | None:
-    """O número por onde o WhatsApp deste toque vai sair (o mesmo que sdr.enviar_whatsapp_conectado escolhe: o fixado na
-    campanha ou o do responsável pelo lead). None = o responsável ainda não conectou nenhum número."""
+    """O número por onde o WhatsApp deste toque vai sair (o mesmo que sdr.enviar_whatsapp_conectado escolhe,
+    conexoes.do_envio). None = o responsável ainda não conectou nenhum número."""
     from . import conexoes
 
     lead = t.lead
     chave = (lead.vendedor_id if lead else None, t.usuario_id, t.campanha_id)
     if chave not in guardados:
         try:
-            quem = conexoes.responsavel(db, lead, None, t)
-            camp = db.get(Campanha, t.campanha_id) if t.campanha_id else None
-            guardados[chave] = conexoes.da_campanha(db, camp, quem) or conexoes.para_enviar(db, quem)
+            guardados[chave] = conexoes.do_envio(db, lead, None, t)
         except conexoes.SemNumero:
             guardados[chave] = None
     return guardados[chave]
@@ -1865,7 +1871,8 @@ def _ja_comecou():
 
 def _avisar_para_conectar(db, lead: Lead, tarefa: Tarefa) -> None:
     """A IA SDR tem mensagem para sair, mas o responsável está sem WhatsApp conectado: avisa uma vez por dia. Número que
-    está voltando sozinho ou com problema: manda ver a situação, porque conectar de novo não resolve."""
+    está voltando sozinho ou com problema: manda ver a situação, porque conectar de novo não resolve. O Admin Master
+    pode ter o da MS conectado e não ter um da marca da campanha: um aviso por marca, com o que resolve."""
     from . import conexoes
     from .banco import gravar_config
     from .modelos import Notificacao
@@ -1873,10 +1880,18 @@ def _avisar_para_conectar(db, lead: Lead, tarefa: Tarefa) -> None:
     quem = conexoes.responsavel(db, lead, None, tarefa)
     if quem is None:
         return
-    chave = f"aviso_conectar_{quem.id}"
+    ar = conexoes.marca_do_envio(db, lead, tarefa)
+    de_fora = conexoes.marca_de_fora(db, quem, ar)
+    chave = f"aviso_conectar_{quem.id}" + (f":{ar}" if de_fora else "")
     if ler_config(db, chave) == date.today().isoformat():
         return
     gravar_config(db, chave, date.today().isoformat())
+    if de_fora:
+        db.add(Notificacao(usuario_id=quem.id, link="/whatsapp",
+                           texto=f"WhatsApps de campanha {de_fora} esperando: você ainda não tem um número {de_fora}. "
+                                 f"Compartilhe um com você na tela WhatsApp ou passe a campanha para uma pessoa {de_fora}."
+                                 [:300]))
+        return
     # o que a tela mostra em Meu WhatsApp: o número próprio ou, para o dono dele, o principal
     dele = conexoes.minha(db, quem) or next((c for c in conexoes.todas(db) if c.dono_id == quem.id), None)
     estado = conexoes.situacao(dele.id).get("estado_codigo") if dele else ""
@@ -2049,11 +2064,41 @@ def responsaveis_diferentes(db, camp: Campanha) -> list[dict]:
 
 
 def _trocar_assinatura(texto: str, velho: str, novo: str) -> str:
+    """O nome de quem escreve nos textos prontos do sistema: a assinatura do e-mail (o nome sozinho na linha antes da
+    última) e as frases "Sou Ana, da...", "Pergunto porque sou Ana, da...", "Aqui é Ana, da..." e "Meu nome é Ana, ..."
+    (ou "... e represento a..."). O nome em outro lugar do texto fica."""
     if not texto or not velho or velho == novo:
         return texto
-    texto = re.sub(rf"\n\n{re.escape(velho)}\n(?=[^\n]+$)", lambda m: f"\n\n{novo}\n", texto)
-    texto = re.sub(rf"\bMeu nome é {re.escape(velho)}(?=,)", lambda m: f"Meu nome é {novo}", texto)  # ritmo humanizado
-    return re.sub(rf"\bSou {re.escape(velho)}(,| da| e)", lambda m: f"Sou {novo}{m.group(1)}", texto)
+    nome = re.escape(velho)
+    texto = re.sub(rf"(?<=\n){nome}(?=\n[^\n]+$)", lambda m: novo, texto)
+    texto = re.sub(rf"\b(Meu nome é|Aqui é) {nome}(?=,| e\b)", lambda m: f"{m.group(1)} {novo}", texto)
+    return re.sub(rf"\b([Ss]ou) {nome}(?=,| da\b| e\b)", lambda m: f"{m.group(1)} {novo}", texto)
+
+
+def _passar_toques(db, toques: list[Tarefa], lead: Lead, antigo: Usuario | None, novo: Usuario) -> int:
+    """Os toques do lead que ainda vão sair deixam de ser de `antigo`: `novo` assina e envia. Devolve quantos textos
+    mudaram."""
+    mudaram = 0
+    de_antes, de_agora = (util.primeiro_nome(p.nome) if p and p.perfil != "parceiro" else "a equipe"
+                          for p in (antigo, novo))
+    for t in toques:
+        antes = (t.mensagem, t.mensagem_email, t.mensagem_whatsapp)
+        de, para = de_antes, de_agora
+        if textos_prontos.do_ritmo(t):  # ritmo humanizado: nome e sobrenome ("Meu nome é ..." e a assinatura)
+            para = textos_prontos.quem_se_apresenta(db, lead, novo)
+            de = textos_prontos.quem_se_apresenta(db, lead, antigo) if antigo and para else ""  # sem nome: fica
+        t.mensagem = _trocar_assinatura(t.mensagem, de, para)
+        t.mensagem_email = _trocar_assinatura(t.mensagem_email, de, para)
+        t.mensagem_whatsapp = _trocar_assinatura(t.mensagem_whatsapp, de, para)
+        if antigo is None or t.usuario_id in (None, antigo.id):
+            t.usuario_id = novo.id
+        mudaram += (t.mensagem, t.mensagem_email, t.mensagem_whatsapp) != antes
+    return mudaram
+
+
+def _por_sair(db, camp: Campanha, lead_id: int) -> list[Tarefa]:
+    return db.execute(select(Tarefa).where(Tarefa.campanha_id == camp.id, Tarefa.lead_id == lead_id,
+                                           Tarefa.status.in_(["rascunho", "pendente"]))).scalars().all()
 
 
 def assumir_empresas(db, camp: Campanha, usuario: Usuario | None) -> dict:
@@ -2063,29 +2108,41 @@ def assumir_empresas(db, camp: Campanha, usuario: Usuario | None) -> dict:
     feito = {"empresas": 0, "mensagens": 0, "mantidas": 0}
     if dono is None:
         return feito
-    novo = util.primeiro_nome(dono.nome) if dono.perfil != "parceiro" else "a equipe"
     for item in responsaveis_diferentes(db, camp):
         lead, antigo = item["lead"], item["responsavel"]
         if not item["pode_passar"]:
             feito["mantidas"] += 1
             continue
-        velho = util.primeiro_nome(antigo.nome) if antigo and antigo.perfil != "parceiro" else "a equipe"
-        for t in db.execute(select(Tarefa).where(Tarefa.campanha_id == camp.id, Tarefa.lead_id == lead.id,
-                                                 Tarefa.status.in_(["rascunho", "pendente"]))).scalars():
-            antes = (t.mensagem, t.mensagem_email, t.mensagem_whatsapp)
-            de, para = velho, novo
-            if textos_prontos.do_ritmo(t):  # ritmo humanizado: nome e sobrenome ("Meu nome é ..." e a assinatura)
-                para = textos_prontos.quem_se_apresenta(db, lead, dono)
-                de = textos_prontos.quem_se_apresenta(db, lead, antigo) if antigo and para else ""  # sem nome: fica
-            t.mensagem = _trocar_assinatura(t.mensagem, de, para)
-            t.mensagem_email = _trocar_assinatura(t.mensagem_email, de, para)
-            t.mensagem_whatsapp = _trocar_assinatura(t.mensagem_whatsapp, de, para)
-            if t.usuario_id == lead.vendedor_id:
-                t.usuario_id = dono.id
-            if (t.mensagem, t.mensagem_email, t.mensagem_whatsapp) != antes:
-                feito["mensagens"] += 1
+        feito["mensagens"] += _passar_toques(db, _por_sair(db, camp, lead.id), lead, antigo, dono)
         historico(db, lead.id, "sistema", f"Responsável passou de {antigo.nome if antigo else '?'} para {dono.nome} "
                                           f"(campanha \"{camp.nome}\"); assinatura das mensagens trocada.", usuario)
         lead.vendedor_id = dono.id
+        feito["empresas"] += 1
+    return feito
+
+
+def passar_para(db, camp: Campanha, novo: Usuario, usuario: Usuario | None) -> dict:
+    """A campanha passa a ser de `novo`, uma pessoa da marca dela (23/12/2026): é ela quem assina o que falta sair, e tudo
+    sai pelo WhatsApp e pelo e-mail dela. As empresas que estavam com o dono de antes vão junto, também as que já
+    receberam um toque; as de outra pessoa da equipe continuam com ela, e quem já está em conversa com alguém fica como
+    está. Devolve {"empresas", "mensagens"}."""
+    from . import conexoes
+
+    antigo = db.get(Usuario, camp.usuario_id) if camp.usuario_id else None
+    camp.usuario_id = novo.id
+    fixo = db.get(conexoes.ConexaoWhatsApp, camp.conexao_id) if camp.conexao_id else None
+    if camp.conexao_id and (fixo is None or not conexoes.pode_disparar(novo, fixo, camp.tenant_id)):
+        camp.conexao_id = ""  # o número escolhido não é da pessoa nova: volta ao automático
+    feito = {"empresas": 0, "mensagens": 0}
+    for lead in db.execute(select(Lead).where(Lead.id.in_(
+            select(Tarefa.lead_id).where(Tarefa.campanha_id == camp.id)))).scalars().all():
+        if lead.humano_id or lead.vendedor_id not in (None, antigo.id if antigo else None):
+            continue
+        feito["mensagens"] += _passar_toques(db, _por_sair(db, camp, lead.id), lead, antigo, novo)
+        lead.vendedor_id = novo.id
+        if antigo and lead.reservado_por_id == antigo.id:  # a reserva de 60 dias também muda de mãos, com o mesmo prazo
+            lead.reservado_por_id = novo.id
+        historico(db, lead.id, "sistema", f"Responsável passou de {antigo.nome if antigo else 'ninguém'} para {novo.nome}, "
+                                          f"com a campanha \"{camp.nome}\".", usuario)
         feito["empresas"] += 1
     return feito

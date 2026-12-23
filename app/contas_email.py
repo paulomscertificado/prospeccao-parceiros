@@ -6,7 +6,8 @@ Funciona como os números de WhatsApp (app/conexoes.py):
 - o dono, o administrador e o gestor compartilham uma conta com toda a equipe ou com pessoas escolhidas;
 - o e-mail de um lead sai pela conta do responsável; sem conta própria, por uma que compartilharam com ele (da mesma
   AR; pedido da Maria em 18/11/2026, como no WhatsApp). A principal da MS só vale para os disparos do dono dela:
-  compartilhada, ela aparece para a pessoa, mas os disparos dela não saem por ali (para_enviar).
+  compartilhada, ela aparece para a pessoa, mas os disparos dela não saem por ali (para_enviar);
+- o que é de uma marca (AR) só sai por uma conta dela, seja quem for o responsável (conexoes.marca_do_envio).
 Os limites de envio (por hora, dia e domínio) continuam valendo para a MS inteira: todas as contas são do mesmo
 domínio e dividem a mesma reputação.
 """
@@ -70,12 +71,12 @@ def credenciais(conta: ContaEmail | None) -> Credenciais:
                        conta.endereco)
 
 
-def dominio_da_equipe(db, usuario: Usuario | None) -> str:
-    """O domínio dos e-mails da equipe da AR da pessoa (Configurações > Marca; white label, Fase 5). Vazio = a AR ainda
-    não informou: vale qualquer domínio de empresa (nunca Gmail, Hotmail... pessoal)."""
+def dominio_da_equipe(db, usuario: Usuario | None, ar: int | None = None) -> str:
+    """O domínio dos e-mails da equipe da AR (Configurações > Marca; white label, Fase 5): a da tela (`ar`) ou, sem ela,
+    a da pessoa. Vazio = a AR ainda não informou: vale qualquer domínio de empresa (nunca Gmail, Hotmail... pessoal)."""
     from . import marca
 
-    return marca.da_pessoa(usuario, db=db)["dominio_email"] if usuario is not None else config.EMAIL_DOMINIO
+    return marca.da_pessoa(usuario, ar, db=db)["dominio_email"] if usuario is not None else config.EMAIL_DOMINIO
 
 
 def dominio_ok(conta: ContaEmail | None, endereco: str) -> bool:
@@ -165,9 +166,12 @@ def visiveis(db, usuario: Usuario) -> list[ContaEmail]:
     return [c for c in todas(db) if ve_todas or pode_usar(usuario, c)]
 
 
-def minha(db, usuario: Usuario) -> ContaEmail | None:
-    return db.execute(select(ContaEmail).where(ContaEmail.dono_id == usuario.id, ContaEmail.principal.is_(False))
-                      .limit(1)).scalars().first()
+def minha(db, usuario: Usuario, ar: int | None = None) -> ContaEmail | None:
+    """A conta que a pessoa cadastrou para ela na marca `ar` (None = em qualquer uma). Só o Admin Master pode ter uma em
+    cada marca: a que ele cadastra dentro de uma é dela."""
+    proprias = db.execute(select(ContaEmail).where(ContaEmail.dono_id == usuario.id, ContaEmail.principal.is_(False))
+                          .order_by(ContaEmail.id)).scalars()
+    return next((c for c in proprias if da_marca(db, c, ar)), None)
 
 
 def principal_pronta() -> bool:
@@ -184,22 +188,34 @@ def _ar_da_conta(db, c: ContaEmail):
     return dono.tenant_id if dono is not None else None
 
 
-def compartilhadas_para_disparo(db, quem: Usuario) -> list[ContaEmail]:
+def da_marca(db, c: ContaEmail, ar: int | None) -> bool:
+    """A conta é da marca `ar`? None = qualquer uma. A principal e a do Admin Master (sem AR) são da MS."""
+    from . import marca
+
+    if ar is None:
+        return True
+    return ((None if c.principal else _ar_da_conta(db, c)) or marca.ar_padrao(db)) == ar
+
+
+def compartilhadas_para_disparo(db, quem: Usuario, ar: int | None = None) -> list[ContaEmail]:
     """Contas de outras pessoas que valem para os disparos de `quem`: o dono (ou o administrador/gestor) compartilhou
     com ele ou com toda a equipe, a conta está ligada e é da mesma AR. Nunca a principal. Primeiro as compartilhadas
     com a pessoa pelo nome, depois as de toda a equipe; entre elas, a mais antiga. As filas rodam sem o filtro da AR
-    (white label): por isso a AR é conferida aqui, senão o "toda a equipe" de uma AR valeria para as outras."""
-    ar = getattr(quem, "tenant_id", None)
+    (white label): por isso a AR é conferida aqui, senão o "toda a equipe" de uma AR valeria para as outras. `ar` = a
+    marca do envio, quando não é a da pessoa (o Admin Master dentro de uma marca): só as compartilhadas com ela pelo
+    nome."""
+    dela = getattr(quem, "tenant_id", None)
+    ar = ar or dela
     if not ar:
         return []
     contas = db.execute(select(ContaEmail).where(ContaEmail.principal.is_(False), ContaEmail.ativa.is_(True))
                         .order_by(ContaEmail.criado_em, ContaEmail.id)).scalars().all()
-    escolhidas = [c for c in contas if c.dono_id != quem.id and (c.compartilhada_todos or quem.id in compartilhada_com(c))
-                  and _ar_da_conta(db, c) == ar]
+    escolhidas = [c for c in contas if c.dono_id != quem.id and _ar_da_conta(db, c) == ar
+                  and ((c.compartilhada_todos and ar == dela) or quem.id in compartilhada_com(c))]
     return sorted(escolhidas, key=lambda c: quem.id not in compartilhada_com(c))  # sorted é estável: mantém a idade
 
 
-def para_enviar(db, quem: Usuario | None) -> ContaEmail:
+def para_enviar(db, quem: Usuario | None, ar: int | None = None) -> ContaEmail:
     """Conta por onde sai o e-mail de `quem` (campanhas, filas, Minha fila, envio pela ficha do lead):
     1. a do cadastro dele (a principal da MS conta como do cadastro de quem é dono dela);
     2. sem conta própria, uma conta de outra pessoa compartilhada com ele (compartilhadas_para_disparo). Pedido da Maria
@@ -210,21 +226,32 @@ def para_enviar(db, quem: Usuario | None) -> ContaEmail:
     administrador não basta. A principal nunca vale para os disparos de outra pessoa: ela é compartilhada com toda a
     equipe, e os e-mails de todo mundo sem conta passariam a sair por ela. Conta própria pausada: os disparos esperam
     (não troca para uma compartilhada). Sem conta: o disparo espera e a pessoa é avisada. Sem responsável (envio do
-    sistema): a principal."""
+    sistema): a principal.
+    `ar` = a marca do envio (conexoes.marca_do_envio): a conta tem de ser dela, mesmo a própria da pessoa (22/12/2026)."""
+    from . import conexoes
+
     principal = garantir_principal(db)
+    da_ms = da_marca(db, principal, ar)
     if quem is None:
-        return principal
-    proprio = minha(db, quem)
+        if da_ms:
+            return principal
+        raise SemConta("Este lead não tem responsável. Defina o vendedor/funcionário do lead.")
+    proprio = minha(db, quem, ar)
     if proprio is not None:
         if proprio.ativa:
             return proprio
         raise SemConta(f"O e-mail de {quem.nome} está pausado em Contas de e-mail: os disparos de {quem.nome} esperam até "
                        "ligar de novo (quem tem e-mail próprio dispara só por ele).")
-    if principal.dono_id == quem.id:
+    if principal.dono_id == quem.id and da_ms:
         return principal
-    compartilhadas = compartilhadas_para_disparo(db, quem)
+    compartilhadas = compartilhadas_para_disparo(db, quem, ar)
     if compartilhadas:
         return compartilhadas[0]
+    de_fora = conexoes.marca_de_fora(db, quem, ar)
+    if de_fora:
+        raise SemConta(f"{quem.nome} não tem um e-mail {de_fora}, e o envio de uma marca só sai por uma conta dela. "
+                       f"Compartilhe uma conta {de_fora} com {quem.nome} (Contas de e-mail) ou passe a campanha para uma "
+                       f"pessoa {de_fora}.")
     raise SemConta(f"{quem.nome} não tem e-mail próprio cadastrado nem um e-mail compartilhado: cadastre o seu em Contas de "
                    "e-mail ou peça a quem tem um para compartilhar. Pela regra do sistema, os disparos de cada pessoa saem "
                    "só pelo e-mail dela ou por um que compartilharam com ela (nunca pelo principal).")

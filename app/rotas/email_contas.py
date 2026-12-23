@@ -42,24 +42,31 @@ def tela_email(request: Request, usuario: Usuario = Depends(exige("email.ver")),
     equipe_ = [{"id": u.id, "nome": u.nome} for u in db.execute(
         select(Usuario).where(Usuario.perfil != "parceiro", Usuario.ativo.is_(True)).order_by(Usuario.nome)).scalars()]
     por_onde, por_onde_id, por_onde_de = "", None, ""
+    ar = _marca_da_tela(request, usuario, db)
     try:
-        conta_envio = contas_email.para_enviar(db, usuario)
+        conta_envio = contas_email.para_enviar(db, usuario, ar)
         por_onde, por_onde_id = contas_email.credenciais(conta_envio).endereco, conta_envio.id
         if not conta_envio.principal and conta_envio.dono_id != usuario.id:
             por_onde_de = nomes.get(conta_envio.dono_id, "")  # conta que compartilharam com a pessoa (18/11/2026)
     except contas_email.SemConta as erro:
         avisar(request, str(erro), "alerta")
-    minha = contas_email.minha(db, usuario)
+    minha = contas_email.minha(db, usuario, ar)
     dominio_minha = util.dominio(minha.endereco) if minha else ""
-    dominio = contas_email.dominio_da_equipe(db, usuario)  # o da marca da AR (white label, Fase 5)
+    dominio = contas_email.dominio_da_equipe(db, usuario, ar)  # o da marca da AR (white label, Fase 5)
     dns = (dns_email.verificar(dominio_minha) if dominio_minha and dominio_minha != config.EMAIL_DOMINIO.lower()
            else None)  # o domínio do e-mail principal é conferido em Configurações > E-mail
     return tela(request, "email_contas.html", {"secao": "contas_email", "contas": contas, "equipe": equipe_, "dominio": dominio or "suaempresa.com.br",
-                                               "quem_fala": marca.da_pessoa(usuario, db=db),
+                                               "quem_fala": marca.da_pessoa(usuario, ar, db=db),
                                                "minha": minha, "por_onde": por_onde, "por_onde_id": por_onde_id,
                                                "por_onde_de": por_onde_de, "dns": dns,
                                                "dominio_minha": dominio_minha,
                                                "outro_provedor": bool(minha and minha.smtp_host != "smtp.gmail.com")})
+
+
+def _marca_da_tela(request: Request, usuario: Usuario, db: Session) -> int | None:
+    """A marca em que a pessoa está: a conta cadastrada aqui é dela, seja quem for a pessoa (o Admin Master dentro de uma
+    marca; fora das marcas, ele conta como MS)."""
+    return marca.ar_da_tela(request, usuario) or marca.ar_padrao(db)
 
 
 def _conta(db: Session, conta_id: int) -> ContaEmail:
@@ -99,7 +106,8 @@ def salvar_minha(request: Request, endereco: str = Form(...), nome_remetente: st
     if not util.email_valido(endereco) or not util.email_valido(login):
         avisar(request, "Digite um e-mail válido.", "erro")
         return voltar(DESTINO)
-    dominio = contas_email.dominio_da_equipe(db, usuario)  # o da marca da AR (white label, Fase 5)
+    ar = _marca_da_tela(request, usuario, db)
+    dominio = contas_email.dominio_da_equipe(db, usuario, ar)  # o da marca da AR (white label, Fase 5)
     fora_da_ms = bool(dominio) and not endereco.endswith("@" + dominio)
     outro_servidor = provedor == "outro"
     if (fora_da_ms or outro_servidor) and not pode(usuario, "email.outro_dominio"):
@@ -139,7 +147,7 @@ def salvar_minha(request: Request, endereco: str = Form(...), nome_remetente: st
         avisar(request, "Este e-mail já está cadastrado no sistema por outra pessoa (ou é o principal da plataforma). "
                         "Peça para compartilharem com você.", "erro")
         return voltar(DESTINO)
-    c = contas_email.minha(db, usuario)
+    c = contas_email.minha(db, usuario, ar)
     digitada = senha.strip() if outro_servidor else senha.replace(" ", "").strip()
     if c is not None and outro_servidor != (c.smtp_host != contas_email.GOOGLE["smtp_host"]) and not digitada:
         avisar(request, "Você trocou o provedor do e-mail: digite a senha de novo.", "erro")
@@ -164,7 +172,7 @@ def salvar_minha(request: Request, endereco: str = Form(...), nome_remetente: st
     c.dominio_livre = fora_da_ms or outro_servidor
     c.endereco, c.login = endereco, login
     c.nome_remetente = (" ".join(nome_remetente.replace('"', "").split())
-                        or f"{usuario.nome} | {marca.da_pessoa(usuario, db=db)['nome']}")[:120]
+                        or f"{usuario.nome} | {marca.da_pessoa(usuario, ar, db=db)['nome']}")[:120]
     c.nome = c.nome or f"E-mail de {usuario.nome}"
     if digitada:
         c.senha_cripto = criptografar(digitada)
@@ -183,7 +191,8 @@ def testar(request: Request, conta_id: int, usuario: Usuario = Depends(exige("em
     if not (contas_email.pode_gerenciar(usuario, c) or contas_email.pode_usar(usuario, c)):
         raise HTTPException(403)
     try:
-        email_smtp.enviar(usuario.email, f"Teste – e-mail das campanhas {marca.da_pessoa(usuario, db=db)['frase']('de', nome=True)}",
+        da_marca = marca.da_pessoa(usuario, _marca_da_tela(request, usuario, db), db=db)["frase"]("de", nome=True)
+        email_smtp.enviar(usuario.email, f"Teste – e-mail das campanhas {da_marca}",
                           "Este é um e-mail de teste do sistema de Prospecção de Parceiros.\n\nSe ele chegou na caixa "
                           "de entrada (e não no spam), esta conta está pronta para as campanhas.", com_rodape=False,
                           conta=c)
