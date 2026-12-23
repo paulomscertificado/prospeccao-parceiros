@@ -110,9 +110,16 @@ hoje podem ser editados por administrador de qualquer AR (Fase 3: cópia por AR)
 **Onde:** tabela `configuracoes_ar` (`modelos.ConfiguracaoAR`, chave = AR + configuração) e `banco.CHAVES_DA_AR` (envio,
 horários, limites de volume, textos e regras da IA SDR, score, dias, retenção, base da Receita escondida). Sem valor
 próprio, a AR usa o da plataforma (`configuracoes`). As outras chaves são da plataforma e só o Admin Master muda
-(proteção dos números, alertas, módulos, banco). A Renovação é toda de cada marca desde 24/11/2026 (`renov_*`). As
-Empresas novas são da plataforma até a decisão da CNPJá por AR, menos os textos de venda (`novas_mensagens`), de cada
-marca desde 22/12/2026: a marca que ainda não salvou os dela usa os da plataforma, de antes da separação.
+(proteção dos números, alertas, módulos, banco). A Renovação é toda de cada marca desde 24/11/2026 (`renov_*`).
+
+**Empresas novas, uma configuração por marca** (23/12/2026): a busca diária, o horário, os estados, quem fica de fora, o
+dono, os canais, a arte e o que a tela guarda da última busca estão em `banco.CHAVES_SO_DA_AR`, que `ler_config` nunca
+troca pelo valor da plataforma: a marca que não configurou fica desligada e sem dono, com os padrões da tela
+(`empresas_novas.PADRAO`). A configuração que valia para todas passou para a MS na publicação
+(`banco.empresas_novas_para_a_ms`, em `AJUSTES_DE_DADOS`; a linha da plataforma fica lá, sem uso). Os textos de venda
+(`novas_mensagens`, de cada marca desde 22/12/2026) usam os da plataforma, de antes da separação, enquanto a marca não
+salva os dela. A conta da CNPJá é uma só: a chave e a lista de exclusão (`novas_lista_exclusao`) são da plataforma. Fora
+das marcas, o Admin Master mexe na configuração da MS (`rotas/empresas_novas._na_marca_da_tela`).
 
 O SDR Core, o agente do balão (23/12/2026), só usa o valor da própria marca no nome, na saudação, nas perguntas prontas
 e nas instruções (`agente.ajustes_da_marca`, com `config_propria_da_ar`): o que fosse escrito fora das marcas não passa
@@ -206,6 +213,18 @@ acha a conta de cada uma, e o domínio pedido e o nome que o lead vê são os da
 diz o que falta (um aviso por dia e por marca) e a página da campanha oferece passá-la para uma pessoa da marca
 (`campanhas.passar_para`, `POST /campanhas/{id}/passar-campanha`): essa pessoa assina o que falta sair, e as empresas que
 estavam com o dono de antes vão junto, com a reserva.
+
+**A campanha já nasce no nome de uma pessoa da marca** (23/12/2026): quem cria a campanha de uma marca de que não é (o
+Admin Master dentro dela, ou na ficha e na busca de um lead dela) escolhe de quem ela é. `campanhas.pedir_dono` diz se a
+tela pergunta e quem aparece (as pessoas da marca com `campanhas.criar`); `campanhas.dono_escolhido` confere a escolha em
+todo `POST` que cria campanha e, sem ela, nada é criado nem buscado na CNPJá. Quando a marca já escolheu quem assina
+(quadro 4 da Renovação, passo 4 das Empresas novas), a campanha é dessa pessoa, sem perguntar; esses dois quadros só
+aceitam gente da marca (`conexoes.equipe_da_marca`), e `renovacao.dono` e `empresas_novas.dono` tratam quem é de outra
+como ninguém escolhido. Telas: `campanha_dono.html` (antes dos passos da Nova campanha e do Corrigir, com `?dono=`) e
+`_dono_da_campanha.html` (Renovação, Empresas novas, Leads, ficha do lead e resultado da Prospecção). No "Iniciar
+cadência" em lote, a campanha é de uma marca só: a da cadência, se ela for de uma marca, ou a dos leads marcados; o Admin
+Master fora das marcas que misturar fica com os da MS, e a tela diz quantos ficaram de fora. A empresa que estava com
+quem não é da marca passa para o dono da campanha ao entrar nela (`campanhas.passar_empresa`, em `cadencias.aplicar`).
 Testes: `testes/test_marcas_admin_master.py`.
 
 **Avisos por AR** (`alertas._admins`, `destinatarios(db, ar, todos)`, `_avisar(..., ar, todos)`): número desconectado
@@ -339,8 +358,12 @@ nelas, quem procura ou cria um registro diz a marca.
   SDR, a Prospecção, as Empresas novas (`etapa_importar` e `registrar_busca`, pelo CNPJ) e o cadastro à mão do Admin
   Master fora das marcas, que nasce na MS ou na marca da pessoa que ele escolher como responsável. Na montagem
   (`campanhas._montar`), lead de outra marca fica de fora; se não sobra nenhum, a campanha termina com erro e o motivo.
-  Nas Empresas novas, a marca é a do dono das campanhas diárias, e "já veio na busca de..." também conta só as buscas
-  dela.
+- Empresas novas: a busca, a lista das empresas e a campanha são da marca da configuração em uso
+  (`empresas_novas.marca_da_busca`: a da tela ou a da rodada). O relógio roda a busca do dia de cada marca com ela ligada
+  (`marcas_com_busca`: fora a suspensa e a que está sem o módulo das campanhas), e o erro de uma não para as outras. "Já
+  veio na busca de..." e o que sobrou, já pago, de um teste (`reaproveitaveis`) contam só as buscas dela. A lista de
+  exclusão da CNPJá leva os CNPJs de todas as marcas: a conta é uma só, e a empresa que já veio para uma não é cobrada de
+  novo.
 - Empresa já abordada: a campanha e a busca de empresas (`criar_lead(..., prospeccao=True)`) não trazem de novo a que uma
   campanha da mesma marca já abordou pelo lead de outra, enquanto ela não volta para a base
   (`leads_servico.ja_abordada_pela_marca`): o envio, a resposta e o pedido para sair ficaram naquele lead.
@@ -363,8 +386,9 @@ nelas, quem procura ou cria um registro diz a marca.
   um, e o que ele adiciona nasce na MS.
 - Textos de venda das Empresas novas: os da marca da campanha (`banco.usar_config_da_ar` em `etapa_importar`), com o
   nome e a assinatura dela (`textos_do_lead` usa a marca do lead, também na campanha que o Admin Master cria dentro de
-  uma marca). O Admin Master fora das marcas edita os da MS. O formulário leva a marca em que a tela foi aberta: se ela
-  mudou (a entrada venceu ou foi trocada em outra aba), nada é gravado.
+  uma marca). O Admin Master fora das marcas edita os da MS. Os formulários da tela Empresas novas (configuração, textos,
+  Buscar agora e Testar) levam a marca em que ela foi aberta: se mudou (a entrada venceu ou foi trocada em outra aba),
+  nada é gravado nem buscado.
 
-Testes: `testes/test_marcas_separadas.py` e, para o que o Admin Master faz dentro de uma marca,
-`testes/test_marcas_admin_master.py`.
+Testes: `testes/test_marcas_separadas.py`, `testes/test_empresas_novas_por_marca.py` e, para o que o Admin Master faz
+dentro de uma marca, `testes/test_marcas_admin_master.py`.

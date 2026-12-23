@@ -59,6 +59,13 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   - a montagem da campanha, a busca de empresas e a nota do lead usam as configurações da marca;
   - papel, cadência e modelo da plataforma só mudam fora das marcas. A preparação do banco na publicação confere se as
     linhas deles são mesmo da plataforma.
+- 23/12/2026, duas decisões de `<responsável>` sobre as marcas (`docs/white-label.md`):
+  - a campanha que o Admin Master cria dentro de uma marca já nasce no nome de uma pessoa de lá. A tela pergunta de quem
+    ela é na Nova campanha, no Corrigir, na Renovação, nas Empresas novas, em Leads, na ficha do lead e na Prospecção; na
+    Renovação e nas Empresas novas, quem assina é escolhido só entre as pessoas da marca;
+  - as Empresas novas têm uma configuração por marca, como a Renovação: busca automática, horário, estados, quem fica de
+    fora, dono, canais e arte. A que valia para todas fica com a MS (copiada na publicação), e as outras marcas começam
+    com a busca automática desligada. A conta da CNPJá continua uma só para todas.
 - 23/12/2026, a pedido de `<responsável>` ("um balãozinho [...] flutuante [...] para os usuários utilizarem esse agente
   [...] com a identidade visual de cada marca, além disso, faça um módulo"): o SDR Core entrou no sistema
   (`docs/ia-sdr.md`):

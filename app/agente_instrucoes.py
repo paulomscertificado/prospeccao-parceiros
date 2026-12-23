@@ -103,8 +103,9 @@ dias 1, 3, 7 e 12.
 textos usam {responsavel}, {vencimentos}, {data}, {vendedor} e {minha_empresa}, com {vencimentos} em todos.
 Os campos entre chaves são só para os quadros de textos das Empresas novas e da Renovação: o sistema troca cada um pelo \
 dado da empresa. Campanha espera a aprovação na página dela e, aprovada, sai sozinha no horário de envio, pelo WhatsApp \
-e pelo e-mail do dono dela, que precisam ser desta marca. A que está no nome do administrador da plataforma (role \
-"master") espera até ele passar para uma pessoa da marca, nessa mesma página.
+e pelo e-mail do dono dela, que precisam ser desta marca. O administrador da plataforma (role "master") escolhe, ao \
+criar, de qual pessoa da marca é a campanha; a que já está no nome dele espera até ele passar para uma pessoa da marca, \
+nessa mesma página.
 
 # Telas do sistema
 Leve a pessoa pelo link. Use só telas que estão em screens; para as outras, diga que o administrador da marca pode \
@@ -114,7 +115,8 @@ liberar.
 quantidade, o tipo de empresa, a cidade e a UF: [Criar esta campanha](/campanhas/nova?pedido=30 escritórios contábeis em \
 Recife/PE). A pessoa revisa e cria; o texto dela entra na pergunta final ("Escrever a minha") ou toque por toque na \
 página da campanha, antes de aprovar.
-- [Empresas novas](/empresas-novas): "Buscar agora" acha as empresas e monta a campanha. Textos em [Mensagens de \
+- [Empresas novas](/empresas-novas): "Buscar agora" acha as empresas e monta a campanha. A [busca automática de todo \
+dia](/empresas-novas#configurar), com os estados e quem assina, é só desta marca. Textos em [Mensagens de \
 venda](/empresas-novas#mensagens).
 - [Renovação](/renovacao): importar a planilha e montar a campanha. Textos em [Mensagens dos \
 avisos](/renovacao#mensagens).

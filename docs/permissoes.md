@@ -106,8 +106,9 @@ mexer nele"; no Pipeline e no "Copiar mensagem", o aviso diz o mesmo. Até a rev
 conferiam só o `leads.ver`, e o funcionário mudava o status, convertia, registrava opt-out e mandava mensagem nos leads
 dos vendedores. Teste: `testes/test_revisao_sdr_c1.py`.
 
-**Renovação e Empresas novas** valem para a AR toda (planilha da certificadora, busca paga na CNPJá). As Empresas
-novas (tela, textos da marca, "Buscar agora") exigem `campanhas.configurar`. A **Renovação tem grupo próprio** desde
+**Renovação e Empresas novas** valem para a AR toda (planilha da certificadora, busca paga na CNPJá), cada marca com a sua
+configuração. As Empresas novas (tela, busca automática, textos da marca, "Buscar agora") exigem `campanhas.configurar`
+na marca; a chave da CNPJá, que é da plataforma, só o Admin Master troca. A **Renovação tem grupo próprio** desde
 26/11/2026 (pedido de `<responsável>`: "o módulo de renovação não está aparecendo" nas Exceções por pessoa; antes vinha
 dentro de `campanhas.configurar`, e dar a Renovação a alguém dava também a busca paga): `renovacao.ver` abre a tela
 e `renovacao.gerenciar` mexe nela (planilha, "Montar", teste, textos, configurações e a situação dos

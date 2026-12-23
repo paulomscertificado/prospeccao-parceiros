@@ -347,7 +347,7 @@ Certificadora credenciada junto ao SERPRO, como funciona a parceria e a comissã
 rapidinho como funciona a parceria conosco?"; no dia 15, a validação de certificado sem videoconferência. A MS não vê
 esse ritmo (a Nova campanha, as telas de Leads e o resultado da busca só o oferecem no Grupo Certy, e ele não é
 aplicado em empresas de outra marca; o Admin Master usa o ritmo entrando no Grupo Certy, ou na ficha e na busca de uma
-empresa dele, e os envios só saem por um número e um e-mail do Grupo Certy: veja "Quem assina e envia a campanha"). Ao
+empresa dele, e a tela pergunta de qual pessoa de lá é a campanha: veja "Quem assina e envia a campanha"). Ao
 escolhê-lo, o **tom** e a **pergunta final**
 ficam apagados (não mudam nada: o 1º texto já termina na pergunta dele) e **Ver os 3 textos** mostra como eles saem,
 com os dias gravados no ritmo.
@@ -672,13 +672,21 @@ dia (decreto de um ano só) vale só em 2026. Feriado municipal novo ou mudado p
 Menu **Empresas novas**. Todo dia o sistema busca as empresas que acabaram de abrir e monta uma campanha de
 **venda** do certificado digital para elas.
 
+**Cada marca tem as suas Empresas novas** (desde 23/12/2026): a busca automática, o horário, os estados, quem fica de
+fora, o dono, os canais, a arte, os textos e as empresas encontradas são só da marca. O que uma marca muda não muda nas
+outras. A configuração que já existia ficou com a MS; a marca que ainda não configurou começa com a busca automática
+**desligada** e sem dono. Fora das marcas, o admin master mexe na da MS. **A conta da CNPJá é uma só:** a chave é a mesma,
+todas as marcas gastam os mesmos créditos, e a empresa que já veio para uma marca não vem (nem é cobrada) de novo para
+outra.
+
 **Configurar (uma vez):**
 1. Crie uma conta em **cnpja.com**, assine um plano (ex.: R$ 39,99/mês, 2.500 créditos) e copie a **Chave de API**.
-2. Em **Configurações > Integrações > CNPJá**: cole a chave, clique em **Salvar chave** e depois em **Testar a chave**
-   (mostra o saldo e não gasta crédito).
-3. Em **Empresas novas**, siga os 4 passos do painel: **1.** ligue a busca automática e escolha o horário;
+2. Em **Configurações > Integrações > CNPJá** (só o admin master, uma vez para todas as marcas): cole a chave, clique em
+   **Salvar chave** e depois em **Testar a chave** (mostra o saldo e não gasta crédito).
+3. Em **Empresas novas**, em cada marca, siga os passos do painel: **1.** ligue a busca automática e escolha o horário;
    **2.** marque os **estados**; **3.** escolha quem fica de fora (listas importadas, MEI); **4.** escolha o **dono**
-   das campanhas diárias (ele assina e envia pelo e-mail/WhatsApp dele) e os **canais**. Clique em **Salvar configuração**.
+   das campanhas diárias (uma pessoa da marca: ela assina e envia pelo e-mail/WhatsApp dela) e os **canais**; **5.**
+   escolha como enviar (só texto ou com a arte). Clique em **Salvar configuração**.
 
 **Todo dia:** no horário escolhido, o sistema busca as empresas **ativas** abertas desde a última busca (continua
 do dia seguinte ao último já buscado, até 2 dias atrás, porque a Receita publica as empresas novas com alguns dias de
@@ -698,7 +706,9 @@ não muda as das outras. A IA não responde sozinha esses leads: as respostas v�
   (passo 2) vale só para a busca automática, que pede à CNPJá o dobro desse número e usa esse número.
   Depois do clique, o botão fica desligado, com **Buscando na CNPJá...**, até a busca terminar (um 2º clique não faz
   outra busca paga); o **Testar** também (**Testando...**). Enquanto isso, as outras telas do sistema funcionam
-  normalmente (revisão de 04/12/2026).
+  normalmente (revisão de 04/12/2026). A campanha fica no nome do dono escolhido no passo 4 ou, sem ninguém lá, de quem
+  buscou. O admin master, dentro de uma marca sem dono, escolhe ao lado do botão **de quem é a campanha** (uma pessoa da
+  marca), antes de gastar os créditos.
 - **Muitas empresas de uma vez:** o WhatsApp sai no ritmo do número (uns 6 por hora; o teto de contatos frios por
   dia está desligado desde 17/11/2026). Com 50 ou 100 empresas, leva algumas horas ou dias. O quadro **Vagas de
   WhatsApp no número de quem envia**, embaixo do Buscar agora, mostra quantas vagas livres há hoje e nos próximos dias;
@@ -742,9 +752,9 @@ certificadora.
 
 **Cada marca tem a sua Renovação** (desde 24/11/2026): a planilha, os clientes, as campanhas e todas as configurações
 (dono, número, dias dos avisos, horários, feriados, canais, arte e textos) são só da marca. O que uma marca muda não
-muda nas outras. A campanha automática do dia, por enquanto, roda só para a MS: nas outras marcas o quadro 4 nem mostra
-o botão dela, e as campanhas são montadas no quadro 3 (de preferência com **Montar com todos da planilha**, logo depois
-de importar).
+muda nas outras, e quem assina os avisos é uma pessoa dela. A campanha automática do dia, por enquanto, roda só para a
+MS: nas outras marcas o quadro 4 nem mostra o botão dela, e as campanhas são montadas no quadro 3 (de preferência com
+**Montar com todos da planilha**, logo depois de importar).
 
 **Passo a passo:**
 1. **Teste primeiro** (quadro **1. Testar os avisos**, ver abaixo): mande os avisos para o seu WhatsApp e confira.
@@ -759,7 +769,9 @@ de importar).
    - **B. Só quem vence nos próximos dias** (os dias do 1º aviso, no quadro 4): escolha quantos contatos (10 a 100; vão
      os que vencem primeiro) e clique em **Montar campanha**. Se ninguém estiver nesse prazo, o botão fica apagado e a
      tela diz em que dia entra o próximo cliente.
-   Em alguns minutos a campanha fica **aguardando aprovação**.
+   Em alguns minutos a campanha fica **aguardando aprovação**. Sem ninguém escolhido no quadro 4 para assinar os avisos,
+   quem assina é quem monta. O admin master, dentro de uma marca, escolhe no alto deste quadro **de quem é a campanha**
+   (uma pessoa da marca).
 4. A campanha que espera aprovação aparece no **topo da tela Renovação**, com o botão verde **APROVAR CAMPANHA**
    (também no quadro **Campanhas de renovação** e na página da campanha). Para conferir as mensagens antes, clique em
    **Ver os avisos**. Depois de aprovar, você volta para a tela Renovação.
@@ -945,8 +957,16 @@ campanha e o nome na assinatura das mensagens que ainda vão sair é trocado.
 
 **Cada marca só envia pelo que é dela (desde 23/12/2026).** A campanha fala em nome da marca em que foi feita e só sai
 por um número de WhatsApp e um e-mail **dessa marca**, seja quem for o dono da campanha. O número e o e-mail do admin
-master são da MS. Por isso, a campanha que ele faz dentro do Grupo Certy (Painel master > **Entrar na AR**) fica
-esperando até ter por onde sair. Há dois jeitos de resolver:
+master são da MS. Por isso, quando ele cria uma campanha dentro do Grupo Certy (Painel master > **Entrar na AR**), a tela
+pergunta **de quem é a campanha** e mostra as pessoas do Grupo Certy que criam campanhas. A campanha já nasce no nome da
+pessoa escolhida: ela assina as mensagens, que saem pelo WhatsApp e pelo e-mail dela. A pergunta aparece:
+- na **Nova campanha** e no **Corrigir e montar de novo**, numa tela antes dos passos (para trocar, clique em **Escolher
+  outra pessoa**);
+- na **Renovação** (quadro 3), se ninguém foi escolhido no quadro 4 para assinar os avisos;
+- nas **Empresas novas** (**Buscar agora** e a lista de uma busca), se o passo 4 está sem dono;
+- no **Iniciar cadência** de **Leads** e da ficha do lead, e no resultado da **Prospecção**.
+
+A campanha que já está no nome do admin master espera até ter por onde sair. Há dois jeitos de resolver:
 - **Passar a campanha para uma pessoa da marca (o mais simples):** na página da campanha aparece o quadro **"Passar
   esta campanha para uma pessoa do Grupo Certy"**. Escolha a pessoa e clique em **Passar a campanha**. O nome dela entra
   nas mensagens que ainda vão sair, e tudo sai pelo WhatsApp e pelo e-mail dela. As empresas que estavam com o admin
@@ -1175,8 +1195,8 @@ E-mail, Campanhas e IA SDR, Parceria, Acompanhamento, Menu e Avisos e LGPD; chav
 horários e um botão "Salvar alterações" sempre à vista), o administrador de uma marca muda só as configurações da
 própria marca (horários e limites de envio, textos da parceria, regras da IA SDR, prazos). Os campos marcados como
 **"da plataforma"** (proteção dos números de WhatsApp, avisos de problema, módulos e banco) só o admin master muda; o que
-ele muda vale para as marcas que não têm valor próprio. A **Renovação** é toda de cada marca. Nas **Empresas novas**, só
-os textos das mensagens são de cada marca: a busca (horário, estados, canais e a chave da CNPJá) é uma para todas.
+ele muda vale para as marcas que não têm valor próprio. A **Renovação** e as **Empresas novas** são de cada marca, nas
+próprias telas; só a conta da CNPJá (a chave, os créditos e a lista das empresas que já vieram) é uma para todas.
 
 **Painel master** (link "Painel master", só para o admin master): mostra as marcas com os números de cada uma; **Entrar
 na AR** pede o motivo (fica registrado) e, até clicar em **Sair da AR** (na faixa amarela do topo) ou por até
@@ -1362,6 +1382,9 @@ permissão, a conta para de enviar na hora.
 | Não vejo as campanhas da equipe | A lista abre em **Só as minhas**. Clique em **Todas** e escolha **Toda a equipe** no seletor à direita (ou clique em **Ver as campanhas da equipe**, que aparece quando a lista está vazia). As arquivadas ficam em **Arquivadas**, e as da Renovação, na tela **Renovação**. Cada usuário vê só as campanhas da própria marca, e o vendedor só as dele |
 | Onde envio os WhatsApps da campanha? | Dentro da campanha aprovada, em **WhatsApp de hoje**: um botão por mensagem, sai pelo seu número |
 | "... ainda não conectou um WhatsApp do Grupo Certy" ou "... não tem um e-mail do Grupo Certy" (admin master) | A campanha ou o lead é dessa marca, e o que é de uma marca só sai por um número e um e-mail dela. Na página da campanha, use **Passar esta campanha para uma pessoa do Grupo Certy**, ou peça para alguém de lá compartilhar o número e o e-mail com você |
+| "Escolha de quem é a campanha: uma pessoa do Grupo Certy" (admin master) | Você está fazendo uma campanha dessa marca, e ela sai pelo WhatsApp e pelo e-mail de uma pessoa de lá. Escolha a pessoa em **De quem é a campanha** e clique de novo. Lista vazia: cadastre alguém da marca em Configurações > Usuários |
+| "Nada foi mudado: esta tela tinha sido aberta em outra marca" (Empresas novas, admin master) | A sua entrada na marca acabou (2 horas) ou foi trocada em outra aba, e a tela ainda era a de antes. Nada foi gravado nem buscado. Confira de qual marca é a tela agora e faça de novo |
+| "Escolha quem é o dono das campanhas diárias" (Empresas novas) | A busca automática está ligada, mas ninguém da marca foi escolhido para assinar. Escolha a pessoa no passo 4 e clique em **Salvar configuração** |
 | Como testo uma campanha antes de aprovar? | Na campanha, cartão **Testar antes de aprovar**: escolha a campanha e o canal (WhatsApp ou e-mail); as mensagens chegam no SEU e-mail/WhatsApp com "[TESTE]". Nenhum lead recebe nada e não conta nos limites |
 | Testei e o e-mail chegou só em texto. O HTML não funciona? | Funciona: o **1º e-mail** sai só em texto (com a arte "do 2º toque em diante" e com o e-mail com a marca). No teste, escolha **Todos os 4 toques**: o 1º chega em texto e os outros com a arte. A tela do teste avisa isso. Se a campanha foi criada com o **Visual** em "Só texto (sem visual)", nenhum e-mail leva a arte (só o e-mail com a marca, se estiver ligado) |
 | A campanha tem empresas sem WhatsApp. O que faço? | Empresas que só têm telefone fixo entram na campanha também. No cartão **Pesquisar WhatsApp** da campanha, clique em Google/Instagram, ache o número e salve: as mensagens passam a ir para ele |

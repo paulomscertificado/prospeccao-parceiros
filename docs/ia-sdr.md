@@ -315,7 +315,8 @@ mas não são usados: `<responsável>` pediu para tirar.)
 ## Empresas novas – venda para empresas recém-abertas (nov/2026)
 
 `app/empresas_novas.py`, tela `app/rotas/empresas_novas.py` + `empresas_novas.html` (menu "Empresas novas",
-permissão `campanhas.configurar`).
+permissão `campanhas.configurar`). Cada marca tem a sua configuração, as suas buscas e as suas campanhas desde 23/12/2026
+(`banco.CHAVES_SO_DA_AR`; `docs/white-label.md`, "Empresas novas, uma configuração por marca"); a conta da CNPJá é uma só.
 
 - API paga da CNPJá (`CNPJA_API_KEY`, salva pela tela via `arquivo_env`): `GET https://api.cnpja.com/office` com
   `founded.gte`, `founded.lte`, `address.state.in`, `status.id.in=2`, `limit=1000`, paginação por `token`
@@ -325,8 +326,9 @@ permissão `campanhas.configurar`).
   da campanha), escreve as mensagens (`textos_do_lead`, modelos editáveis em config `novas_mensagens`, de cada marca
   desde 22/12/2026) e segue para `_montar`
   com a cadência "Venda – Empresas novas (D1, D3, D7)" (ângulos `venda_*`).
-- `rotinas.rodada`: a cada 15 min chama `rodada_diaria` (uma vez por dia depois de `novas_hora`; busca de
-  `novas_ultima_data`+1 até hoje, no máximo 7 dias; erro da API tenta de novo na próxima volta).
+- `rotinas.rodada`: a cada 15 min chama `rodada_diaria(ar)` para cada marca com a busca ligada (`marcas_com_busca`): uma
+  vez por dia depois do `novas_hora` dela; busca de `novas_ultima_data`+1 até 2 dias atrás, no máximo 7 dias; erro da API
+  tenta de novo na próxima volta, e o erro de uma marca não para as outras (`rotinas._empresas_novas`).
 - Edição de mensagens na campanha de venda usa `sdr.texto_sem_spam` (preço permitido) em vez de `texto_seguro`.
   `rotinas.responder_automaticamente` não responde leads de venda (`empresas_novas.e_lead_de_venda`).
 - Sem filtro de atividade (pedido de `<responsável>`: venda para qualquer empresa nova). Telefones pelo `type` da CNPJá
@@ -394,11 +396,12 @@ os dois desde 12/11/2026, mas o e-mail fica para depois do WhatsApp (ver "Empres
 
 ## Empresas novas sem repetição (nov/2026)
 
-- **Lista de exclusão na CNPJá** (`atualizar_lista_exclusao`): depois de cada busca, TODOS os CNPJs já trazidos vão
-  para uma lista na conta da CNPJá ("Prospeccao MS - ja buscadas"; código em config `novas_lista_exclusao`; criar e
-  atualizar com `items` não gasta crédito, conferido em 10/11/2026). Cada pesquisa manda `taxId.nin=<código>`: a CNPJá
-  não devolve nem cobra quem já veio. Lista recusada (400/404) = busca sem ela e esquece o código (recria na próxima).
-  As já pagas numa busca sem campanha (ex.: teste) entram pelo que está guardado (`reaproveitaveis`).
+- **Lista de exclusão na CNPJá** (`atualizar_lista_exclusao`): depois de cada busca, TODOS os CNPJs já trazidos, os de
+  todas as marcas, vão para uma lista na conta da CNPJá ("Prospeccao MS - ja buscadas"; código em config
+  `novas_lista_exclusao`, da plataforma; criar e atualizar com `items` não gasta crédito, conferido em 10/11/2026). Cada
+  pesquisa manda `taxId.nin=<código>`: a CNPJá não devolve nem cobra quem já veio. Lista recusada (400/404) = busca sem
+  ela e esquece o código (recria na próxima). As já pagas numa busca da marca sem campanha (ex.: teste) entram pelo que
+  está guardado (`reaproveitaveis`).
   Testes: `LISTA_EXCLUSAO_CNPJA=0` (conftest) e `test_buscar_de_novo_nao_paga_quem_ja_veio`.
 
 - Teste (`testar`): um dia de abertura por vez (`dia_do_teste`: o mais recente entre 1 e 10 dias atrás ainda não
@@ -481,7 +484,8 @@ marcado e, com mais de 2 dias de atraso, o toque parava esperando o clique.
   (`TIPOS_QUE_SAEM_SOZINHOS` ou `whatsapp_sozinho`), fora a Renovação e a API oficial, e só de quem recebe. Hoje não
   mexe (a fila está mandando). Ordem: quem já começou a conversa fica com as vagas. `so_campanhas` limita (testes).
 - **Telas:** `templates/_vagas_whatsapp.html` (`quadro_vagas`) na Nova campanha (`vagas.para_tela(db, usuario)`), no
-  Buscar agora das Empresas novas (`para_tela(db, empresas_novas.dono(db))`) e na aprovação
+  Buscar agora das Empresas novas (as do dono das campanhas da marca ou, sem ele, as de quem busca; enquanto a tela
+  pergunta de quem é a campanha, o quadro não aparece) e na aprovação
   (`vagas.da_campanha(db, camp)`: vagas do número da campanha + empresas/WhatsApps dos rascunhos e `quando_cabem`).
   O cartão Hoje diz de que hora em diante conta: `resumo` dá `hoje` e `desde` (`primeiro_minuto`: o primeiro minuto
   com vaga a partir de agora + `FOLGA_AGORA`; no almoço, a volta dele; "" = não cabe mais nada hoje), e o cartão
@@ -587,9 +591,13 @@ e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesm
   (`POST /campanhas/{id}/assumir-empresas`) passa as empresas livres para o dono e troca a assinatura nos toques
   rascunho/pendentes (`_trocar_assinatura`: o nome sozinho na linha antes da última e as frases "Sou <Nome>, da",
   "Aqui é <Nome>," e "Meu nome é <Nome>,"; alcança todos os textos prontos do sistema).
-- **Dono que não é da marca da campanha** (23/12/2026; o Admin Master, que faz campanhas dentro das marcas): os envios só
-  saem por um número e uma conta da marca (`docs/white-label.md`, "O que é de uma marca sai por ela"). Enquanto falta sair
-  alguma coisa, a página da campanha mostra "Passar esta campanha para uma pessoa ..." com quem cria campanhas nela
+- **Dono da marca da campanha** (23/12/2026): quem não é da marca (o Admin Master, que faz campanhas dentro delas) escolhe
+  ao criar de qual pessoa de lá é a campanha (`campanhas.pedir_dono` e `dono_escolhido`; `docs/white-label.md`, "A
+  campanha já nasce no nome de uma pessoa da marca"). A Nova campanha abre com os números, as vagas e as escolhas dessa
+  pessoa. No Corrigir, a campanha que não foi montada passa para ela.
+- **Dono que não é da marca da campanha** (a que já existe no nome do Admin Master): os envios só saem por um número e uma
+  conta da marca (`docs/white-label.md`, "O que é de uma marca sai por ela"). Enquanto falta sair alguma coisa, a página
+  da campanha mostra "Passar esta campanha para uma pessoa ..." com quem cria campanhas nela
   (`rotas/sdr._pessoas_para_passar`). `campanhas.passar_para` troca o dono, a assinatura e quem envia nos toques
   rascunho/pendentes, leva as empresas que estavam com o dono de antes (com a reserva, também as já contatadas) e tira o
   número fixado que a pessoa nova não pode usar. Ficam como estão as empresas de outra pessoa da equipe e as que alguém
