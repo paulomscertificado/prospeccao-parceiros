@@ -142,3 +142,9 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
     equipe que servem a todas (modelos, Categorias, comissão, Empresas novas e Renovação), a marca entra antes dele;
   - a campanha que muda de dono troca quem assina também nas mensagens editadas na tela, nas dos modelos salvos em
     Templates e no roteiro das ligações.
+- 24/12/2026, 20:35: publicada a versão 83fbaf9, com os cinco acertos entre as marcas logo acima. O site ficou uns 5
+  segundos parado, depois do horário de envio, e os números ligados voltaram sem QR code novo. O código do WhatsApp
+  Leads não mudou: ele só reiniciou.
+  Antes, cópia de segurança na hora e ensaio no próprio servidor, com uma cópia do banco e sem internet: as mensagens
+  que esperavam a vez ficaram com o mesmo texto, número e conta de e-mail da versão de antes; um erro provocado em uma
+  marca não parou os envios da outra; e a volta para a versão de antes funcionou.
