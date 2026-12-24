@@ -1,4 +1,5 @@
-"""Tela WhatsApp: cada pessoa conecta o PRÓPRIO número; o dono (ou o administrador) pode compartilhar.
+"""Tela WhatsApp: cada pessoa conecta o PRÓPRIO número (o Admin Master adiciona quantos quiser); o dono (ou o
+administrador) pode compartilhar.
 
 Os números ficam ligados no computador da MS (WhatsApp Leads, um conector por número; ver app/conexoes.py).
 Na nuvem, cada botão vira um pedido (tabela comandos_whatsapp, com o id do número) que o WhatsApp Leads busca
@@ -15,10 +16,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from .. import autorizacao, config, conexoes, marca, whatsapp_oficial
+from .. import autorizacao, config, conexoes, isolamento, marca, util, whatsapp_oficial
 from ..banco import agora, obter_db
 from ..integracoes import whatsapp_cloud, whatsapp_leads
-from ..modelos import ComandoWhatsApp, ConexaoWhatsApp, ContaWhatsAppOficial, Usuario
+from ..modelos import ComandoWhatsApp, ConexaoWhatsApp, ContaWhatsAppOficial, Tenant, Usuario
 from ..seguranca import exige, registrar_log, verificar_csrf
 from ..web import avisar, tela, voltar
 
@@ -30,10 +31,21 @@ ACOES = {"conectar": "Conectar", "pausar": "Pausar conexão", "desligar": "Desli
 
 def _cartao(db: Session, usuario: Usuario, c: ConexaoWhatsApp, base: dict, nomes: dict[int, str]) -> dict:
     return {"id": c.id, "nome": c.nome, "dono": nomes.get(c.dono_id, ""), "minha": c.dono_id == usuario.id,
+            "ar": c.tenant_id or marca.ar_padrao(db),
             "principal": c.id == conexoes.PRINCIPAL, "gerenciar": conexoes.pode_gerenciar(usuario, c),
             "compartilhar": conexoes.pode_compartilhar(usuario, c),
+            # fora das marcas (Admin Master) a tela junta os números de todas: cada cartão diz de qual é
+            "marca": marca.da_ar(db, c.tenant_id)["curto"] if c.tenant_id and not isolamento.ar_da_sessao(db) else "",
             "compartilhada_todos": c.compartilhada_todos, "compartilhada_com": conexoes.compartilhada_com(c),
             "situacao": conexoes.situacao(c.id, base)}
+
+
+def _marcas_do_novo(db: Session) -> list[dict]:
+    """As marcas para o número que o Admin Master adiciona: qualquer uma, a MS primeiro; dentro de uma, só ela."""
+    da_tela, ms = isolamento.ar_da_sessao(db), marca.ar_padrao(db)
+    ids = [da_tela] if da_tela else sorted(
+        db.execute(select(Tenant.id).where(Tenant.situacao != "suspensa")).scalars(), key=lambda ar: (ar != ms, ar))
+    return [{"id": ar, "nome": marca.da_ar(db, ar)["nome"]} for ar in ids]
 
 
 def _estado(db: Session, usuario: Usuario) -> dict:
@@ -53,8 +65,7 @@ def _estado(db: Session, usuario: Usuario) -> dict:
     db.commit()
     return {"ponte": config.WHATSAPP_PONTE, "computador": {"disponivel": bool(base.get("disponivel")),
                                                             "erro": base.get("erro", "")},
-            "minha_id": conexoes.id_do_usuario(usuario.id), "numeros": cartoes, "pedido": pedido,
-            "regras": base.get("regras") or {}}
+            "numeros": cartoes, "pedido": pedido, "regras": base.get("regras") or {}}
 
 
 def _numeros_oficiais(db: Session, usuario: Usuario) -> list[dict]:
@@ -86,8 +97,10 @@ def _endereco_do_webhook(request: Request) -> str:
 @rotas.get("/whatsapp")
 def tela_whatsapp(request: Request, usuario: Usuario = Depends(exige("whatsapp.ver")), db: Session = Depends(obter_db)):
     estado = _estado(db, usuario)
-    equipe_ = [{"id": u.id, "nome": u.nome} for u in db.execute(
-        select(Usuario).where(Usuario.perfil != "parceiro", Usuario.ativo.is_(True)).order_by(Usuario.nome)).scalars()]
+    # para compartilhar: cada marca só usa os números dela (o Admin Master, sem marca, os de todas)
+    equipe_ = [{"id": u.id, "nome": u.nome, "ar": None if u.master else u.tenant_id or marca.ar_padrao(db)}
+               for u in db.execute(select(Usuario).where(Usuario.perfil != "parceiro", Usuario.ativo.is_(True))
+                                   .order_by(Usuario.nome)).scalars()]
     # API oficial da Meta (app/whatsapp_oficial.py): um número por AR; o Admin Master configura dentro da AR
     ar_oficial = marca.ar_da_tela(request, usuario) if autorizacao.pode(usuario, "whatsapp.gerenciar_todos") else None
     oficial = whatsapp_oficial.da_ar(db) if ar_oficial else None
@@ -100,6 +113,8 @@ def tela_whatsapp(request: Request, usuario: Usuario = Depends(exige("whatsapp.v
                   + "\n\n" + whatsapp_oficial.RODAPE_RENOVACAO)
     return tela(request, "whatsapp.html", {"secao": "whatsapp", "estado": estado, "regras": estado["regras"], "equipe": equipe_,
                                            "url_local": config.WHATSAPP_LEADS_URL + "/whatsapp",
+                                           "marcas_do_novo": (_marcas_do_novo(db) if conexoes.pode_adicionar(usuario)
+                                                              else []),
                                            "numeros_oficiais": _numeros_oficiais(db, usuario),
                                            "oficial_ar": ar_oficial, "oficial": oficial,
                                            "oficial_situacao": whatsapp_oficial.situacao(oficial),
@@ -425,6 +440,7 @@ async def comando_whatsapp(request: Request, acao: str = Form(...), numero: str 
         return voltar("/whatsapp")
     form = await request.form()
     dados: dict = {}
+    feito = f"{ACOES[acao]}: pedido enviado ao WhatsApp Leads. Leva alguns segundos."
     if acao == "salvar_regras":
         # o WhatsApp Leads guarda uma regra só, que vale para os números de todas as marcas: só o Admin Master muda
         # (revisão de 04/12/2026: o administrador de qualquer marca mudava o ritmo e o horário dos números de todas)
@@ -444,8 +460,19 @@ async def comando_whatsapp(request: Request, acao: str = Form(...), numero: str 
             avisar(request, "A pausa máxima precisa ser maior ou igual à mínima.", "erro")
             return voltar("/whatsapp")
     else:
-        # "meu" = o número da própria pessoa (criado na primeira conexão)
-        if numero in ("", "meu"):
+        # "novo" = mais um número do Admin Master; "meu" = o da própria pessoa (criado na primeira conexão)
+        if acao == "conectar" and numero in ("novo", "", "meu") and conexoes.pode_adicionar(usuario):
+            ar = util.para_int(form.get("marca"))
+            marcas = {m["id"]: m["nome"] for m in _marcas_do_novo(db)}
+            if ar not in marcas:  # ex.: entrou em outra marca em outra aba, com esta tela aberta
+                avisar(request, "O número não foi adicionado: confira de qual marca ele é e tente de novo.", "erro")
+                return voltar("/whatsapp")
+            c = conexoes.adicionar(db, usuario, str(form.get("nome", "")), ar)
+            registrar_log(db, usuario, "whatsapp_adicionar", "whatsapp", None, f"{c.id}: {c.nome} ({marcas[ar]})",
+                          request)
+            feito = ("Número adicionado. O QR code aparece sozinho no cartão dele em cerca de 1 minuto (à noite e no "
+                     "fim de semana, até 5). Fique nesta tela e leia com o celular desse número.")
+        elif numero in ("", "meu"):
             c = conexoes.minha(db, usuario, criar=acao == "conectar")
         else:
             c = db.get(ConexaoWhatsApp, numero)
@@ -466,7 +493,7 @@ async def comando_whatsapp(request: Request, acao: str = Form(...), numero: str 
     if not whatsapp_leads.status(usar_cache=False).get("disponivel"):
         avisar(request, "Pedido guardado. Ele será feito quando o WhatsApp Leads voltar a responder.", "alerta")
     else:
-        avisar(request, f"{ACOES[acao]}: pedido enviado ao WhatsApp Leads. Leva alguns segundos.")
+        avisar(request, feito)
     return voltar("/whatsapp")
 
 
@@ -480,6 +507,7 @@ async def compartilhar(request: Request, numero: str = Form(...), usuario: Usuar
         return voltar("/whatsapp")
     form = await request.form()
     ids = sorted({int(i) for i in form.getlist("usuarios") if str(i).isdigit() and int(i) != c.dono_id})
+    ids = [i for i in ids if (p := db.get(Usuario, i)) and (p.master or conexoes.mesma_marca(p, c))]  # como na lista
     from .. import autorizacao
 
     if motivo := autorizacao.motivo_para_nao_compartilhar(db, usuario, c.dono_id, c.compartilhada_todos,

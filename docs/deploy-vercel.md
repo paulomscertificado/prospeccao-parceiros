@@ -156,7 +156,13 @@ A tela se atualiza de 3 em 3 s só com QR code ou pedido esperando o computador;
 administrador age.
 
 **Vários números** (`app/conexoes.py`, tabela `conexoes_whatsapp`): cada usuário conecta o próprio número (id
-`u<id do usuário>`; o da MS é `principal`). No WhatsApp Leads cada número é um conector (`whatsapp.Conexoes`,
+`u<id do usuário>`; o da MS é `principal`). O Admin Master adiciona quantos quiser, cada um de uma marca
+(`conexoes.adicionar`, 23/12/2026; id `u<id dele>-<código>`, sempre novo: o do número removido continua nas conversas
+guardadas e na campanha que o escolheu). `conexoes.dono_do_id` diz de quem é o id; `conexoes.numeros_para_disparar`, a
+ordem de uso; e `conexoes.em_uso`, qual dos dele a conversa nova e a conta da Minha fila usam: o que está enviando. A
+conversa nova dele abre por um número da marca do lead ou, sem lead, da marca da tela (fora das marcas, da MS), mesmo
+desconectado. A bolinha do menu e o botão de enviar (`conexoes.para_o_menu`) contam também os compartilhados com ele e,
+dentro de uma marca em que ele tem número, só os de lá. No WhatsApp Leads cada número é um conector (`whatsapp.Conexoes`,
 sessão em `dados/sessoes/<id>.db`; o principal continua em `dados/sessao_whatsapp.db`) com fila, pausa e limite
 diário próprios; só o principal dispara as automações/Atendente IA de lá (SAIR vale em todos). O status chega em
 `status.conexoes`; pedidos e envios levam `conexao`. A IA SDR envia pelo número do responsável pelo lead
@@ -168,15 +174,19 @@ de campanha saíram pelo principal em modo teste com um número de verdade conec
 produção (`config.PRODUCAO`) o envio espera e avisa como "ainda não conectou" (17/11/2026: 45 mensagens saíram
 simuladas pelo principal depois que o número de um administrador da AR MS caiu), fora de produção sai por ele); sem número, a fila espera e
 avisa a pessoa (1 vez por dia). Se o administrador fixou um número na campanha (`Campanha.conexao_id`, passo 4 ou página da
-campanha), ele vale para todos os WhatsApps dela (`conexoes.da_campanha`; desconectado = espera e avisa, não troca de número;
+campanha), ele vale para todos os WhatsApps dela (`conexoes.da_campanha`; desconectado = espera, não troca de número, e
+`campanhas._avisar_numero_escolhido` avisa cada pessoa que dispara por ele, 1 vez por dia;
 em modo teste = a página da campanha avisa em vermelho que as mensagens não chegam). Dono e administrador compartilham (`/whatsapp/compartilhar`: toda a equipe ou
 pessoas escolhidas). "Toda a equipe" é a equipe da marca (AR) do número, como no e-mail (revisão de 04/12/2026,
-`conexoes._mesma_marca`): as filas rodam sem o filtro da AR e, antes, os WhatsApps de campanha de quem é de outra marca
+`conexoes.mesma_marca`): as filas rodam sem o filtro da AR e, antes, os WhatsApps de campanha de quem é de outra marca
 e não tinha número saíam pelo principal da MS (e as respostas chegavam na MS); agora esperam e a pessoa é avisada para
 conectar o próprio número. Sem AR conta como a AR MS (o Admin Master dispara pela MS, como os leads e as campanhas
-dele). Compartilhar com uma pessoa pelo nome continua valendo. O número é sempre da marca da campanha ou do lead (sem os
-dois, da tarefa: `conexoes.marca_do_envio`; `do_envio` junta tudo), também o próprio da pessoa e o fixado na campanha: dentro de outra
-marca, o Admin Master só envia por um número dela compartilhado com ele pelo nome. Conversas filtram por número acessível.
+dele). Pelo nome, só com quem é da marca do número (e o Admin Master): a lista e a rota tiram os outros, que não
+veriam as conversas nem enviariam por ele (23/12/2026). O número é sempre da marca da campanha ou do lead (sem os
+dois, da tarefa: `conexoes.marca_do_envio`; `do_envio` junta tudo), também o próprio da pessoa e o fixado na campanha:
+dentro de outra marca, o Admin Master só envia por um número dela, que ele adicionou ou que compartilharam com ele pelo
+nome. O teste de uma campanha segue a mesma regra, e o da Renovação também, no número automático (o escolhido à mão no
+teste vale como está; 23/12/2026). Conversas filtram por número acessível.
 
 **Tela Conversas** (`rotas/conversas.py`, menu "Conversas"): a troca manda `desde_conversas` e o retorno traz
 `conversas` = todas as mensagens do WhatsApp Leads (qualquer contato, entrada e saída) depois desse id, de 300 em

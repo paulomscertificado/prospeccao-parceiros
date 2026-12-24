@@ -2477,7 +2477,7 @@ def enviar_teste(db, usuario: Usuario, cert_id: int, canal: str, destino: str, a
     numero, conta, imagem_email = "", None, None
     try:
         if canal == "whatsapp":
-            numero = numero_do_envio(db, remetente, conexao, teste=True)
+            numero = numero_do_envio(db, remetente, conexao, teste=True, ar=ar)
             c = db.get(conexoes.ConexaoWhatsApp, numero)
             feito["numero"], feito["modo_teste"] = (c.nome if c else numero), numero_em_modo_teste(numero)
         else:

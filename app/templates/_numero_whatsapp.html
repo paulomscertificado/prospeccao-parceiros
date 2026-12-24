@@ -3,7 +3,7 @@
   <div class="topo-numero">
     <div class="icone-numero" style="{{ 'background:var(--verde)' if n.principal }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2"/></svg></div>
     <div class="titulo"><b>{{ n.nome }}</b>
-      <span class="pequeno suave">{{ 'Seu número' if n.minha else 'De ' ~ (n.dono or '—') }}{% if n.compartilhada_todos %} · compartilhado com toda a equipe{% elif n.compartilhada_com %} · compartilhado com {{ n.compartilhada_com|length }} pessoa(s){% endif %}</span></div>
+      <span class="pequeno suave">{{ 'Seu número' if n.minha else 'De ' ~ (n.dono or '—') }}{% if n.marca %} · {{ n.marca }}{% endif %}{% if n.compartilhada_todos %} · compartilhado com toda a equipe{% elif n.compartilhada_com %} · compartilhado com {{ n.compartilhada_com|length }} pessoa(s){% endif %}</span></div>
     <span class="selo selo-estado">…</span>
   </div>
   <div class="pequeno"><span class="numero-tel"></span> <span class="limite suave"></span></div>
@@ -45,7 +45,7 @@
       <label class="marcar"><input type="checkbox" name="todos" {{ 'checked' if n.compartilhada_todos }}> <b>Toda a equipe</b> pode usar este número</label>
       <p class="pequeno suave" style="margin:6px 0 0">Ou escolha as pessoas:</p>
       <div class="lista-pessoas">
-        {% for p in equipe if p.nome != n.dono %}<label class="marcar"><input type="checkbox" name="usuarios" value="{{ p.id }}" {{ 'checked' if p.id in n.compartilhada_com }}> {{ p.nome }}</label>{% endfor %}
+        {% for p in equipe if p.nome != n.dono and p.ar in (none, n.ar) %}<label class="marcar"><input type="checkbox" name="usuarios" value="{{ p.id }}" {{ 'checked' if p.id in n.compartilhada_com }}> {{ p.nome }}</label>{% endfor %}
       </div>
       <p class="pequeno suave">Quem recebe o compartilhamento vê as conversas deste número e pode enviar por ele (e a IA SDR usa este número para os leads dessa pessoa quando ela não tiver número próprio).</p>
       <button class="btn btn-pequeno btn-primario">Salvar compartilhamento</button>

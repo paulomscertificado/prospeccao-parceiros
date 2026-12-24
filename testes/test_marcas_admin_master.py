@@ -49,8 +49,9 @@ def marcas(cliente):
     with sessao() as db:
         ar = dict(db.execute(select(Tenant.slug, Tenant.id)).all())
         gente = {}
+        vez = db.execute(select(func.count(Usuario.id))).scalar()  # outro arquivo cria estas pessoas de novo
         for chave, (nome, perfil, empresa) in pessoas.items():
-            u = Usuario(nome=nome, email=f"{chave}.dentro@exemplo.com.br", perfil=perfil, empresa_nome=empresa,
+            u = Usuario(nome=nome, email=f"{chave}.dentro{vez}@exemplo.com.br", perfil=perfil, empresa_nome=empresa,
                         senha_hash=resumir_senha(SENHA))
             db.add(u)
             db.flush()

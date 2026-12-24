@@ -194,6 +194,12 @@ let atual = {{ telefone_inicial|json }} || '';
 let numeroAtual = {{ numero_inicial|json }} || '';
 const NOMES_NUMEROS = Object.fromEntries({{ numeros|json }}.map(n => [n.id, n.nome]));
 const filtroNumero = () => (document.getElementById('numero') || {}).value || '';
+// a mensagem nova sai pelo número escolhido em cima da lista; sem escolha, pelo da última conversa aberta (o de um número
+// removido não envia: aí, pelo que a pessoa usa agora). Quem vê mais de um número lê por qual sai (23/12/2026)
+const MEUS_NUMEROS = {{ numeros|map(attribute='id')|list|json }}, NUMERO_EM_USO = {{ numero_em_uso|json }} || '';
+const numeroDaNova = () => filtroNumero() || (MEUS_NUMEROS.includes(numeroAtual) ? numeroAtual : NUMERO_EM_USO);
+const porOndeSai = () => (MEUS_NUMEROS.length > 1 ? 'Sai pelo ' + (NOMES_NUMEROS[numeroDaNova()] || numeroDaNova()) + ' · para' : 'Para')
+  + ' qualquer celular, com DDD';
 let modoNovo = false;
 let numeroRemovido = false;  // a conversa aberta é de um número removido do sistema: só o histórico (07/12/2026)
 let soNaoLidas = false;  // filtro "Não lidas" da lista
@@ -266,6 +272,7 @@ function mostrarSituacao(s) {
   else if (s.removido) a.style.display = 'none';  // o aviso do número removido fica em cima da conversa
   else if (s.sem_numero) { a.style.display = ''; a.innerHTML = 'Você ainda não tem número de WhatsApp. <a href="/whatsapp">Conecte o seu</a>.'; }
   else if (!s.conectado) { a.style.display = ''; a.innerHTML = 'Este número está desconectado: as mensagens saem quando conectar (menu <a href="/whatsapp">WhatsApp</a>).'; }
+  else if (s.teste && (atual || modoNovo || filtroNumero())) { a.style.display = ''; a.innerHTML = 'Este número está em <b>modo teste</b>: a mensagem não chega ao contato. Use outro número ou conecte este com o QR code (menu <a href="/whatsapp">WhatsApp</a>).'; }
   else a.style.display = 'none';
 }
 
@@ -276,12 +283,14 @@ function marcarAtiva() {
 
 async function carregarLista(forcar) {
   const busca = el('busca').value, numero = filtroNumero(), filtro = soNaoLidas ? '1' : '';
-  const chave = busca + '|' + numero + '|' + filtro;
+  const chave = busca + '|' + numero + '|' + filtro, saiPor = modoNovo ? numeroDaNova() : '';
   const marca = !forcar && chave === chaveLista ? marcaLista : '';
   let d;
   try { d = await (await fetch('/conversas/api/lista?busca=' + encodeURIComponent(busca) + '&numero=' + encodeURIComponent(numero)
-                               + (filtro ? '&nao_lidas=1' : '') + (marca ? '&marca=' + encodeURIComponent(marca) : ''))).json(); } catch (e) { return; }
-  mostrarSituacao(d.situacao);
+                               + (filtro ? '&nao_lidas=1' : '') + (saiPor ? '&sai_por=' + encodeURIComponent(saiPor) : '')
+                               + (marca ? '&marca=' + encodeURIComponent(marca) : ''))).json(); } catch (e) { return; }
+  // com uma conversa aberta, o aviso do alto é do número dela (carregarConversa); na nova, do número por onde ela sai
+  if (modoNovo ? saiPor === numeroDaNova() : !atual) mostrarSituacao(d.situacao);
   if (d.igual) return;  // nada mudou: a lista continua a mesma
   const contador = el('contador-conversas');  // o número vermelho do menu: abriu a conversa, ele baixa na hora
   if (contador && typeof d.nao_lidas_total === 'number') {
@@ -451,7 +460,7 @@ el('nova').addEventListener('click', () => {
   el('sem-conversa').style.display = 'none';
   el('area-conversa').style.display = 'flex';
   el('nova-campos').style.display = '';
-  el('c-nome').textContent = 'Nova mensagem'; el('c-telefone').textContent = 'Para qualquer celular, com DDD'; el('c-lead').innerHTML = '';
+  el('c-nome').textContent = 'Nova mensagem'; el('c-telefone').textContent = porOndeSai(); el('c-lead').innerHTML = '';
   el('c-avatar').textContent = '+'; el('c-avatar').style.background = 'var(--verde)';
   el('editar-nome').style.display = 'none'; fecharNome();
   el('c-optout').style.display = 'none'; el('c-outros').style.display = 'none';
@@ -459,6 +468,7 @@ el('nova').addEventListener('click', () => {
   el('novo-telefone').value = ''; el('novo-nome').value = '';
   el('novo-telefone').focus();
   marcarAtiva();
+  carregarLista();  // o aviso do alto passa a ser o do número por onde ela sai
 });
 
 // O 📎 (24/11/2026): o arquivo escolhido vai com o texto como legenda (até 15 MB)
@@ -498,7 +508,7 @@ async function enviar(ev) {
   const arquivo = el('arquivo').files[0];
   if (!texto && !arquivo) return;
   const dados = modoNovo ? { telefone: el('novo-telefone').value, nome: el('novo-nome').value, texto,
-                             numero: filtroNumero() || numeroAtual }
+                             numero: numeroDaNova() }
                          : { telefone: atual, texto, numero: numeroAtual };
   el('botao-enviar').disabled = true;
   try {
@@ -514,7 +524,11 @@ el('form-enviar').addEventListener('submit', enviar);
 el('texto').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) enviar(e); });
 el('texto').addEventListener('input', ajustarAltura);
 let espera; el('busca').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(carregarLista, 300); });
-if (el('numero')) el('numero').addEventListener('change', () => { if (filtroNumero()) numeroAtual = filtroNumero(); carregarLista(); });
+if (el('numero')) el('numero').addEventListener('change', () => {
+  if (filtroNumero()) numeroAtual = filtroNumero();
+  if (modoNovo) el('c-telefone').textContent = porOndeSai();
+  carregarLista();
+});
 document.querySelectorAll('.filtros-chat .chip').forEach(b => b.addEventListener('click', () => {
   soNaoLidas = b.dataset.filtro === 'nao_lidas';
   document.querySelectorAll('.filtros-chat .chip').forEach(x => x.classList.toggle('ativo', x === b));

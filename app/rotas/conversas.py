@@ -136,8 +136,15 @@ def _numeros(db: Session, usuario: Usuario, escolhido: str = "") -> list[str]:
     return [escolhido] if escolhido in ids else ids
 
 
-def _numero_padrao(db: Session, usuario: Usuario) -> str:
-    proprio = conexoes.minha(db, usuario)
+def _numero_padrao(db: Session, usuario: Usuario, chave: str = "", ar: int | None = None) -> str:
+    """O número da conversa nova. O Admin Master pode ter os de várias marcas: vale um da marca do lead deste contato
+    (`ar` = a da conversa de um número removido); sem lead, da marca da tela ou, fora delas, da MS, como nas campanhas."""
+    if ar is None and conexoes.pode_adicionar(usuario):
+        from .. import isolamento, marca
+
+        lead = sdr.lead_pelo_telefone(db, chave)
+        ar = (lead.tenant_id if lead else None) or isolamento.ar_da_sessao(db) or marca.ar_padrao(db)
+    proprio = conexoes.em_uso(db, usuario, ar=ar)
     if proprio:
         return proprio.id
     acessiveis = conexoes.acessiveis(db, usuario)
@@ -204,8 +211,9 @@ def _removidos_da_conversa(db: Session, usuario: Usuario, chave: str) -> list[st
 
 
 def _nome_do_removido(db: Session, numero: str) -> str:
-    """Como o número removido aparece na tela: "WhatsApp de <dono> (removido)" (o id é "u<id do dono>")."""
-    dono = db.get(Usuario, int(numero[1:])) if re.fullmatch(r"u\d+", numero or "") else None
+    """Como o número removido aparece na tela: "WhatsApp de <dono> (removido)" (o id diz o dono)."""
+    dono_id = conexoes.dono_do_id(numero)
+    dono = db.get(Usuario, dono_id) if dono_id else None
     return f"WhatsApp de {dono.nome} (removido)" if dono else "Número removido"
 
 
@@ -288,18 +296,20 @@ def tela_conversas(request: Request, telefone: str = "", numero: str = "",
     ids = [n["id"] for n in numeros] + _removidos_da_conversa(db, usuario, chave)
     # Sem o número (o "Ver conversa" das Oportunidades) ou com um que a pessoa não vê: abre pelo número em que a
     # conversa com o contato está (a mensagem mais recente); sem conversa, pelo número padrão
-    inicial = numero if numero in ids else (_numero_da_conversa(db, chave, ids) or _numero_padrao(db, usuario))
+    inicial = numero if numero in ids else (_numero_da_conversa(db, chave, ids) or _numero_padrao(db, usuario, chave))
     db.commit()
     return tela(request, "conversas.html", {"telefone_inicial": chave, "ponte": config.WHATSAPP_PONTE,
-                                            "numeros": numeros, "numero_inicial": inicial})
+                                            "numeros": numeros, "numero_inicial": inicial,
+                                            "numero_em_uso": _numero_padrao(db, usuario)})
 
 
 @rotas.get("/conversas/api/lista")
-def lista(busca: str = "", numero: str = "", marca: str = "", nao_lidas: str = "",
+def lista(busca: str = "", numero: str = "", marca: str = "", nao_lidas: str = "", sai_por: str = "",
           usuario: Usuario = Depends(exige("conversas.ver")), db: Session = Depends(obter_db)):
     _tela_vista(db)
     numeros = _numeros(db, usuario, numero)
-    situacao = _situacao(db, numero or _numero_padrao(db, usuario))
+    # o aviso do alto: o número escolhido em cima da lista ou, na mensagem nova, o número por onde ela sai (sai_por)
+    situacao = _situacao(db, numero or (sai_por if sai_por in numeros else _numero_padrao(db, usuario)))
     so_nao_lidas = nao_lidas == "1"  # filtro "Não lidas", como no WhatsApp (23/11/2026)
     # Nenhuma mensagem nova (de nenhum número), nada lido e nenhum nome mudado desde a última vez: a lista é a mesma e
     # não é refeita (é a consulta mais pesada da tela). O maior id vem do índice principal, sem passar pelas mensagens.
@@ -392,7 +402,7 @@ def _quando_curto(momento) -> str:
 def _situacao(db: Session, numero: str) -> dict:
     s = conexoes.situacao(numero) if numero else {"disponivel": True, "conectado": False}
     return {"disponivel": bool(s.get("disponivel")), "conectado": bool(s.get("conectado")), "erro": s.get("erro", ""),
-            "sem_numero": not numero}
+            "sem_numero": not numero, "teste": s.get("tipo") == "teste"}
 
 
 def _lead_da_conversa(db: Session, chave: str, numero: str):
@@ -409,7 +419,8 @@ def conversa(telefone: str, numero: str = "", marca: str = "", usuario: Usuario 
     removidos = _removidos_da_conversa(db, usuario, chave)  # só o histórico (07/12/2026)
     numeros = _numeros(db, usuario) + removidos
     # sem número (ou com um que a pessoa não vê): o da conversa com o contato, senão o padrão
-    numero = numero if numero in numeros else (_numero_da_conversa(db, chave, numeros) or _numero_padrao(db, usuario))
+    numero = numero if numero in numeros else (_numero_da_conversa(db, chave, numeros)
+                                               or _numero_padrao(db, usuario, chave))
     if not numero:
         return JSONResponse({"erro": "Você ainda não tem número de WhatsApp. Conecte em WhatsApp > Meu WhatsApp."},
                             status_code=403)
@@ -487,7 +498,8 @@ def conversa(telefone: str, numero: str = "", marca: str = "", usuario: Usuario 
         # número removido do sistema (07/12/2026): só o histórico; a tela avisa e leva ao número para responder
         "removido": removido,
         "nomes_removidos": {n: _nome_do_removido(db, n) for n in removidos},
-        "responder_pelo": _numero_padrao(db, usuario) if removido else "",
+        "responder_pelo": _numero_padrao(db, usuario, ar=db.execute(
+            select(MensagemWhatsApp.tenant_id).where(*da_conversa).limit(1)).scalar()) if removido else "",
         "situacao": situacao,
         "marca": atual,
     })
@@ -504,7 +516,7 @@ async def enviar(request: Request, usuario: Usuario = Depends(exige("conversas.e
         return JSONResponse({"erro": "Escreva a mensagem."}, status_code=400)
     if not config.WHATSAPP_PONTE:
         return JSONResponse({"erro": "Neste computador, use a tela Conversas do próprio WhatsApp Leads."}, status_code=400)
-    numero = str(dados.get("numero") or "") or _numero_padrao(db, usuario)
+    numero = str(dados.get("numero") or "") or _numero_padrao(db, usuario, chave)
     lead = _lead_da_conversa(db, chave, numero)
     if lead and lead.opt_out:
         return JSONResponse({"erro": "Este contato pediu para não receber mensagens (opt-out)."}, status_code=409)
@@ -610,7 +622,7 @@ async def enviar_arquivo(request: Request, usuario: Usuario = Depends(exige("con
         return JSONResponse({"erro": "Digite um celular com DDD, por exemplo (81) 99999-0000."}, status_code=400)
     if not config.WHATSAPP_PONTE:
         return JSONResponse({"erro": "Neste computador, use a tela Conversas do próprio WhatsApp Leads."}, status_code=400)
-    numero = str(form.get("numero") or "") or _numero_padrao(db, usuario)
+    numero = str(form.get("numero") or "") or _numero_padrao(db, usuario, chave)
     lead = _lead_da_conversa(db, chave, numero)
     if lead and lead.opt_out:
         return JSONResponse({"erro": "Este contato pediu para não receber mensagens (opt-out)."}, status_code=409)

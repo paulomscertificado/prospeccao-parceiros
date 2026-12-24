@@ -231,7 +231,7 @@ def tela(request: Request, nome: str, contexto: dict | None = None, status_code:
         from . import conexoes
 
         with FabricaSessao() as db:
-            wl = conexoes.para_o_menu(db, usuario)
+            wl = conexoes.para_o_menu(db, usuario, request.session.get("ar_entrada") if usuario.master else None)
             db.commit()
     from . import marca
     from .banco import FabricaSessao as _Fabrica

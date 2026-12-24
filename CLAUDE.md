@@ -74,7 +74,8 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - Fila de e-mail: um por vez (3 a 4 min), limites por hora, dia, domínio e campanha. Fila de WhatsApp: um por número a
   cada 8 a 12 min, limites por número (dia, hora, contatos frios) e 20 h entre dois envios do mesmo canal para a mesma
   empresa. WhatsApp com mais de 2 dias de atraso não sai sozinho.
-- Números de WhatsApp: cada pessoa tem o seu (ou usa um compartilhado). A Renovação pode sair pela API oficial da Meta.
+- Números de WhatsApp: cada pessoa tem o seu (ou usa um compartilhado); o Admin Master adiciona quantos quiser, cada um
+  de uma marca. A Renovação pode sair pela API oficial da Meta.
 - Vagas (`app/vagas.py`): ao aprovar, cada WhatsApp entra numa vaga do número (pelo ritmo, no horário de envio da
   marca). De hora em hora, os atrasados de dias anteriores e as horas lotadas vão para a próxima vaga.
 - Atrasado x Programado (Envios e Minha fila, `app/rotas/fila.py`): atrasado = passou mais de 30 min da hora marcada

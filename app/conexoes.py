@@ -1,18 +1,22 @@
 """Números de WhatsApp: cada usuário conecta o seu; o dono (ou o administrador) pode compartilhar.
 
 Os números ficam ligados no computador da MS (WhatsApp Leads, um "conector" por número, identificado por
-um id: "principal" = o número da MS; "u<id do usuário>" = o número daquele usuário). Aqui fica quem é o
-dono de cada número e com quem ele está compartilhado; a situação (conectado, QR code) vem pela ponte.
+um id: "principal" = o número da MS; "u<id do usuário>" = o número daquele usuário; "u<id do usuário>-<código>" = cada
+número que o Admin Master adicionou). Aqui fica quem é o dono de cada número e com quem ele está compartilhado; a
+situação (conectado, QR code) vem pela ponte.
 
 Regras:
 - cada pessoa usa o próprio número e os números compartilhados com ela; o administrador vê e controla todos;
+- só o Admin Master tem mais de um número: adiciona quantos quiser, cada um de uma marca (adicionar, 23/12/2026);
 - a IA SDR envia pelo número do responsável pelo lead (o próprio dele ou um compartilhado com ele);
   sem número conectado, o envio espera e a pessoa é avisada para conectar;
 - o que é de uma marca (AR) só sai por um número dela (marca_do_envio), seja quem for o responsável: o Admin Master
-  também faz campanhas dentro das marcas, e o número dele é da MS.
+  também faz campanhas dentro das marcas, e o número principal é da MS.
 """
 
 import json
+import re
+import secrets
 
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import aliased, object_session
@@ -33,6 +37,12 @@ class SemNumero(Exception):
 
 def id_do_usuario(usuario_id: int) -> str:
     return f"u{usuario_id}"
+
+
+def dono_do_id(id_conexao: str) -> int | None:
+    """De quem é o número, ou era, se foi removido: "u<id do dono>" ou "u<id do dono>-<código>" (adicionar)."""
+    achado = re.fullmatch(r"u(\d+)(?:-[0-9a-f]+)?", id_conexao or "")
+    return int(achado[1]) if achado else None
 
 
 def garantir_principal(db) -> ConexaoWhatsApp:
@@ -79,9 +89,13 @@ def pode_usar(usuario: Usuario, c: ConexaoWhatsApp) -> bool:
 
 def pode_ver_removido(usuario: Usuario, id_conexao: str) -> bool:
     """Ver o histórico de um número que saiu do sistema (WhatsApp > Remover o número): a conversa continua na cópia
-    (mensagens_whatsapp), só para ler. Veem quem cuidava dele: o dono (o id é "u<id do dono>") e o administrador. Com
-    quem ele estava compartilhado não fica guardado depois de removido (07/12/2026)."""
-    return id_conexao == id_do_usuario(usuario.id) or autorizacao.pode(usuario, "whatsapp.gerenciar_todos")
+    (mensagens_whatsapp), só para ler. Veem quem cuidava dele: o dono (dono_do_id) e o administrador. Com quem ele
+    estava compartilhado não fica guardado depois de removido (07/12/2026)."""
+    return dono_do_id(id_conexao) == usuario.id or autorizacao.pode(usuario, "whatsapp.gerenciar_todos")
+
+
+def _dele(quem: Usuario, c: ConexaoWhatsApp) -> bool:
+    return c.dono_id == quem.id or c.id == id_do_usuario(quem.id)
 
 
 def pode_disparar(quem: Usuario, c: ConexaoWhatsApp, ar: int | None = None) -> bool:
@@ -93,8 +107,8 @@ def pode_disparar(quem: Usuario, c: ConexaoWhatsApp, ar: int | None = None) -> b
     filas rodam sem o filtro da AR e, sem isso, os WhatsApps de campanha de outra marca saíam pelo número da MS (e as
     respostas chegavam na MS). Revisão de 04/12/2026.
     `ar` = a marca do envio (marca_do_envio): o número tem de ser dela, mesmo o próprio da pessoa (22/12/2026)."""
-    return da_marca(c, ar) and (c.dono_id == quem.id or c.id == id_do_usuario(quem.id)
-                                or (c.compartilhada_todos and _mesma_marca(quem, c)) or quem.id in compartilhada_com(c))
+    return da_marca(c, ar) and (_dele(quem, c) or (c.compartilhada_todos and mesma_marca(quem, c))
+                                or quem.id in compartilhada_com(c))
 
 
 def da_marca(c: ConexaoWhatsApp, ar: int | None) -> bool:
@@ -102,7 +116,7 @@ def da_marca(c: ConexaoWhatsApp, ar: int | None) -> bool:
     return ar is None or c.tenant_id == ar or (c.tenant_id is None and ar == _ms(c))
 
 
-def _mesma_marca(quem: Usuario, c: ConexaoWhatsApp) -> bool:
+def mesma_marca(quem: Usuario, c: ConexaoWhatsApp) -> bool:
     """O número e a pessoa são da mesma marca (AR). Sem AR conta como a AR MS: o Admin Master dispara pela MS (os leads
     e as campanhas dele são da AR MS, ars.PADRAO) e o número sem AR é de antes das marcas."""
     if c.tenant_id == quem.tenant_id:
@@ -158,11 +172,47 @@ def marcar_respondidas(db, conversas: set[tuple[str, str]] | None = None) -> int
 
 
 def minha(db, usuario: Usuario, criar: bool = False) -> ConexaoWhatsApp | None:
-    c = db.get(ConexaoWhatsApp, id_do_usuario(usuario.id))
+    """O número da própria pessoa; o do Admin Master, que pode ter vários, é o primeiro que ele adicionou."""
+    c = db.get(ConexaoWhatsApp, id_do_usuario(usuario.id)) or next(
+        (c for c in todas(db) if c.dono_id == usuario.id and c.id != PRINCIPAL), None)
     if c is None and criar:
         c = ConexaoWhatsApp(id=id_do_usuario(usuario.id), nome=f"WhatsApp de {usuario.nome}", dono_id=usuario.id)
         db.add(c)
         db.flush()
+    return c
+
+
+def _enviando(numeros: list[ConexaoWhatsApp], base: dict) -> ConexaoWhatsApp | None:
+    """O primeiro que envia de verdade: conectado e fora do modo teste."""
+    return next((c for c in numeros if situacao(c.id, base).get("conectado") and not em_modo_teste(c.id, base)), None)
+
+
+def em_uso(db, usuario: Usuario, base: dict | None = None, ar: int | None = None) -> ConexaoWhatsApp | None:
+    """O número próprio que as telas usam (bolinha do menu, botão de enviar, conversa nova, conta da Minha fila). O
+    Admin Master pode ter vários: é aquele por onde os envios dele saem (para_enviar), o primeiro conectado de verdade;
+    sem nenhum, o primeiro que ele adicionou. `ar` = a marca do contato: só os que são dela, mesmo desconectados (a
+    mensagem espera, em vez de sair pelo de outra marca); se ele não tem nenhum lá, valem todos."""
+    proprio = minha(db, usuario)
+    if proprio is None or not pode_adicionar(usuario):
+        return proprio
+    dele = [c for c in numeros_para_disparar(db, usuario) if _dele(usuario, c)]
+    dele = [c for c in dele if da_marca(c, ar)] or dele
+    return _enviando(dele, base if base is not None else whatsapp_leads.status()) or dele[0]
+
+
+def pode_adicionar(usuario: Usuario) -> bool:
+    """Ter mais de um número: só o Admin Master (pedido da Maria em 23/12/2026, "adicionar os números que eu quiser").
+    Dono do principal, ele não tinha nem o botão de conectar um. As outras pessoas têm o delas (minha)."""
+    return autorizacao.e_master(usuario)
+
+
+def adicionar(db, usuario: Usuario, nome: str, ar: int) -> ConexaoWhatsApp:
+    """Mais um número do Admin Master, da marca `ar`. O id é sempre um novo: o do número removido continua nas conversas
+    guardadas e na campanha que o escolheu, e outro número não pode herdar."""
+    c = ConexaoWhatsApp(id=f"{id_do_usuario(usuario.id)}-{secrets.token_hex(4)}", dono_id=usuario.id, tenant_id=ar,
+                        nome=(" ".join(nome.split()) or f"WhatsApp de {usuario.nome}")[:120])
+    db.add(c)
+    db.flush()
     return c
 
 
@@ -229,10 +279,17 @@ def em_modo_teste(id_conexao: str, base: dict | None = None) -> bool:
     return situacao(id_conexao, base).get("tipo") == "teste"
 
 
+def numeros_para_disparar(db, quem: Usuario, ar: int | None = None) -> list[ConexaoWhatsApp]:
+    """Os números por onde os disparos de `quem` podem sair (pode_disparar), na ordem de uso: os dele, o principal e os
+    compartilhados com ele; entre iguais, o mais antigo (a ordem de `todas`)."""
+    return sorted((c for c in todas(db) if pode_disparar(quem, c, ar)),
+                  key=lambda c: (c.id == PRINCIPAL or not _dele(quem, c), c.id != PRINCIPAL))
+
+
 def para_enviar(db, quem: Usuario | None, ar: int | None = None) -> str:
     """Número por onde sai o envio de `quem`: o próprio, se conectado; senão um compartilhado com ele e conectado
-    (nunca o de outra pessoa sem compartilhar, nem para o administrador: pode_disparar). `ar` = a marca do envio
-    (marca_do_envio): só vale um número dela; sem nenhum, o envio espera.
+    (nunca o de outra pessoa sem compartilhar, nem para o administrador), na ordem de numeros_para_disparar. `ar` = a
+    marca do envio (marca_do_envio): só vale um número dela; sem nenhum, o envio espera.
     Sempre um número DE VERDADE antes de um em MODO TESTE (que só simula: em 11 e 12/11/2026, 14 mensagens de campanha
     saíram pelo principal em modo teste e não chegaram, com um número de verdade conectado). Só com números em modo
     teste: no sistema de verdade (config.PRODUCAO) o envio ESPERA e avisa (em 17/11/2026 o número do Paulo Lucas caiu às
@@ -243,12 +300,8 @@ def para_enviar(db, quem: Usuario | None, ar: int | None = None) -> str:
     base = whatsapp_leads.status()
     if not base.get("disponivel"):
         raise SemNumero(base.get("erro") or "O WhatsApp Leads não está respondendo.")
-    proprio = minha(db, quem)
-    if proprio is not None and not da_marca(proprio, ar):
-        proprio = None
-    outros = sorted((c for c in todas(db) if c.id != (proprio.id if proprio else "") and pode_disparar(quem, c, ar)),
-                    key=lambda c: (c.id != PRINCIPAL, c.criado_em))
-    conectados = [c for c in ([proprio] if proprio else []) + outros if situacao(c.id, base).get("conectado")]
+    numeros = numeros_para_disparar(db, quem, ar)
+    conectados = [c for c in numeros if situacao(c.id, base).get("conectado")]
     escolhido = next((c for c in conectados if not em_modo_teste(c.id, base)), None)
     if escolhido is None and conectados:
         if config.PRODUCAO:
@@ -261,12 +314,15 @@ def para_enviar(db, quem: Usuario | None, ar: int | None = None) -> str:
     if escolhido is not None:
         return escolhido.id
     de_fora = marca_de_fora(db, quem, ar)
-    if de_fora:  # o número da pessoa é de outra marca. "ainda não conectou" também aqui: a fila espera e avisa
+    if de_fora and not any(_dele(quem, c) for c in numeros):
+        # nenhum número da pessoa é desta marca. "ainda não conectou" também aqui: a fila espera e avisa
+        falta = (f"o compartilhado com {quem.nome} ({numeros[0].nome}) não está conectado agora" if numeros else
+                 f"falta {quem.nome} adicionar um número {de_fora} ou receber um compartilhado")
         raise SemNumero(f"{quem.nome} ainda não conectou um WhatsApp {de_fora}, e o envio de uma marca só sai por um "
-                        f"número dela. Compartilhe um número {de_fora} com {quem.nome} (tela WhatsApp) ou passe a "
-                        f"campanha para uma pessoa {de_fora}.")
-    raise SemNumero(f"{quem.nome} ainda não conectou o WhatsApp. Conecte em WhatsApp > Meu WhatsApp para enviar "
-                    "(ou peça ao administrador para compartilhar um número).")
+                        f"número dela: {falta} (tela WhatsApp). Se a campanha é de {quem.nome}, também dá para passar "
+                        f"para uma pessoa {de_fora}.")
+    raise SemNumero(f"{quem.nome} ainda não conectou o WhatsApp {de_fora}".rstrip() + ". Conecte em WhatsApp > Meu "
+                    "WhatsApp para enviar (ou peça ao administrador para compartilhar um número).")
 
 
 def da_campanha(db, campanha: Campanha | None, quem: Usuario | None = None) -> str:
@@ -295,11 +351,15 @@ def do_envio(db, lead: Lead | None = None, usuario: Usuario | None = None, taref
     return da_campanha(db, camp, quem) or para_enviar(db, quem, marca_do_envio(db, lead, tarefa))
 
 
-def para_o_menu(db, usuario: Usuario) -> dict:
-    """Bolinha do item WhatsApp do menu: o número da própria pessoa (ou o primeiro que ela pode usar)."""
+def para_o_menu(db, usuario: Usuario, ar: int | None = None) -> dict:
+    """Bolinha do item WhatsApp do menu, que também decide o botão de enviar: o número da própria pessoa (ou o primeiro
+    que ela pode usar). O do Admin Master é aquele por onde os envios dele saem (para_enviar), também um compartilhado
+    com ele, na marca em que ele entrou (`ar`) ou, fora delas, em qualquer uma; se ele não tem nenhum lá, o de sempre
+    (o envio ainda pode sair pelo do responsável do lead)."""
     base = whatsapp_leads.status()
-    proprio = minha(db, usuario)
-    alvo = proprio or next(iter(acessiveis(db, usuario)), None)
+    dele = numeros_para_disparar(db, usuario, ar) if pode_adicionar(usuario) else []
+    alvo = (_enviando(dele, base) or next(iter(dele), None) or em_uso(db, usuario, base)
+            or next(iter(acessiveis(db, usuario)), None))
     if alvo is None:
         return {"disponivel": base.get("disponivel", False), "conectado": False, "estado_codigo": "sem_numero"}
     return situacao(alvo.id, base)

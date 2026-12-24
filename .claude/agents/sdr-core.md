@@ -220,7 +220,7 @@ do SDR Core, no site. Quem cadastra e envia é a pessoa:
 - **Por onde sai:** a campanha fala em nome da marca e só sai por um número de WhatsApp e um e-mail dela, os do dono da
   campanha. O Admin Master, dentro de uma marca, escolhe de qual pessoa de lá é a campanha quando a cria. A que já está no
   nome dele espera até ele passá-la para uma pessoa da marca, no quadro "Passar esta campanha para uma pessoa" da página
-  dela (ou até alguém da marca compartilhar com ele o número e o e-mail).
+  dela (ou até ele ter um número e um e-mail da marca, dele ou compartilhados com ele).
 - **Empresas novas:** a busca automática, os estados, quem assina, a arte e os textos são de cada marca, em Prospecção >
   Empresas novas. A marca que ainda não configurou está com a busca automática desligada: a pessoa liga lá ou usa o
   "Buscar agora". Os créditos da busca são os mesmos para todas as marcas.

@@ -46,7 +46,8 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
 - Campanhas e buscas começam em **até 1 minuto** depois do clique (a tela mostra "Na fila").
 - Menu **Conversas**: todas as conversas do número conectado (lista à esquerda, conversa à direita), com
   busca por nome ou telefone. Escreva e aperte **Enter** para responder. **+ Nova mensagem** manda para qualquer
-  celular (digite com DDD). Sai na hora pelo número da MS; quem pediu SAIR não recebe.
+  celular (digite com DDD). Sai na hora pelo número que a tela mostra (para trocar, escolha outro em cima da lista);
+  quem pediu SAIR não recebe.
   O celular aparece sempre com o 9 na frente, mesmo quando o WhatsApp entrega o número antigo sem ele; a busca
   acha o contato digitando o número com ou sem o 9.
   A tela se atualiza sozinha enquanto está aberta: mensagem nova aparece em até uns 15 segundos. Para gastar pouco
@@ -469,8 +470,9 @@ preço nem comissão e não fecha parceria.
    4 WhatsApps e 4 e-mails, então cabem por dia as vagas do dia divididas por 4. Exemplo: um número de verdade
    (64 WhatsApps por dia) e o e-mail da marca (80 por dia) dão 64 ÷ 4 = 16 e 80 ÷ 4 = 20; vale o menor: **16 empresas
    novas por dia**, 80 por semana. Clique em **Ver a conta** para ver:
-   - os números e as contas de e-mail que contam e quem dispara por cada um (número em modo teste ou desconectado não
-     conta; cada número de verdade a mais soma mais empresas por dia);
+   - os números e as contas de e-mail que contam e quem dispara por cada um (número em modo teste, desconectado ou por
+     onde ninguém dispara não conta; cada número que conta soma mais empresas por dia). O segundo número do Admin Master
+     passa a contar quando ele o escolhe numa campanha dele ou o compartilha com quem não tem número;
    - a mesma conta com cadências de 2, 3 e 5 toques;
    - quantas campanhas precisam estar em andamento para usar tudo: não há limite de campanhas, mas cada uma manda até
      60 mensagens por dia (WhatsApp e e-mail somados);
@@ -604,7 +606,7 @@ fica registrado em **Fila de envios**.
 **Número que dispara (só administrador):** no passo 4 da campanha (ou depois, na página da campanha), o
 administrador escolhe **"WhatsApp que vai disparar"**. Em "Automático", cada mensagem sai pelo número do responsável
 pelo lead. Escolhendo um número, todas as mensagens de WhatsApp da campanha saem por ele (se ele estiver
-desconectado, as mensagens esperam e o sistema avisa).
+desconectado, as mensagens esperam e o sininho avisa o responsável pela campanha).
 
 **WhatsApp:** o seu número precisa estar conectado na tela **WhatsApp** (o WhatsApp Leads roda no servidor, sempre
 ligado). Na Agenda e na ficha do lead aparece o botão **Enviar pelo WhatsApp conectado** (sai pelo seu número, com
@@ -968,8 +970,8 @@ responsável"**. Clique em **"Passar para ... e corrigir as assinaturas"**: as e
 campanha e o nome na assinatura das mensagens que ainda vão sair é trocado.
 
 **Cada marca só envia pelo que é dela (desde 23/12/2026).** A campanha fala em nome da marca em que foi feita e só sai
-por um número de WhatsApp e um e-mail **dessa marca**, seja quem for o dono da campanha. O número e o e-mail do admin
-master são da MS. Por isso, quando ele cria uma campanha dentro do Grupo Certy (Painel master > **Entrar na AR**), a tela
+por um número de WhatsApp e um e-mail **dessa marca**, seja quem for o dono da campanha. O admin master conta como uma
+pessoa da MS. Por isso, quando ele cria uma campanha dentro do Grupo Certy (Painel master > **Entrar na AR**), a tela
 pergunta **de quem é a campanha** e mostra as pessoas do Grupo Certy que criam campanhas. A campanha já nasce no nome da
 pessoa escolhida: ela assina as mensagens, que saem pelo WhatsApp e pelo e-mail dela. A pergunta aparece:
 - na **Nova campanha** e no **Corrigir e montar de novo**, numa tela antes dos passos (para trocar, clique em **Escolher
@@ -978,13 +980,16 @@ pessoa escolhida: ela assina as mensagens, que saem pelo WhatsApp e pelo e-mail 
 - nas **Empresas novas** (**Buscar agora** e a lista de uma busca), se o passo 4 está sem dono;
 - no **Iniciar cadência** de **Leads** e da ficha do lead, e no resultado da **Prospecção**.
 
-A campanha que já está no nome do admin master espera até ter por onde sair. Há dois jeitos de resolver:
+A campanha que já está no nome do admin master espera até ter por onde sair. Há três jeitos de resolver:
 - **Passar a campanha para uma pessoa da marca (o mais simples):** na página da campanha aparece o quadro **"Passar
   esta campanha para uma pessoa do Grupo Certy"**. Escolha a pessoa e clique em **Passar a campanha**. O nome dela entra
   nas mensagens que ainda vão sair, e tudo sai pelo WhatsApp e pelo e-mail dela. As empresas que estavam com o admin
   master vão junto; as que já estavam com outra pessoa da equipe continuam com ela.
 - **Compartilhar com o admin master:** uma pessoa do Grupo Certy compartilha com ele, pelo nome, o número (tela
   WhatsApp) e o e-mail (Contas de e-mail). A campanha continua no nome dele e sai por ali.
+- **Ter um número e um e-mail da marca:** o admin master adiciona um número do Grupo Certy em **WhatsApp > Meu
+  WhatsApp** (quadro **Adicionar número**) e cadastra um e-mail dentro da marca (**Contas de e-mail**). A campanha
+  continua no nome dele e sai por ali.
 
 Enquanto nada disso é feito, os envios esperam, o sininho do admin master diz o que falta, e os quadros de vagas mostram
 "Quem envia ainda não tem número de WhatsApp do Grupo Certy". Vale também para a Renovação e para a mensagem mandada pela
@@ -1342,9 +1347,19 @@ próprio número e dos números compartilhados com ele (o histórico de um núme
 pessoas. O dono do número, o administrador e o gestor escolhem com quem compartilhar; só o dono e o administrador
 conectam, pausam ou desligam. Quem não é o dono não pode se incluir, não pode liberar para toda a equipe e não mexe no
 número (ou no e-mail) de um administrador: isso só o dono ou o admin master. **"Toda a equipe" vale só para a equipe
-da mesma marca do número**, como no e-mail (revisão de 04/12/2026): quem é de outra marca precisa conectar o próprio
-número ou receber um compartilhado pelo nome; até lá, os WhatsApps de campanha dele esperam e ele recebe o aviso.
+da mesma marca do número**, como no e-mail (revisão de 04/12/2026), e a lista de pessoas só mostra quem é dela: quem é
+de outra marca precisa conectar o próprio número ou receber um da marca dele; até lá, os WhatsApps de campanha dele
+esperam e ele recebe o aviso.
 O que é de uma marca só sai por um número e um e-mail dela (veja "Quem assina e envia a campanha").
+
+**O Admin Master adiciona quantos números quiser** (pedido de 23/12/2026; as outras pessoas têm um cada): em **Meu
+WhatsApp**, no quadro **Adicionar número**, ele dá um nome, escolhe de qual marca é o número (dentro de uma marca, é
+dela) e clica em **Conectar com QR code**. Não ligue o mesmo WhatsApp em dois cartões: ele mandaria até o dobro, com
+mais risco de bloqueio, e uma marca veria as conversas da outra. Os envios do Admin Master saem pelo primeiro número
+adicionado que estiver conectado (modo teste não conta), da marca do envio; o principal só entra se nenhum estiver, e os
+compartilhados com ele vêm depois. Na campanha dele dá para escolher outro. Os administradores da marca também veem e
+cuidam do número e das conversas dele, e o resto da equipe só o usa se for compartilhado. Ao remover um número, as
+conversas dele continuam guardadas, só para ler, e não passam para o próximo que for adicionado.
 
 **Cada pessoa com o seu e-mail:** em **Contas de e-mail** (Configurações > Comunicação, ou o item **E-mail** do grupo
 Operação do menu para quem não vê as Configurações), cada um pode cadastrar o próprio e-mail @mscertificados.com.br
@@ -1398,11 +1413,11 @@ permissão, a conta para de enviar na hora.
 | Arquivar ou excluir uma campanha | Na lista de campanhas (ou dentro da campanha): **Arquivar** tira da lista (veja em "Arquivadas"); **Excluir** apaga a campanha e cancela o que estava programado. As empresas continuam em Leads. Cada pessoa vê e mexe só nas próprias campanhas (administrador e gestor veem todas) |
 | Não vejo as campanhas da equipe | A lista abre em **Só as minhas**. Clique em **Todas** e escolha **Toda a equipe** no seletor à direita (ou clique em **Ver as campanhas da equipe**, que aparece quando a lista está vazia). As arquivadas ficam em **Arquivadas**, e as da Renovação, na tela **Renovação**. Cada usuário vê só as campanhas da própria marca, e o vendedor só as dele |
 | Onde envio os WhatsApps da campanha? | Dentro da campanha aprovada, em **WhatsApp de hoje**: um botão por mensagem, sai pelo seu número |
-| "... ainda não conectou um WhatsApp do Grupo Certy" ou "... não tem um e-mail do Grupo Certy" (admin master) | A campanha ou o lead é dessa marca, e o que é de uma marca só sai por um número e um e-mail dela. Na página da campanha, use **Passar esta campanha para uma pessoa do Grupo Certy**, ou peça para alguém de lá compartilhar o número e o e-mail com você |
+| "... ainda não conectou um WhatsApp do Grupo Certy" ou "... não tem um e-mail do Grupo Certy" (admin master) | A campanha ou o lead é dessa marca, e o que é de uma marca só sai por um número e um e-mail dela. Na página da campanha, use **Passar esta campanha para uma pessoa do Grupo Certy**. Ou tenha os dois: adicione um número dessa marca em **WhatsApp > Meu WhatsApp** e cadastre um e-mail dentro dela, ou peça para alguém de lá compartilhar os dela com você |
 | "Escolha de quem é a campanha: uma pessoa do Grupo Certy" (admin master) | Você está fazendo uma campanha dessa marca, e ela sai pelo WhatsApp e pelo e-mail de uma pessoa de lá. Escolha a pessoa em **De quem é a campanha** e clique de novo. Lista vazia: cadastre alguém da marca em Configurações > Usuários |
 | "Nada foi mudado: esta tela tinha sido aberta em outra marca" (Empresas novas, Renovação e Configurações > Geral, admin master) | A sua entrada na marca acabou (2 horas) ou foi trocada em outra aba, e a tela ainda era a de antes. Nada foi gravado, importado, buscado nem enviado. Confira de qual marca é a tela agora e faça de novo. Em Configurações > LGPD e dados o aviso é "Nada foi anonimizado", pelo mesmo motivo |
 | "Escolha quem é o dono das campanhas diárias" (Empresas novas) | A busca automática está ligada, mas ninguém da marca foi escolhido para assinar. Escolha a pessoa no passo 4 e clique em **Salvar configuração** |
-| Como testo uma campanha antes de aprovar? | Na campanha, cartão **Testar antes de aprovar**: escolha a campanha e o canal (WhatsApp ou e-mail); as mensagens chegam no SEU e-mail/WhatsApp com "[TESTE]". Nenhum lead recebe nada e não conta nos limites |
+| Como testo uma campanha antes de aprovar? | Na campanha, cartão **Testar antes de aprovar**: escolha a campanha e o canal (WhatsApp ou e-mail); as mensagens chegam no SEU e-mail/WhatsApp com "[TESTE]" (o WhatsApp sai pelo número escolhido na campanha ou por um seu, da marca dela). Nenhum lead recebe nada e não conta nos limites |
 | Testei e o e-mail chegou só em texto. O HTML não funciona? | Funciona: o **1º e-mail** sai só em texto (com a arte "do 2º toque em diante" e com o e-mail com a marca). No teste, escolha **Todos os 4 toques**: o 1º chega em texto e os outros com a arte. A tela do teste avisa isso. Se a campanha foi criada com o **Visual** em "Só texto (sem visual)", nenhum e-mail leva a arte (só o e-mail com a marca, se estiver ligado) |
 | A campanha tem empresas sem WhatsApp. O que faço? | Empresas que só têm telefone fixo entram na campanha também. No cartão **Pesquisar WhatsApp** da campanha, clique em Google/Instagram, ache o número e salve: as mensagens passam a ir para ele |
 | A campanha tem mensagem de WhatsApp e de e-mail? | Sim. Cada toque tem os dois modelos lado a lado. Se achar o e-mail (ou o WhatsApp) da empresa, clique em **Enviar este toque por e-mail/WhatsApp** |

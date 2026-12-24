@@ -106,3 +106,21 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
     verdade até esse dia foi de 11 telas no mesmo segundo;
   - os testes passaram a recusar o texto maior que a coluna, como o PostgreSQL: foi por aceitarem que o primeiro defeito
     não aparecia neles.
+- 23/12/2026, a pedido de `<responsável>` ("coloque a opção para mim também, para adicionar os números que eu quiser"):
+  o Admin Master adiciona quantos números de WhatsApp quiser, no quadro "Adicionar número" de Meu WhatsApp (nome, marca
+  e QR code). Dono do número principal, ele não via nem o botão de conectar um:
+  - os envios dele saem pelo primeiro número adicionado que estiver conectado, da marca do envio; o principal só entra
+    se nenhum estiver, e os compartilhados com ele vêm depois. A bolinha do menu, a tela Conversas ao abrir e a Minha
+    fila seguem o que está enviando. Quando a campanha dele espera um número, o aviso diz se falta adicionar ou só
+    conectar;
+  - a conversa nova dele abre por um número da marca do lead ou, sem lead, da marca da tela (fora das marcas, da MS), e
+    não pelo de outra marca;
+  - fora das marcas, cada cartão da tela WhatsApp diz de qual marca é o número;
+  - o id de um número removido não volta em outro: a conversa e a campanha que o escolheu não passam para o próximo, e
+    as vagas dela contam no número por onde ela passa a sair;
+  - as outras pessoas continuam com um número cada;
+  - junto, porque agora há mais números: em Conversas, "+ Nova mensagem" diz por qual número a mensagem sai, e a tela
+    avisa quando ele está em modo teste; o teste de uma campanha e o automático da Renovação saem por um número da marca
+    dela (de fora das marcas, saíam pelo primeiro de quem testa); o número escolhido numa campanha, desconectado, segura
+    só essa campanha (com "WhatsApp Leads" ou "desligado" no nome, parava a fila de todas) e avisa quem dispara; o número
+    só é compartilhado com quem é da marca dele; e "Quanto cabe por dia" não conta o número por onde ninguém dispara.

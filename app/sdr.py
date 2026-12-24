@@ -979,8 +979,11 @@ def origem_do_contato(db, lead: Lead, enviada: Mensagem | None, op: Oportunidade
         if canal == "whatsapp" and enviada.conexao.startswith("oficial:"):
             saiu_por = "WhatsApp oficial (API da Meta)"
         elif canal == "whatsapp":
-            conexao = db.get(ConexaoWhatsApp, enviada.conexao)
-            saiu_por = conexao.nome if conexao and conexao.nome else enviada.conexao
+            conexao = db.get(ConexaoWhatsApp, enviada.conexao)  # (dentro de uma marca, só acha os dela)
+            existe = conexao or db.execute(select(ConexaoWhatsApp.id).where(ConexaoWhatsApp.id == enviada.conexao)
+                                           .execution_options(sem_filtro_de_ar=True)).scalar()
+            saiu_por = (conexao.nome if conexao and conexao.nome
+                        else "um número de outra marca" if existe else "um número removido")
         else:
             saiu_por = enviada.conexao.split(":", 1)[-1]  # conta de e-mail ("u3:fulano@..." → "fulano@...")
     return {

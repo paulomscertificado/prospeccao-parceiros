@@ -211,7 +211,7 @@ de uma marca viram um aviso de problema com o nome dela (`alertas.da_marca`). S�
 
 **Número e e-mail de "Toda a equipe" são da marca:** a conta de e-mail compartilhada com toda a equipe só vale para a
 mesma AR (`contas_email.compartilhadas_para_disparo`) e, desde a revisão de 04/12/2026, o número de WhatsApp também
-(`conexoes.pode_disparar` → `_mesma_marca`; sem AR conta como a AR MS, a do Admin Master). Antes, como as filas rodam
+(`conexoes.pode_disparar` → `mesma_marca`; sem AR conta como a AR MS, a do Admin Master). Antes, como as filas rodam
 sem o filtro da AR, o WhatsApp de campanha de uma pessoa de outra marca sem número conectado saía pelo número principal
 da MS. Agora o toque espera e a pessoa recebe o aviso para conectar o próprio número (ou para alguém compartilhar um
 com ela pelo nome). Testes: `testes/test_revisao_sdr_a1.py`.
@@ -222,7 +222,8 @@ sem lead, a da tarefa (`conexoes.marca_do_envio`), seja quem for o responsável.
 (`marca.aplicar(..., ar)`): nas filas, na Minha fila, na Agenda, na ficha do lead, na Renovação e nas contas de vagas e de
 capacidade. O Admin Master é da MS: para enviar por outra marca, precisa de um número e de uma conta dela compartilhados
 com ele pelo nome, ou cadastrados por ele dentro dela (o que ele cadastra numa marca é dela: `contas_email.minha(..., ar)`
-acha a conta de cada uma, e o domínio pedido e o nome que o lead vê são os da marca). Sem isso o envio espera, o sininho
+acha a conta de cada uma, e o domínio pedido e o nome que o lead vê são os da marca; o número ele também adiciona de
+fora das marcas, dizendo de qual é: `conexoes.adicionar`). Sem isso o envio espera, o sininho
 diz o que falta (um aviso por dia e por marca) e a página da campanha oferece passá-la para uma pessoa da marca
 (`campanhas.passar_para`, `POST /campanhas/{id}/passar-campanha`): essa pessoa assina o que falta sair, e as empresas que
 estavam com o dono de antes vão junto, com a reserva.

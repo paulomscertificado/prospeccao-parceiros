@@ -287,7 +287,7 @@ class ImagemOficial(DaAR, Base):
 class ConexaoWhatsApp(DaAR, Base):
     """Um número de WhatsApp ligado no computador da MS: o principal ou o de um usuário. Ver app/conexoes.py."""
     __tablename__ = "conexoes_whatsapp"
-    id: Mapped[str] = mapped_column(String(40), primary_key=True)  # "principal" ou "u<id do usuário>"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)  # "principal" ou o do dono (conexoes.dono_do_id)
     nome: Mapped[str] = mapped_column(String(120), default="")
     dono_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     compartilhada_todos: Mapped[bool] = mapped_column(Boolean, default=False)

@@ -170,7 +170,8 @@ todos" e o "compartilhar de todos" viraram `email.gerenciar_todas`/`email.compar
 `whatsapp.gerenciar_todos`/`whatsapp.compartilhar_todos`. As regras de envio do WhatsApp Leads (pausas, limite por dia,
 horário e palavras de SAIR; `whatsapp.regras`) são uma só para os números de todas as marcas: só o Admin Master muda;
 os outros administradores veem as regras sem poder mudar (`rotas/whatsapp.comando_whatsapp`; até a revisão de
-04/12/2026 o administrador de qualquer marca mudava). `campanhas.whatsapp_sozinho` (só admin) liga o WhatsApp
+04/12/2026 o administrador de qualquer marca mudava). Ter mais de um número também é só dele (`conexoes.pode_adicionar`,
+23/12/2026). `campanhas.whatsapp_sozinho` (só admin) liga o WhatsApp
 que sai sozinho depois da aprovação numa campanha de parceiros. `email.outro_dominio` (admin e gestor) libera cadastrar o
 próprio e-mail em outro domínio/servidor (ver `docs/configuracao.md`); é conferida a cada envio.
 

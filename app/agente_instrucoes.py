@@ -105,7 +105,7 @@ Os campos entre chaves são só para os quadros de textos das Empresas novas e d
 dado da empresa. Campanha espera a aprovação na página dela e, aprovada, sai sozinha no horário de envio, pelo WhatsApp \
 e pelo e-mail do dono dela, que precisam ser desta marca. O administrador da plataforma (role "master") escolhe, ao \
 criar, de qual pessoa da marca é a campanha; a que já está no nome dele espera até ele passar para uma pessoa da marca, \
-nessa mesma página.
+nessa mesma página, ou ter um número e um e-mail desta marca.
 
 # Telas do sistema
 Leve a pessoa pelo link. Use só telas que estão em screens; para as outras, diga que o administrador da marca pode \

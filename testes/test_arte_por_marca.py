@@ -148,7 +148,8 @@ def test_so_o_admin_master_troca_o_endereco_da_arte(cliente, csrf, ars, site_fal
         monkeypatch.setattr(whatsapp_leads, "enviar", lambda *a, **k: filas.append(k) or "p1")
         monkeypatch.setattr(whatsapp_leads, "status", lambda usar_cache=True: _NUMEROS)
         with sessao() as db:
-            r = renovacao.enviar_teste(db, _admin(db), 0, "whatsapp", "5581999990000", "renov_aviso", ar=certy)
+            r = renovacao.enviar_teste(db, _admin(db), 0, "whatsapp", "5581999990000", "renov_aviso",
+                                       conexao="principal", ar=certy)  # o automático é só um número da marca da tela
             assert r["arte"] and filas[-1]["arte"]["url"] == URL_CERTY, r
             renovacao.enviar_teste(db, _admin(db), 0, "whatsapp", "5581999990000", "renov_aviso", ar=ars["ms"])
             assert filas[-1]["arte"]["url"] == renovacao.URL_DA_ARTE

@@ -124,14 +124,9 @@ class Numeros:
             try:
                 chave = conexoes.para_enviar(self.db, pessoa, ar)
             except conexoes.SemNumero:
-                proprio = conexoes.minha(self.db, pessoa)
-                if proprio is not None and conexoes.da_marca(proprio, ar):
-                    chave = proprio.id
-                else:
-                    outros = sorted((c for c in conexoes.todas(self.db) if conexoes.pode_disparar(pessoa, c, ar)),
-                                    key=lambda c: (c.id != conexoes.PRINCIPAL, c.criado_em or datetime.min))
-                    if outros:
-                        chave = outros[0].id
+                numeros = conexoes.numeros_para_disparar(self.db, pessoa, ar)
+                if numeros:
+                    chave = numeros[0].id
         self._da_pessoa[(usuario_id, ar)] = chave
         return chave
 
@@ -142,12 +137,13 @@ class Numeros:
         return self.da_pessoa(vendedor_id or usuario_id, ar)
 
     def _vale(self, conexao_fixa: str, ar: int | None) -> bool:
-        """O número fixado na campanha é da marca dela? O de outra marca a fila não usa (conexoes.da_campanha)."""
+        """O número fixado na campanha existe e é da marca dela? O removido e o de outra marca a fila não usa: vale o
+        automático (conexoes.da_campanha)."""
         if (conexao_fixa, ar) not in self._fixos:
             from . import conexoes
 
             c = self.db.get(conexoes.ConexaoWhatsApp, conexao_fixa)
-            self._fixos[(conexao_fixa, ar)] = c is None or conexoes.da_marca(c, ar)
+            self._fixos[(conexao_fixa, ar)] = c is not None and conexoes.da_marca(c, ar)
         return self._fixos[(conexao_fixa, ar)]
 
 

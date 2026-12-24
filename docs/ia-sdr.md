@@ -218,7 +218,7 @@ automático de ângulos/CTAs, fila em Redis para volumes acima de milhares de en
 
 ## Testar antes de aprovar
 
-`campanhas.enviar_teste` (ação `/campanhas/{id}/testar`): a pessoa escolhe a campanha (`campanha_teste`, qualquer uma que ela pode ver, aguardando/ativa/pausada), o canal (`canal_teste` = whatsapp ou email) e o destino dela; vão os toques daquele canal de 1 a 5 empresas (só o primeiro ou todos), com "[TESTE]". A tela mostra quantas mensagens de cada canal a campanha tem (`mensagens_para_teste`). Não grava `Mensagem` nos leads, não conta nos limites, não muda a campanha; fica só no log (`testou_campanha`).
+`campanhas.enviar_teste` (ação `/campanhas/{id}/testar`): a pessoa escolhe a campanha (`campanha_teste`, qualquer uma que ela pode ver, aguardando/ativa/pausada), o canal (`canal_teste` = whatsapp ou email) e o destino dela; vão os toques daquele canal de 1 a 5 empresas (só o primeiro ou todos), com "[TESTE]". A tela mostra quantas mensagens de cada canal a campanha tem (`mensagens_para_teste`). O WhatsApp sai pelo número escolhido na campanha ou por um de quem testa, sempre da marca dela (23/12/2026). Não grava `Mensagem` nos leads, não conta nos limites, não muda a campanha; fica só no log (`testou_campanha`).
 
 Aviso do HTML (23/11/2026, pedido de `<responsável>`: o teste do 1º contato chegou só em texto e parecia que o HTML não saía): cada campanha da lista leva `visual.dicas_do_teste` (em que toque começam o HTML do e-mail, da arte ou do e-mail com a marca, e a imagem do WhatsApp; `data-dica-*`/`data-desde-*` no `<option>`). A tela mostra o aviso do canal escolhido e, quando o HTML começa no 2º toque e o teste é "Só o primeiro contato", o botão "Escolher “Todos os 4 toques”". `enviar_teste` devolve `com_visual` (e-mails com o HTML ou WhatsApps com a imagem) e `visual.depois_do_teste` completa o aviso de enviado ("2 com o HTML; o 1º contato vai só em texto") ou explica num alerta por que foi só texto (o 1º contato sai assim, ou a campanha não tem arte no e-mail). Testes: `testes/test_teste_da_campanha.py`.
 
@@ -473,7 +473,7 @@ marcado e, com mais de 2 dias de atraso, o toque parava esperando o clique.
   (`_recebe`: campo preenchido, sem SAIR/pausa/resposta/perdido) e sem a API oficial; o número de cada toque é o
   fixado na campanha ou o do responsável, sempre da marca da campanha (`Numeros`: o mesmo de `conexoes.para_enviar`, o
   conectado agora: quem dispara pelo número compartilhado de outra pessoa divide as vagas dele; sem número conectado, o
-  próprio ou o primeiro compartilhado).
+  próprio ou o primeiro compartilhado; o fixado que foi removido não vale, como na fila).
 - **`vagas.planejar(db, tarefas, desde, ordem, minimo, maximo)`:** por (campanha, lead), toque a toque (passo da
   cadência ou, sem passo, o dia): o WhatsApp fica no horário marcado se a hora tem vaga (`_primeira_vaga(atual=)`);
   senão vai para o primeiro dia com vaga, na hora mais vazia, com minutos espalhados (nunca redondos). Hoje: só o que
@@ -548,7 +548,10 @@ e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesm
   simula) manda `whatsapp_por_dia` = soma de `vagas.vagas_por_hora` (horário da marca, fora do almoço, 20 min de folga)
   até `limite_diario_whatsapp` e `limite_frios_whatsapp` (0 = sem limite). Quem dispara por cada número =
   `conexoes.para_enviar` de cada pessoa ativa da marca (fora o portal; na AR MS também o Admin Master, `ars.PADRAO`); sem
-  número de verdade, a pessoa vai para `sem_numero`. Sem notícia do WhatsApp Leads (`whatsapp_fora`), ninguém é acusado.
+  número de verdade, a pessoa vai para `sem_numero`. O número por onde ninguém dispara (`sem_uso`: o Admin Master pode
+  ter vários) só conta se uma campanha ativa ou em aprovação manda WhatsApp por ele (`_numeros_das_campanhas`, pela
+  regra da fila: o escolhido nela, se quem dispara pode usar, ou o automático; a da API oficial não conta). Sem notícia
+  do WhatsApp Leads (`whatsapp_fora`), ninguém é acusado.
 - **E-mail:** `vagas_email.por_dia` (os limites são da marca) se alguém da marca tem conta para disparar
   (`contas_email.para_enviar`); quem não tem vai para `sem_conta`.
 - **Conta (`empresas_por_dia`):** com N toques (o toque "auto" da IA SDR manda um WhatsApp e um e-mail a quem tem os

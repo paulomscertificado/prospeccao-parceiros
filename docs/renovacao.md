@@ -199,9 +199,10 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
 10. **Área de teste** (`POST /renovacao/testar`, `enviar_teste`; pedido de `<responsável>` em 12/11/2026, "igual à da IA SDR",
     com a opção de mandar a arte): manda os avisos (o 1º, um deles ou os 4) para o WhatsApp ou o e-mail de quem testa,
     com "[TESTE · cliente · aviso]" no começo, pelo número/conta de quem assina as campanhas (`dono`, senão quem
-    testa). O contato vem de `contato_do_teste`: o cliente escolhido (com os outros certificados do mesmo contato que
-    entrariam na mesma campanha: com mais de um, vai a lista e sem a arte, como no envio de verdade) ou o cliente
-    fictício (`EXEMPLO_TESTE`, vence em 30 dias). Com "Mandar a arte junto", o WhatsApp vai pela ponte com
+    testa); o número automático é sempre um da marca da tela (`ar`). O contato vem de `contato_do_teste`: o cliente
+    escolhido (com os outros certificados do mesmo contato que entrariam na mesma campanha: com mais de um, vai a lista
+    e sem a arte, como no envio de verdade) ou o cliente fictício (`EXEMPLO_TESTE`, vence em 30 dias). Com "Mandar a
+    arte junto", o WhatsApp vai pela ponte com
     `arte = {"teste": id do certificado, ...}` (sem `tarefa`), `manual=True`. O teste de e-mail leva a arte que voltou do
     teste de WhatsApp do mesmo cliente na última hora (`arte_do_teste_no_email`). Não mexe em campanha nem certificado.
 11. **Número do WhatsApp** (pedido de `<responsável>` em 12/11/2026, depois que o teste dela saiu pelo "principal" em MODO

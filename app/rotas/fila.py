@@ -24,7 +24,7 @@ def _numero_da_pessoa(db, usuario: Usuario) -> str:
     """O WhatsApp da pessoa (o limite diário é de cada número); sem número próprio, o principal."""
     from .. import conexoes
 
-    proprio = conexoes.minha(db, usuario)
+    proprio = conexoes.em_uso(db, usuario)
     return proprio.id if proprio else conexoes.PRINCIPAL
 
 

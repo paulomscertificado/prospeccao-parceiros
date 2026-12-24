@@ -74,8 +74,9 @@ def test_teste_do_admin_master_dentro_de_outra_ar_sai_com_a_marca_dela(cliente, 
         gravar_config(db, "renov_dono_id", "")  # sem dono: assina quem testa (o Admin Master, que não tem AR)
         master = _admin(db)
         assert master.master and master.tenant_id is None
-        renovacao.enviar_teste(db, master, 0, "whatsapp", "5581999990000", "renov_aviso", ar=ars["grupo-certy"])
-        renovacao.enviar_teste(db, master, 0, "whatsapp", "5581999990000", "renov_aviso", ar=ars["ms"])
+        for marca in ("grupo-certy", "ms"):  # pelo número escolhido no quadro (o automático é só um da marca da tela)
+            renovacao.enviar_teste(db, master, 0, "whatsapp", "5581999990000", "renov_aviso", conexao="principal",
+                                   ar=ars[marca])
         db.rollback()
     assert len(filas) == 2
     assert "Grupo Certy" in filas[0] and "MS Certificação" not in filas[0]  # dentro do Grupo Certy: a marca dele

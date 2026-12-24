@@ -8,7 +8,8 @@ app/vagas_email.py):
 - WhatsApp: cada número DE VERDADE da marca (conectado e fora do MODO TESTE, que só simula: conexoes.para_enviar nunca o
   escolhe em produção) manda o que cabe num dia de envio (vagas.vagas_por_hora: uns 6 por hora no horário da marca,
   fora do almoço e com a folga do fim), até o limite por dia de cada número e o de contatos frios, se houver
-  (Configurações > Geral). Os disparos de cada pessoa saem pelo número dela ou por um compartilhado com ela.
+  (Configurações > Geral). Os disparos de cada pessoa saem pelo número dela ou por um compartilhado com ela. O número
+  por onde ninguém dispara (o Admin Master pode ter vários) só conta se uma campanha em andamento sai por ele.
 - E-mail: os limites são da marca, somando as contas dela (vagas_email.por_dia: uns 17 por hora, até o limite do dia).
 - O envio automático só sai de segunda a sexta (mensagens.dentro_do_horario): 5 dias por semana.
 - Cadência de N toques: cada empresa recebe um WhatsApp e um e-mail em cada toque (o toque "auto" da IA SDR manda os
@@ -28,7 +29,7 @@ from sqlalchemy import select
 
 from . import util, vagas, vagas_email
 from .banco import ler_config, ler_config_int, usar_config_da_ar
-from .modelos import ConexaoWhatsApp, ContaEmail, Tenant, Usuario
+from .modelos import Campanha, ConexaoWhatsApp, ContaEmail, Tenant, Usuario
 
 TOQUES_PADRAO = 4          # a cadência padrão da IA SDR (modelos.NOME_CADENCIA_SDR) e a da conta pedida pela Maria
 OUTROS_TOQUES = (2, 3, 5)  # as outras cadências da Nova campanha (2, 3 e 5 toques; as Empresas novas têm 3)
@@ -36,7 +37,9 @@ DIAS_POR_SEMANA = 5        # o envio automático só sai de segunda a sexta
 DIAS_DA_OCUPACAO = 10      # "agora": quanto já está marcado nos próximos 10 dias de envio
 
 SITUACOES = {"ok": "conectado", "teste": "em modo teste, só simula: a mensagem não chega",
-             "desconectado": "desconectado", "fora": "sem notícia do WhatsApp Leads agora"}
+             "desconectado": "desconectado", "fora": "sem notícia do WhatsApp Leads agora",
+             "sem_uso": "ninguém dispara por ele ainda: o dono dele pode escolher este número numa campanha dele ou "
+                        "compartilhar com quem não tem número"}
 
 
 def contas_da_marca(db, ar: int) -> list[ContaEmail]:
@@ -72,6 +75,27 @@ def whatsapp_por_dia(db) -> int:
         if limite > 0:
             total = min(total, limite)
     return total
+
+
+def _numeros_das_campanhas(db, ar: int) -> set[str]:
+    """Os números por onde saem os WhatsApps das campanhas em andamento da marca (menos os da API oficial), pela regra
+    da fila (conexoes.do_envio): o escolhido na campanha, se ainda vale para quem dispara, ou o automático."""
+    from . import conexoes
+
+    numeros, vistos = set(), set()
+    for camp in db.execute(select(Campanha).where(
+            Campanha.tenant_id == ar, Campanha.status.in_(("aguardando_aprovacao", "ativa")),
+            Campanha.canais.contains("whatsapp"), Campanha.envio_oficial.is_not(True))
+            .execution_options(sem_filtro_de_ar=True)).scalars():
+        if (camp.conexao_id, camp.usuario_id) in vistos:
+            continue  # a mesma pessoa e o mesmo número: a conta é a mesma
+        vistos.add((camp.conexao_id, camp.usuario_id))
+        quem = db.get(Usuario, camp.usuario_id) if camp.usuario_id else None
+        try:
+            numeros.add(conexoes.da_campanha(db, camp, quem) or conexoes.para_enviar(db, quem, ar))
+        except conexoes.SemNumero:
+            continue
+    return numeros
 
 
 def empresas_por_dia(por_numero: list[int], email_dia: int, toques: int) -> dict:
@@ -122,6 +146,11 @@ def da_marca(db, ar: int, toques: int = TOQUES_PADRAO) -> dict | None:
                 de_verdade[numero]["quem"].append(pessoa.nome)
             elif not fora:
                 sem_numero.append(pessoa.nome)  # os WhatsApps dela esperam um número de verdade
+        das_campanhas = _numeros_das_campanhas(db, ar)
+        for n in de_verdade.values():
+            if not n["quem"] and n["id"] not in das_campanhas:
+                n.update(conta=False, situacao=SITUACOES["sem_uso"])
+        de_verdade = {n["id"]: n for n in numeros if n["conta"]}
 
         # ------------------------------------------------ E-mail: as contas da marca e quem dispara por cada uma
         email_dia = vagas_email.por_dia(db)

@@ -32,9 +32,29 @@
 {% set minha = (estado.numeros|selectattr('minha')|list) %}
 <h2 style="margin:4px 0 10px"><span class="etiqueta">Meu WhatsApp</span></h2>
 <div class="numeros" style="margin-bottom:22px">
-  {% if minha %}
-    {% for n in minha %}{% include "_numero_whatsapp.html" %}{% endfor %}
-  {% else %}
+  {% for n in minha %}{% include "_numero_whatsapp.html" %}{% endfor %}
+  {% if marcas_do_novo %}{# o Admin Master: quantos quiser, cada um de uma marca (conexoes.adicionar, 23/12/2026) #}
+  <form class="cartao numero" id="adicionar-numero" method="post" action="/whatsapp/comando" data-enviando="Adicionando...">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="acao" value="conectar">
+    <input type="hidden" name="numero" value="novo"><input type="hidden" name="tipo" value="qr">
+    <div class="topo-numero">
+      <div class="icone-numero"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+      <div class="titulo"><b>Adicionar número</b><span class="pequeno suave">Quantos você quiser, um de cada vez</span></div>
+    </div>
+    <div><label for="nome-do-novo">Nome do número</label>
+      <input type="text" id="nome-do-novo" name="nome" maxlength="120" required placeholder="Ex.: WhatsApp Comercial"></div>
+    {% if marcas_do_novo|length > 1 %}<div><label for="marca-do-novo">De qual marca ele é</label>
+      <select id="marca-do-novo" name="marca">{% for m in marcas_do_novo %}<option value="{{ m.id }}">{{ m.nome }}</option>{% endfor %}</select></div>
+    {% else %}<input type="hidden" name="marca" value="{{ marcas_do_novo[0].id }}">{% endif %}
+    <div class="grupo-btn"><button class="btn btn-primario btn-pequeno">Conectar com QR code</button></div>
+    <p class="pequeno suave" style="margin:0">Tenha o celular desse número por perto, para ler o QR code. Não ligue o mesmo WhatsApp em dois cartões: ele mandaria até o dobro,
+      com mais risco de bloqueio, e uma marca veria as conversas da outra.</p>
+    <p class="pequeno suave" style="margin:0">Os seus envios saem pelo primeiro número adicionado que estiver conectado (modo teste não conta), da marca do envio{% if minha|selectattr('principal')|list %}; o
+      principal só entra se nenhum estiver{% endif %}. Na sua campanha dá para escolher outro.</p>
+    <p class="pequeno suave" style="margin:0">Use um número de trabalho: os administradores da marca também veem as <a href="/conversas">Conversas</a> dele, e mensagens demais para
+      quem não te conhece podem bloquear o número (a conexão por QR code não é oficial).</p>
+  </form>
+  {% elif not minha %}
   <div class="cartao numero vazio-numero">
     <div class="icone-numero" style="margin:0 auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2"/></svg></div>
     <b>Você ainda não conectou o seu número</b>

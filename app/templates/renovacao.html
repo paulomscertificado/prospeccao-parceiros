@@ -237,7 +237,7 @@
         desconectado: os avisos esperam até ele conectar (WhatsApp > Meu WhatsApp).</div>{% endif %}
       {% else %}
       <p class="ajuda" style="margin-top:12px">{% if pelo_oficial %}Os avisos de WhatsApp saem pela <b>API oficial da
-        Meta</b>{% else %}Número dos disparos: {{ numero_auto if not cfg.renov_conexao else cfg.renov_conexao }}{% endif %}
+        Meta</b>{% else %}Número dos disparos: {{ (numeros_disparo|selectattr('id', 'equalto', cfg.renov_conexao)|map(attribute='nome')|first) or numero_auto }}{% endif %}
         (quem troca é o administrador).</p>
       {% endif %}
     </div>

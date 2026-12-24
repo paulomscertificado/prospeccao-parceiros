@@ -820,7 +820,7 @@ def enviar_teste(db, camp: Campanha, usuario: Usuario, canal: str, destino: str,
             return feito
     if canal == "whatsapp" and escolhidas:
         try:
-            numero = conexoes.da_campanha(db, camp) or conexoes.para_enviar(db, usuario)
+            numero = conexoes.da_campanha(db, camp) or conexoes.para_enviar(db, usuario, camp.tenant_id)
         except conexoes.SemNumero as erro:
             feito["erros"].append(f"WhatsApp: {erro}")
             return feito
@@ -1844,6 +1844,10 @@ def processar_fila_whatsapp(db, maximo: int = 3) -> dict:
                 _avisar_para_conectar(db, lead, t)
                 feito["bloqueados"] += 1
                 continue
+            if "número escolhido para esta campanha" in texto:  # desconectado: só esta campanha espera
+                feito["bloqueados"] += 1  # antes das outras palavras: o nome dele vem no texto ("WhatsApp Leads 2")
+                _avisar_numero_escolhido(db, db.get(Campanha, t.campanha_id), str(erro))
+                continue
             if "limite" in texto and "este número" in texto:
                 feito["bloqueados"] += 1
                 continue  # este número chegou ao limite: os leads de outros números seguem
@@ -1924,19 +1928,34 @@ def _avisar_para_conectar(db, lead: Lead, tarefa: Tarefa) -> None:
     if ler_config(db, chave) == date.today().isoformat():
         return
     gravar_config(db, chave, date.today().isoformat())
-    if de_fora:
+    # os que a tela mostra em Meu WhatsApp e servem para este envio: o dele (os do Admin Master) e, do dono, o principal
+    numeros = conexoes.numeros_para_disparar(db, quem, ar)
+    dele = [c.id for c in numeros if c.dono_id == quem.id]
+    if de_fora and not dele:
+        falta = ("o número compartilhado com você não está enviando agora. Veja a situação dele" if numeros else
+                 f"você ainda não tem um número {de_fora}. Adicione um ou compartilhe um com você")
         db.add(Notificacao(usuario_id=quem.id, link="/whatsapp",
-                           texto=f"WhatsApps de campanha {de_fora} esperando: você ainda não tem um número {de_fora}. "
-                                 f"Compartilhe um com você na tela WhatsApp ou passe a campanha para uma pessoa {de_fora}."
-                                 [:300]))
+                           texto=f"WhatsApps de campanha {de_fora} esperando: {falta} na tela WhatsApp, ou passe a "
+                                 f"campanha para uma pessoa {de_fora}."[:300]))
         return
-    # o que a tela mostra em Meu WhatsApp: o número próprio ou, para o dono dele, o principal
-    dele = conexoes.minha(db, quem) or next((c for c in conexoes.todas(db) if c.dono_id == quem.id), None)
-    estado = conexoes.situacao(dele.id).get("estado_codigo") if dele else ""
-    so_ver = estado in ("conectando", "iniciando", "erro")
-    fazer = "o seu número não está conectado agora. Veja a situação dele" if so_ver else "conecte o seu número"
+    so_ver = any(conexoes.situacao(c).get("estado_codigo") in ("conectando", "iniciando", "erro") for c in dele)
+    numero = f"o seu número {de_fora}".rstrip()
+    fazer = f"{numero} não está conectado agora. Veja a situação dele" if so_ver else f"conecte {numero}"
     db.add(Notificacao(usuario_id=quem.id, link="/whatsapp",
                        texto=f"A IA SDR tem mensagens de WhatsApp esperando: {fazer} em WhatsApp > Meu WhatsApp."))
+
+
+def _avisar_numero_escolhido(db, camp: Campanha, motivo: str) -> None:
+    """O número escolhido para a campanha caiu, e só ela espera: avisa quem dispara, 1 vez por dia."""
+    from .banco import gravar_config
+    from .modelos import Notificacao
+
+    chave = f"aviso_numero_escolhido:{camp.conexao_id}:{camp.usuario_id}"  # o número pode ser de mais de uma pessoa
+    if not camp.usuario_id or ler_config(db, chave) == date.today().isoformat():
+        return
+    gravar_config(db, chave, date.today().isoformat())
+    db.add(Notificacao(usuario_id=camp.usuario_id, link=f"/campanhas/{camp.id}",
+                       texto=f"A campanha {camp.nome[:90]} está esperando. {motivo}"[:300]))
 
 
 def dias_sem_resposta(db) -> int:
