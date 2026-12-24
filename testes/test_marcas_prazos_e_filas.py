@@ -758,9 +758,11 @@ def test_o_erro_inesperado_num_email_para_so_a_conta_dele_e_nao_insiste_nele(fil
 
 
 def _emails_no_relogio(filas, monkeypatch, minutos, da_erro) -> list[tuple[int, int]]:
-    """Uma rodada da fila de e-mail em cada um dos `minutos` depois de agora. `da_erro`: diz se a tentativa (o minuto, o
+    """Uma rodada da fila de e-mail em cada um dos `minutos` depois das 9h de hoje (de agora em diante, um teste rodado à
+    noite passaria da meia-noite, e a espera das empresas com erro é por dia). `da_erro`: diz se a tentativa (o minuto, o
     toque) dá um erro inesperado. Devolve as tentativas: (o minuto, o id do toque)."""
-    inicio, tentados, sair = agora(), [], campanhas._enviar_email_da_tarefa
+    inicio = agora().replace(hour=9, minute=0, second=0, microsecond=0)
+    tentados, sair = [], campanhas._enviar_email_da_tarefa
 
     def enviar(db, t, *a, **k):
         tentados.append((minuto, t.id))
