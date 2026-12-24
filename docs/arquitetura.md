@@ -108,7 +108,8 @@ Definido em `app/modelos.py` e `app/base_receita.py`.
 relacionamento recorrente 10, clientes B2B 10, +100 clientes 10, porte 10, presença digital 10, possibilidade de
 indicação 10, programa de parceiros 10, potencial de volume 10, capacidade comercial 10, interesse 20, contato
 direto 5. Faixas: 0–30 baixo, 31–60 médio, 61–80 alto, 81+ prioridade máxima. Fit: Muito alto, Alto, Médio,
-Baixo potencial ou Sem fit (a pesquisa da IA pode definir o fit; sem IA, regras). Recalculado a cada alteração.
+Baixo potencial ou Sem fit (a pesquisa da IA pode definir o fit; sem IA, regras). Recalculado a cada alteração. "Salvar
+e recalcular" refaz a nota de cada lead com os pesos e as faixas da marca dele (`score.recalcular_todos`).
 
 ## CRM (IA SDR)
 

@@ -278,6 +278,8 @@ async def salvar_marca(request: Request, usuario: Usuario = Depends(exige("confi
     form = await request.form()
     destino = "/configuracoes?aba=marca"
     ar = marca.ar_da_tela(request, usuario)
+    if aberta_em_outra_marca(request, db, form.get("marca"), ar):
+        return voltar(destino)
     if ar is None:
         if not autorizacao.e_master(usuario):
             return _so_da_plataforma(request, destino)
@@ -393,6 +395,8 @@ async def salvar_geral(request: Request, usuario: Usuario = Depends(exige("confi
 @rotas.post("/configuracoes/score", dependencies=[Depends(verificar_csrf)])
 async def salvar_score(request: Request, usuario: Usuario = Depends(exige("configuracoes.alterar")), db: Session = Depends(obter_db)):
     form = await request.form()
+    if aberta_em_outra_marca(request, db, form.get("marca"), marca.ar_da_tela(request, usuario)):
+        return voltar("/configuracoes?aba=score")
     antes = {c: ler_config(db, c) for c in ("score_pesos", "score_faixas")}
     gravar_config(db, "score_pesos", {c: int(util.para_float(form.get(f"peso_{c}", p))) for c, _, p in score.CRITERIOS})
     gravar_config(db, "score_faixas", {k: int(util.para_float(form.get(f"faixa_{k}", v))) for k, v in score.FAIXAS_PADRAO.items()})
@@ -680,6 +684,8 @@ async def salvar_feriados(request: Request, usuario: Usuario = Depends(exige("co
 
     destino = "/configuracoes?aba=feriados"
     form = await request.form()
+    if aberta_em_outra_marca(request, db, form.get("marca"), marca.ar_da_tela(request, usuario)):
+        return voltar(destino)
     antes = feriados.locais(db)
     listas = dict(antes)
     invalidas: list[str] = []

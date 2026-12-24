@@ -438,9 +438,19 @@ def assinatura(usuario: Usuario | None, vendedor: str, ar: int | None = None) ->
     return f"\n\n{vendedor}\n{m['nome']}" + (f" · {m['site']}" if m["site"] else "")
 
 
-def aplicar(texto: str, usuario: Usuario | None, ar: int | None = None) -> str:
+# Na mensagem montada, "MS" é o nosso nome quando está sozinho, e "MS Certificação" e "MS Certificados", quando acabam aí.
+# Seguido de mais nome, é o de um cliente, que fica como está: "a MS Engenharia Ltda", "da MS & Filhos", "a MS e Filhos",
+# "a MS-Tec", "da MS - Tec", "a MS 2 Participações", "da MS da Silva", "a MS Certificação Ambiental"
+SEM_MAIS_NOME = (r"(?!-\w|[ \t]*&|[ \t]*[-–—/|][ \t]*(?-i:[A-ZÀ-Ý0-9])|"
+                 r"[ \t]+(?:(?:d[aeo]s?|del|e|y)[ \t]+)?(?-i:[A-ZÀ-Ý0-9]))")
+MS_SOZINHO = r"(?-i:MS)\b" + SEM_MAIS_NOME
+
+
+def aplicar(texto: str, usuario: Usuario | None, ar: int | None = None, modelo: bool = False) -> str:
     """Troca a MS pela empresa de quem envia nos textos montados com os modelos do sistema, e acerta o artigo antes do
-    nome da empresa (ou do campo {minha_empresa}): "da {minha_empresa}" é "do Grupo Certy"."""
+    nome da empresa (ou do campo {minha_empresa}): "da {minha_empresa}" é "do Grupo Certy". O nome do cliente fica, também
+    o que começa por "MS" (SEM_MAIS_NOME). `modelo`: o texto de um modelo, antes de entrar o nome do cliente; nele todo "MS"
+    é o nosso, também em "Parceria MS e {{empresa}}" e "da MS Recife"."""
     m = da_pessoa(usuario, ar)
     texto = re.sub(r"^1\. A .+? indica o cliente;$", "1. Vocês indicam o cliente;", texto or "", flags=re.M)
     texto = re.sub(r"^3\. A .+? é remunerada por certificado emitido;$",
@@ -463,12 +473,14 @@ def aplicar(texto: str, usuario: Usuario | None, ar: int | None = None) -> str:
             novo = artigos.get(artigo.lower(), artigo.lower()) if masculino else artigo.lower()
             return novo[0].upper() + novo[1:] if artigo[0].isupper() else novo
 
+        ms, sem_mais_nome = (r"MS\b", "") if modelo else (MS_SOZINHO, SEM_MAIS_NOME)
         # "A MS faz", "a MS Certificação Digital tem", "da MS", "com a MS"... (maiúscula ou minúscula)
-        t = re.sub(r"\b(para a|com a|pela|da|na|à|a)\s+MS(?:\s+Certificação Digital|\s+Certificados)?\b",
+        t = re.sub(r"\b(para a|com a|pela|da|na|à|a)\s+(?:MS\s+Certificação\s+Digital\b|"
+                   rf"MS\s+Certifica(?:ção|dos)\b{sem_mais_nome}|{ms})",
                    lambda x: f"{artigo_certo(x.group(1))} {nome}", t, flags=re.I)
-        t = t.replace("MS Certificação Digital", nome).replace("MS Certificados", nome)
+        t = re.sub(f"MS Certificados{sem_mais_nome}", lambda x: nome, t.replace("MS Certificação Digital", nome))
         # "MS" solto dos modelos (ex.: "Parceria MS + Fulano"); não mexe em "MS" do nome do lead
-        t = re.sub(r"\b(Parceria|parceria|equipe|time|Equipe|Time) MS\b", lambda x: f"{x.group(1)} {nome}", t)
+        t = re.sub(rf"\b(Parceria|parceria|equipe|time|Equipe|Time) {ms}", lambda x: f"{x.group(1)} {nome}", t)
         if masculino:
             # os textos das Empresas novas, da Renovação e os da equipe: "da {minha_empresa}", "da *Grupo Certy*" (o nome já
             # escrito é o das mensagens guardadas). Só o artigo muda: a formatação e o resto ficam como estão

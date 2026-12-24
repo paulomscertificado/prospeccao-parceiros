@@ -8,12 +8,12 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from .. import autorizacao, util
+from .. import autorizacao, marca, util
 from ..autorizacao import CATALOGO, ESCOPOS, MODULOS, POR_CODIGO
 from ..banco import gravar_config, obter_db
 from ..modelos import Equipe, ExcecaoPermissao, Papel, PermissaoPapel, Usuario
 from ..seguranca import diferencas, exige, registrar_log, verificar_csrf
-from ..web import avisar, tela, voltar
+from ..web import aberta_em_outra_marca, avisar, tela, voltar
 
 rotas = APIRouter()
 GERENCIAR = exige("permissoes.gerenciar")
@@ -295,6 +295,8 @@ async def salvar_modulos(request: Request, usuario: Usuario = Depends(GERENCIAR)
         avisar(request, "Os módulos ligados são da plataforma: só o admin master muda.", "erro")
         return voltar(DESTINO)
     form = await request.form()
+    if aberta_em_outra_marca(request, db, form.get("marca"), marca.ar_da_tela(request, usuario)):
+        return voltar(f"{DESTINO}?aba=modulos")
     ligados = []
     valiam = autorizacao.modulos_ligados(db)  # módulo novo nasce ligado, sem valor guardado
     antes = {nome: "ligado" if valiam[codigo] else "desligado" for codigo, (nome, _) in MODULOS.items()}

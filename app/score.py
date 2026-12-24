@@ -117,14 +117,20 @@ def atualizar(db: Session, lead, _pesos=None, _faixas=None) -> None:
 
 
 def recalcular_todos(db: Session) -> int:
+    """Refaz a nota dos leads que a tela vê, cada um com os pesos e as faixas da marca dele: fora das marcas, o Admin Master
+    vê os de todas."""
     from sqlalchemy import select
 
+    from .banco import config_da_ar
     from .modelos import Lead
 
-    p, f = pesos(db), faixas(db)
+    da_marca: dict[int | None, tuple] = {}
     total = 0
     for lead in db.execute(select(Lead)).scalars():
-        atualizar(db, lead, p, f)
+        if lead.tenant_id not in da_marca:
+            with config_da_ar(db, lead.tenant_id):
+                da_marca[lead.tenant_id] = pesos(db), faixas(db)
+        atualizar(db, lead, *da_marca[lead.tenant_id])
         total += 1
     return total
 

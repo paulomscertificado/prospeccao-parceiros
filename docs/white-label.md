@@ -200,14 +200,27 @@ dele, de 8 a 12 minutos; só muda quem tem a vez.
 **Uma AR parada não trava as outras:** limite do dia ou da hora de uma AR (e-mail) ou limite que não é do número
 (WhatsApp) para só aquela AR naquela rodada (`ars_paradas`). Na fila da API oficial, cada AR tem a sua conta na Meta: o
 problema na conta de uma (não está pronta, token vencido, bloqueio, limite da Meta: `whatsapp_oficial.problema_da_conta`)
-ou a falta de conexão com a Meta para só os avisos dela, até a rodada seguinte. O erro inesperado numa conta também para
-só a dela, também quando é do banco: o envio que deu erro tenta de novo depois de 30 minutos (ele pode ter saído, então
-não se repete logo para o cliente). No e-mail, quem espera os 30 minutos é a empresa (configuração
-`fila_email_em_espera`), sem mudar o dia nem a hora do toque, para o seguinte dela não sair antes; a conta passa para as
-outras empresas em 4 minutos, e a que deu erro fica no fim da fila até o dia seguinte. Na API oficial, 3 erros seguidos
-de uma marca viram um aviso de problema com o nome dela (`alertas.da_marca`). Só o WhatsApp Leads fora do ar para tudo
+ou a falta de conexão com a Meta para só os avisos dela, até a rodada seguinte. Só o WhatsApp Leads fora do ar para tudo
 (vale para todas). Os limites de e-mail contam só os envios da AR que está sendo tratada (`mensagens._contar_saida` com
 `usar_config_da_ar`), então o volume de uma AR não gasta o limite da outra.
+
+**Erro inesperado** (o que não é uma recusa: um dado estranho, o banco não aceitou) no envio de uma AR, ou no que se
+confere antes dele (feriado, etapa da Renovação, conta ou número): as outras ARs seguem na mesma rodada, e o que já foi
+feito nela fica. Cada toque tem o seu trecho no banco (`db.begin_nested` nas filas de e-mail e de WhatsApp; `db.commit` a
+cada aviso ou pedido nas da API oficial): o erro desfaz só o que era dele. A exceção é o e-mail que o banco não deixa
+registrar na hora de enviar: a rodada, que manda um e-mail só, é desfeita e refeita na seguinte, e só a espera da empresa
+fica.
+- E-mail e WhatsApp pelo QR code: a empresa espera 30 minutos (a mensagem pode ter saído, então não se repete logo para o
+  cliente) e depois fica no fim da fila até o dia seguinte (`campanhas._fazer_esperar`, configurações
+  `fila_email_em_espera` e `fila_whatsapp_em_espera`). O dia e a hora do toque não mudam, para o seguinte dela não sair
+  antes. A AR para só naquela rodada; no e-mail que deu erro já na hora de enviar, quem para é a conta, por 4 minutos.
+- API oficial: a AR para só naquela rodada, e o aviso tenta de novo depois de 30 minutos.
+- Calendário e confirmação da Renovação (`whatsapp_oficial.processar_agendamentos`): a AR para só naquela rodada, e o
+  pedido tenta de novo na seguinte, até 3 vezes. O que saiu é gravado na hora: um erro depois não manda de novo. Os
+  pedidos entram na rodada um de cada AR por vez.
+- 3 erros seguidos de uma AR na mesma fila, sem nada dela ter saído entre eles, viram o aviso "Erro repetido" com o nome
+  dela (`rotinas._contar_por_marca`, `alertas.da_marca`). No e-mail contam os de antes do envio; os da hora de enviar
+  seguem o aviso da caixa de envio (`alertas.caixa_com_erro`).
 
 **Número e e-mail de "Toda a equipe" são da marca:** a conta de e-mail compartilhada com toda a equipe só vale para a
 mesma AR (`contas_email.compartilhadas_para_disparo`) e, desde a revisão de 04/12/2026, o número de WhatsApp também
@@ -244,8 +257,9 @@ Testes: `testes/test_marcas_admin_master.py`.
 **Avisos por AR** (`alertas._admins`, `destinatarios(db, ar, todos)`, `_avisar(..., ar, todos)`): número desconectado
 e pausa de contatos frios vão para o Admin Master (ou a lista `alertas_emails`) e para os administradores da AR dona do
 número; WhatsApp Leads parado vai para todos os administradores (afeta todas as ARs); banco, backup, rotina,
-relógio e e-mails da fila vão para a plataforma (Admin Master ou a lista), menos o "Erro repetido" da fila da API oficial,
-que é de cada AR (`alertas.da_marca`) e vai também para os administradores dela. Caixa de envio recusando a fila automática
+relógio e e-mails da fila vão para a plataforma (Admin Master ou a lista), menos o "Erro repetido" das filas de envio
+(e-mail, WhatsApp, API oficial e calendário da Renovação) quando o erro é nos envios de uma AR: esse é dela
+(`alertas.da_marca`) e vai também para os administradores dela. Caixa de envio recusando a fila automática
 há mais de 1 hora (revisão de 04/12/2026, `alertas.caixa_com_erro`): a caixa de uma pessoa vai para os administradores
 da AR dela (`contas_email._ar_da_conta`), a principal vai para a plataforma. O "resolvido" segue o mesmo caminho.
 API de licenças do Assinador MS parada (26/11/2026, `alertas.conferir_licencas`) e versão do WhatsApp Leads perto de
@@ -395,7 +409,12 @@ nelas, quem procura ou cria um registro diz a marca.
   Master fora das marcas, que vê os números de todas; sem um lead nela, a que ele vê.
 - Configurações: a montagem e a personalização da campanha, a pesquisa das empresas e a busca da Prospecção ligam as da
   marca em cada sessão que abrem (`banco.usar_config_da_ar`): o WhatsApp do convite, a comissão, o horário, a aprovação e
-  os pesos do score são os dela.
+  os pesos do score são os dela. "Salvar e recalcular" do Score refaz a nota de cada lead com os pesos e as faixas da marca
+  dele (`score.recalcular_todos`), também quando o Admin Master salva fora das marcas.
+- Aviso da Renovação que atrasou: os dias e os textos são os da marca da campanha em todo envio, também no "Enviar" da
+  Agenda. É a própria `renovacao.ajustar_a_etapa` que liga a configuração dela (`banco.config_da_ar`); quem a chama não
+  precisa. A arte também: a escolha "Arte do aviso junto", a página e os dias são os da marca do aviso
+  (`renovacao.arte_do_toque`, no WhatsApp, e `email_com_arte`, no e-mail).
 - Prazos: o fim das cadências conta o `dias_sem_resposta` da marca do lead (`campanhas.finalizar_cadencias`; no mínimo 1
   dia), e os alertas de vencimento, o `alertas_vencimento` da marca do certificado (`vendas_servico.processar_vencimentos`,
   o mesmo na rotina e nas telas). Sem valor próprio, vale o da plataforma. As telas mostram os da marca (Vencimentos, no
@@ -413,10 +432,18 @@ nelas, quem procura ou cria um registro diz a marca.
   muda só as campanhas em andamento dela (`renovacao.aplicar_envio_oficial`, `aplicar_email_html`,
   `remarcar_feriados(ar=)`); "Aplicar retenção agora" (`leads_servico.aplicar_retencao`), só os leads dela, com o prazo
   dela (0 = sem prazo).
-- Tela que ficou aberta: os formulários das Empresas novas, da Renovação, de Configurações > Geral e da retenção levam a
-  marca em que a tela foi aberta (campo `marca`; 0 = a plataforma). Se mudou (a entrada do Admin Master venceu ou foi
-  trocada em outra aba), nada é feito e a tela avisa (`web.aberta_em_outra_marca`). Formulário novo que muda o que é de
-  cada marca: ponha o campo e chame essa função antes de tudo.
+- Tela que ficou aberta: os formulários das Empresas novas, da Renovação, de Configurações (Geral, Marca, Score, Feriados,
+  Assertiva e a retenção) e de Permissões > Módulos levam a marca em que a tela foi aberta (campo `marca`; 0 = a
+  plataforma). Se mudou (a entrada do Admin Master venceu ou foi trocada em outra aba), nada é feito e a tela avisa
+  (`web.aberta_em_outra_marca`). Formulário novo que muda o que é de cada marca: ponha o campo e chame essa função antes
+  de tudo.
+- Nome do cliente nas mensagens: na mensagem montada, `marca.aplicar` troca a MS pela empresa de quem envia só quando "MS"
+  está sozinho ou é o nosso nome inteiro. Seguido de mais nome, é o de um cliente e fica: "MS Engenharia Ltda",
+  "MS & Filhos", "MS e Filhos", "MS - Tec", "MS Certificação Ambiental" (`marca.SEM_MAIS_NOME`). No texto de um modelo,
+  antes de entrar o nome do cliente, todo "MS" é o nosso: "Parceria MS e {{empresa}}", "da MS Recife"
+  (`marca.aplicar(..., modelo=True)`). É assim nos Templates, nas Categorias, no texto da comissão, nas Empresas novas e na
+  Renovação. Código novo que monta mensagem com um texto escrito à mão: `mensagens.do_modelo`, que põe a marca e só depois
+  as variáveis.
 - Resposta por um número: é do lead que recebeu a última mensagem por ele (`sdr.lead_que_recebeu_por`), mesmo que seja de
   outra marca; sem ela, do lead da marca do número. O SAIR vale para os leads da marca do número e para os que receberam
   mensagem por ele (`sdr.leads_do_sair_no_qr`). A resposta automática só volta por um número ou uma conta da marca do lead
@@ -432,5 +459,6 @@ nelas, quem procura ou cria um registro diz a marca.
   uma marca). O Admin Master fora das marcas edita os da MS.
 
 Testes: `testes/test_marcas_separadas.py`, `testes/test_empresas_novas_por_marca.py`,
-`testes/test_marcas_prazos_e_filas.py` (prazos, filas, ação em lote, tela que ficou aberta, tarefa sem vendedor e o nome
-da marca nos textos) e, para o que o Admin Master faz dentro de uma marca, `testes/test_marcas_admin_master.py`.
+`testes/test_marcas_prazos_e_filas.py` (prazos, filas, erro inesperado, ação em lote, tela que ficou aberta, score, tarefa
+sem vendedor e o nome da marca e do cliente nos textos) e, para o que o Admin Master faz dentro de uma marca,
+`testes/test_marcas_admin_master.py`.

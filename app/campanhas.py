@@ -948,13 +948,72 @@ def _limite_da_campanha(motivo: str) -> bool:
     return "desta campanha" in motivo.lower()
 
 
+def _em_espera(db, canal: str) -> dict[str, str]:
+    """As empresas cujo toque deu um erro inesperado hoje nesta fila: {lead: até quando ela espera}."""
+    return (ler_config_json(db, EMPRESAS_EM_ESPERA.format(canal), {}) or {}).get(agora().date().isoformat(), {})
+
+
+def _fazer_esperar(db, canal: str, em_espera: dict[str, str], t: Tarefa) -> None:
+    """A empresa deste toque espera 30 min e, no resto do dia, fica no fim da fila (_as_em_espera_por_ultimo)."""
+    em_espera[str(t.lead_id)] = (agora() + timedelta(minutes=30)).isoformat(timespec="seconds")
+    gravar_config(db, EMPRESAS_EM_ESPERA.format(canal), {agora().date().isoformat(): em_espera})
+
+
+def _as_em_espera_por_ultimo(em_espera: dict[str, str]) -> list:
+    """O começo da ordem da fila: a empresa que sempre dá erro não toma a vez das outras."""
+    leads = [int(lead) for lead in em_espera if lead.isdigit()]
+    return [case((Tarefa.lead_id.in_(leads), 1), else_=0)] if leads else []
+
+
+def _nao_saiu_por_erro(db, canal: str, t: Tarefa, inesperado: Exception, em_espera: dict[str, str], feito: dict) -> None:
+    """Um erro que não é uma recusa no toque da vez, com o que era dele já desfeito (db.begin_nested): a empresa espera.
+    Quem chama para a marca dele só nesta rodada: a próxima começa pelo toque seguinte dela."""
+    log.error("Erro inesperado no toque %s da fila (%s)", t.id, canal, exc_info=inesperado)
+    t.resultado = f"Não saiu: erro inesperado ({type(inesperado).__name__}). Avise quem cuida do sistema."
+    _fazer_esperar(db, canal, em_espera, t)
+    feito["erros"] += 1
+    feito["inesperados"][t.tenant_id] = inesperado
+
+
+def _conferir_email(db, t: Tarefa) -> tuple[str, object]:
+    """Este e-mail da fila sai agora? Já com as configurações da marca dele. Devolve (o que houve, a conta por onde ele
+    sai): "sai", "bloqueado" (só ele espera), "campanha" ou "marca" (ela chegou ao limite do dia: os outros dela também
+    esperam) ou "" (a marca não envia agora, ou ele não sai mais)."""
+    from . import feriados, renovacao
+
+    lead = t.lead
+    if ler_config(db, "enviar_email_automatico") != "1" or not mensagens.dentro_do_horario(db):
+        return "", None  # esta AR desligou o envio sozinho ou está fora do horário dela
+    if not sdr.recebe_automatico(lead, t) or not lead.email:  # aviso de renovação: menos SAIR, sempre (26/11/2026)
+        t.status, t.concluida_em, t.resultado = "cancelada", agora(), "Automação parada para este lead"
+        return "", None
+    bloqueio = mensagens.bloqueio_de_envio(db, lead, "email", t.campanha_id)
+    if bloqueio:
+        if _limite_da_campanha(bloqueio):
+            return "campanha", None
+        return "marca" if "limite" in bloqueio.lower() and "domínio" not in bloqueio else "bloqueado", None
+    if feriados.adiar_se_feriado(db, t):
+        return "bloqueado", None  # feriado de quem envia: o toque passou para o próximo dia de envio
+    if not renovacao.ajustar_a_etapa(db, t):
+        return "", None  # Renovação: o aviso desta etapa já saiu por e-mail (este ficou cancelado)
+    try:
+        conta = conta_do_toque(db, t)
+    except contas_email.SemConta as erro:
+        _avisar_sem_conta(db, t, str(erro))
+        return "bloqueado", None  # o responsável ainda não tem e-mail: espera e avisa
+    if ler_config(db, _chave_pausa(conta)) > agora().isoformat(timespec="seconds"):
+        return "bloqueado", None  # esta conta deu erro há pouco: espera antes de tentar de novo (as outras seguem)
+    return "sai", conta
+
+
 def processar_fila(db, maximo: int = 25) -> dict:
     """Envia os e-mails automáticos das campanhas aprovadas, respeitando horário, limites e o intervalo de 3 a 4
-    minutos entre um e-mail e outro (_vez_do_canal)."""
-    from . import feriados
+    minutos entre um e-mail e outro (_vez_do_canal). `sairam`: as marcas de que saiu e-mail; `inesperados`: {marca: o
+    erro} das que pararam nesta rodada por um erro que não é uma recusa. Os dois contam para o aviso "Erro repetido"
+    (rotinas._contar_por_marca)."""
     from .integracoes import email_smtp
 
-    feito = {"enviados": 0, "bloqueados": 0, "erros": 0}
+    feito = {"enviados": 0, "bloqueados": 0, "erros": 0, "sairam": set(), "inesperados": {}}
     # white label: cada AR liga/desliga o envio e tem o próprio horário; a fila só para de vez se nenhuma quiser
     if not algum_valor(db, "enviar_email_automatico", "1") or not email_smtp.configurado():
         return feito
@@ -977,13 +1036,8 @@ def processar_fila(db, maximo: int = 25) -> dict:
                        ~and_(Campanha.tipo.in_(TIPOS_WHATSAPP_PRIMEIRO), _whatsapp_da_empresa_pendente(date.today())),
                        # nunca dois e-mails automáticos para a mesma empresa em menos de 20 h (17/11/2026)
                        ~_recebeu_ha_pouco(db, "email", Tarefa.lead_id)))
-    ordem = [Tarefa.data, Tarefa.hora, Tarefa.id]
-    # Empresas cujo e-mail deu um erro inesperado hoje, {o dia: {lead: até quando ela espera}}. Depois da espera, vão para
-    # o fim da fila: as que sempre dão erro não tomam a vez das outras da conta.
-    hoje = agora().date().isoformat()
-    em_espera = (ler_config_json(db, EMPRESAS_EM_ESPERA, {}) or {}).get(hoje, {})
-    if em_espera:
-        ordem.insert(0, case((Tarefa.lead_id.in_([int(lead) for lead in em_espera]), 1), else_=0))
+    em_espera = _em_espera(db, "email")
+    ordem = [*_as_em_espera_por_ultimo(em_espera), Tarefa.data, Tarefa.hora, Tarefa.id]
     # Renovação: só de segunda a sexta, no horário e fora dos feriados DA MARCA (pedido da Maria; cada marca o seu
     # desde 24/11/2026): saem da rodada só os avisos das marcas que estão fora do horário agora
     fora = renovacao.ars_fora_do_horario(db)
@@ -991,7 +1045,7 @@ def processar_fila(db, maximo: int = 25) -> dict:
         consulta = consulta.where(~and_(Campanha.tipo == renovacao.TIPO_CAMPANHA,
                                         renovacao.das_marcas(Tarefa.tenant_id, fora)))
     campanhas_no_limite: set[int] = set()
-    ars_paradas: set = set()  # AR que chegou ao limite dela nesta rodada: só ela espera (fila justa)
+    ars_paradas: set = set()  # AR no limite dela ou com um erro inesperado nesta rodada: só ela espera (fila justa)
     receberam: set[int] = set()  # empresas que já ganharam e-mail nesta rodada (sem a pausa de 3-4 min: testes)
     for t in _em_lotes(db, _revezar(db, "email", _da_vez(db, consulta, ordem, max(maximo * 3, 400)))):
         if feito["enviados"] >= maximo:
@@ -1000,40 +1054,24 @@ def processar_fila(db, maximo: int = 25) -> dict:
             continue
         if em_espera.get(str(t.lead_id), "") > agora().isoformat(timespec="seconds"):
             continue  # o e-mail desta empresa deu um erro inesperado há pouco: a vez é das outras
-        usar_config_da_ar(db, t.tenant_id)  # daqui em diante, as configurações da AR desta tarefa
-        if ler_config(db, "enviar_email_automatico") != "1" or not mensagens.dentro_do_horario(db):
-            continue  # esta AR desligou o envio sozinho ou está fora do horário dela
         if t.campanha_id in campanhas_no_limite:
             feito["bloqueados"] += 1
             continue
-        lead = t.lead
-        if not sdr.recebe_automatico(lead, t) or not lead.email:  # aviso de renovação: menos SAIR, sempre (26/11/2026)
-            t.status, t.concluida_em, t.resultado = "cancelada", agora(), "Automação parada para este lead"
-            continue
-        bloqueio = mensagens.bloqueio_de_envio(db, lead, "email", t.campanha_id)
-        if bloqueio:
-            feito["bloqueados"] += 1
-            if _limite_da_campanha(bloqueio):
-                campanhas_no_limite.add(t.campanha_id)
-                continue  # só esta campanha chegou ao limite do dia: as outras seguem
-            if "limite" in bloqueio.lower() and "domínio" not in bloqueio:
-                ars_paradas.add(t.tenant_id)
-                continue  # limite do canal (dia/hora) desta AR: só ela espera; as outras ARs seguem
-            continue
-        if feriados.adiar_se_feriado(db, t):
-            feito["bloqueados"] += 1
-            continue  # feriado da cidade (ou nacional) de quem envia: o toque passou para o próximo dia de envio
-        if not renovacao.ajustar_a_etapa(db, t):
-            continue  # Renovação: o aviso desta etapa já saiu por e-mail (este ficou cancelado)
+        usar_config_da_ar(db, t.tenant_id)  # daqui em diante, as configurações da AR desta tarefa
         try:
-            conta = conta_do_toque(db, t)
-        except contas_email.SemConta as erro:
-            feito["bloqueados"] += 1
-            _avisar_sem_conta(db, t, str(erro))
-            continue  # o responsável ainda não tem e-mail: espera e avisa
-        if ler_config(db, _chave_pausa(conta)) > agora().isoformat(timespec="seconds"):
-            feito["bloqueados"] += 1
-            continue  # esta conta deu erro há pouco: espera antes de tentar de novo (as outras seguem)
+            with db.begin_nested():  # um erro aqui desfaz só o que é deste toque, mesmo o que o banco recusar
+                houve, conta = _conferir_email(db, t)
+        except Exception as inesperado:  # noqa: BLE001 — o erro no toque de uma marca não para a fila das outras
+            _nao_saiu_por_erro(db, "email", t, inesperado, em_espera, feito)
+            ars_paradas.add(t.tenant_id)
+            continue
+        if houve != "sai":
+            feito["bloqueados"] += bool(houve)
+            if houve == "campanha":
+                campanhas_no_limite.add(t.campanha_id)
+            elif houve == "marca":
+                ars_paradas.add(t.tenant_id)
+            continue
         pausa = PAUSA_FILA_EMAIL
         try:
             erro = _enviar_email_da_tarefa(db, t, None, "Enviado automaticamente pela fila", conta,
@@ -1053,8 +1091,7 @@ def processar_fila(db, maximo: int = 25) -> dict:
             # do toque ficam: o de hoje espera o WhatsApp da empresa, o atrasado não (_whatsapp_da_empresa_pendente), e
             # com outra data o toque seguinte dela sairia antes dele.
             pausa = 4
-            em_espera[str(t.lead_id)] = (agora() + timedelta(minutes=30)).isoformat(timespec="seconds")
-            gravar_config(db, EMPRESAS_EM_ESPERA, {hoje: em_espera})
+            _fazer_esperar(db, "email", em_espera, t)
         if erro == DESTINATARIO_RECUSADO:
             feito["erros"] += 1
             if config.ESPACAR_ENVIOS:
@@ -1069,6 +1106,7 @@ def processar_fila(db, maximo: int = 25) -> dict:
             _avisar_caixa_com_erro(db, t, conta, erro)
             continue  # problema nesta caixa de envio: não insiste nela agora
         feito["enviados"] += 1
+        feito["sairam"].add(t.tenant_id)
         receberam.add(t.lead_id)
         _anotar_vez(db, "email", t.tenant_id)
         if config.ESPACAR_ENVIOS:
@@ -1080,7 +1118,8 @@ def processar_fila(db, maximo: int = 25) -> dict:
 
 DESTINATARIO_RECUSADO = "destinatario"
 PAUSA_FILA_EMAIL = 15  # minutos sem tentar depois de um erro da caixa de envio
-EMPRESAS_EM_ESPERA = "fila_email_em_espera"  # configuração da plataforma: ver processar_fila
+# Configuração da plataforma, uma por fila ("email" e "whatsapp"): {o dia: {lead: até quando ele espera}} (_em_espera)
+EMPRESAS_EM_ESPERA = "fila_{}_em_espera"
 
 
 def _chave_pausa(conta) -> str:
@@ -1311,11 +1350,8 @@ def _enviar_toque(db, t: Tarefa, usuario: Usuario) -> str:
     if bloqueio:
         return bloqueio
     from . import renovacao
-    from .banco import config_da_ar
 
-    with config_da_ar(db, t.tenant_id):  # os dias e os textos da Renovação da marca do aviso (24/11/2026)
-        segue = renovacao.ajustar_a_etapa(db, t)  # Renovação: o texto da etapa dos dias que faltam (19/11/2026)
-    if not segue:
+    if not renovacao.ajustar_a_etapa(db, t):  # Renovação: o texto da etapa dos dias que faltam (19/11/2026)
         return "Este aviso não sai mais: o aviso desta etapa já foi enviado para este cliente."
     t.status = "pendente"
     if t.canal == "email":
@@ -1381,11 +1417,8 @@ def disparar(db, camp: Campanha, usuario: Usuario, canal: str) -> dict:
             continue
         if camp.tipo == "renovacao":
             from . import renovacao
-            from .banco import config_da_ar
 
-            with config_da_ar(db, camp.tenant_id):  # os dias e os textos da Renovação da marca (24/11/2026)
-                segue = renovacao.ajustar_a_etapa(db, t)
-            if not segue:  # o texto da etapa dos dias que faltam (19/11/2026)
+            if not renovacao.ajustar_a_etapa(db, t):  # o texto da etapa dos dias que faltam (19/11/2026)
                 feito["bloqueados"] += 1
                 feito["motivos"]["o aviso desta etapa já tinha saído"] += 1
                 continue
@@ -1750,13 +1783,63 @@ def _em_lotes(db, ids: list[int], tamanho: int = 10):
                 yield carregadas[tarefa_id]
 
 
+def _whatsapp_da_fila(db, t: Tarefa, hoje: date, automaticas: dict, numeros: dict, usados: set) -> str:
+    """Um WhatsApp da fila, já com as configurações da marca dele. Devolve o que houve: "enviado", "bloqueado" (só ele
+    espera), "campanha" ou "marca" (ela chegou ao limite do dia: os outros dela também esperam), "desligado" (o WhatsApp
+    Leads não responde: espera a fila toda) ou "" (ainda não é a vez dele, ou ele não sai mais)."""
+    from . import feriados, renovacao
+
+    lead = t.lead
+    if ler_config(db, "enviar_whatsapp_automatico") != "1" or not mensagens.dentro_do_horario(db):
+        return ""  # esta AR desligou o envio sozinho ou está fora do horário dela
+    if not (lead.whatsapp or "").strip():
+        return ""  # campo WhatsApp em branco: a mensagem espera alguém cadastrar o número
+    automatica = toque_sai_sozinho(t, automaticas, hoje)
+    if not sdr.recebe_automatico(lead, t) or not (t.mensagem or "").strip():
+        return ""  # lead respondeu, saiu ou está com um humano (aviso de renovação: só quem pediu SAIR para)
+    if not automatica and not whatsapp_liberado(db, lead):
+        return ""  # contato frio de campanha de parceiros: fica na Agenda para o clique
+    numero = _numero_do_envio(db, t, numeros)
+    if config.ESPACAR_ENVIOS and numero and (numero in usados or not _vez_do_numero(db, numero)):
+        return ""  # este número ainda está no intervalo (8 a 12 min): os envios dos outros números seguem
+    if feriados.adiar_se_feriado(db, t):
+        return "bloqueado"  # feriado da cidade (ou nacional) de quem envia: o toque passou para o próximo dia de envio
+    if not renovacao.ajustar_a_etapa(db, t):
+        return ""  # Renovação: o aviso desta etapa já saiu por WhatsApp (este ficou cancelado)
+    try:
+        sdr.enviar_whatsapp_conectado(db, t.mensagem, None, lead=lead, tarefa=t)
+    except sdr.EnvioRecusado as erro:
+        texto = str(erro).lower()
+        if "ainda não conectou" in texto:  # o responsável não tem número: avisa (1 vez por dia) e segue
+            _avisar_para_conectar(db, lead, t)
+            return "bloqueado"
+        if "número escolhido para esta campanha" in texto:  # desconectado: só esta campanha espera
+            # antes das outras palavras: o nome dele vem no texto ("WhatsApp Leads 2")
+            _avisar_numero_escolhido(db, db.get(Campanha, t.campanha_id), str(erro))
+            return "bloqueado"
+        if "limite" in texto and "este número" in texto:
+            return "bloqueado"  # este número chegou ao limite: os leads de outros números seguem
+        if _limite_da_campanha(texto):
+            return "campanha"
+        if "whatsapp leads" in texto or "desligado" in texto:
+            return "desligado"
+        return "marca" if "limite" in texto else "bloqueado"
+    t.resultado = (f"Enviada sozinha ({motivo_automatico(automaticas, t.campanha_id)})" if automatica
+                   else "Enviada sozinha pela IA SDR (contato já conversou com a empresa)")
+    _anotar_vez(db, "whatsapp", t.tenant_id)
+    if config.ESPACAR_ENVIOS and numero:
+        _anotar_envio_do_numero(db, numero)  # o próximo DESTE número só daqui a 8 a 12 minutos
+        usados.add(numero)
+    return "enviado"
+
+
 def processar_fila_whatsapp(db, maximo: int = 3) -> dict:
     """Envia pelo WhatsApp conectado (WhatsApp Leads) os passos de WhatsApp das campanhas aprovadas, só para
-    leads liberados (ver whatsapp_liberado). Poucos por rodada: a fila de lá ainda aplica pausas e limite diário."""
-    from . import feriados
+    leads liberados (ver whatsapp_liberado). Poucos por rodada: a fila de lá ainda aplica pausas e limite diário.
+    `sairam` e `inesperados`: as marcas de que saiu WhatsApp e as que pararam por um erro, como em processar_fila."""
     from .integracoes import whatsapp_leads
 
-    feito = {"enviados": 0, "bloqueados": 0, "erros": 0}
+    feito = {"enviados": 0, "bloqueados": 0, "erros": 0, "sairam": set(), "inesperados": {}}
     # white label: cada AR liga/desliga o envio e tem o próprio horário; a fila só para de vez se nenhuma quiser
     if not algum_valor(db, "enviar_whatsapp_automatico", "1") or not whatsapp_leads.configurado():
         return feito
@@ -1796,8 +1879,9 @@ def processar_fila_whatsapp(db, maximo: int = 3) -> dict:
     # no mesmo dia, o aviso de renovação sai antes (tem prazo: o certificado vence) e divide melhor o limite de contatos
     # frios do número com as Empresas novas; depois, a conversa que já começou (o toque seguinte) antes do primeiro
     # toque de uma campanha nova (23/11/2026)
-    ordem = [Tarefa.data, case((Campanha.tipo == "renovacao", 0), else_=1), case((_ja_comecou(), 0), else_=1),
-             Tarefa.hora, Tarefa.id]
+    em_espera = _em_espera(db, "whatsapp")
+    ordem = [*_as_em_espera_por_ultimo(em_espera), Tarefa.data, case((Campanha.tipo == "renovacao", 0), else_=1),
+             case((_ja_comecou(), 0), else_=1), Tarefa.hora, Tarefa.id]
     # Renovação: só de segunda a sexta, das 10:00 às 18:00 (pedido da Maria em 13/11/2026). O WhatsApp para uns minutos
     # antes do fim: ainda passa pela fila do computador do WhatsApp Leads e precisa chegar dentro do horário.
     # Cada marca com o horário e os feriados dela (24/11/2026).
@@ -1807,70 +1891,35 @@ def processar_fila_whatsapp(db, maximo: int = 3) -> dict:
                                         renovacao.das_marcas(Tarefa.tenant_id, fora)))
     automaticas = campanhas_que_saem_sozinhas(db)
     campanhas_no_limite: set[int] = set()
-    ars_paradas: set = set()  # AR que chegou a um limite dela nesta rodada: só ela espera (fila justa)
+    ars_paradas: set = set()  # AR no limite dela ou com um erro inesperado nesta rodada: só ela espera (fila justa)
     numeros: dict = {}  # (responsável, quem criou, campanha) -> número por onde sai
     usados: set = set()  # números que já mandaram nesta rodada (um por número por rodada)
     for t in _em_lotes(db, _revezar(db, "whatsapp", _da_vez(db, consulta, ordem, 200))):
         if feito["enviados"] >= maximo:
             break
-        if t.tenant_id in ars_paradas:
+        if t.tenant_id in ars_paradas or t.campanha_id in campanhas_no_limite:
             continue
+        if em_espera.get(str(t.lead_id), "") > agora().isoformat(timespec="seconds"):
+            continue  # o WhatsApp desta empresa deu um erro inesperado há pouco: a vez é das outras
         usar_config_da_ar(db, t.tenant_id)  # daqui em diante, as configurações da AR desta tarefa
-        if ler_config(db, "enviar_whatsapp_automatico") != "1" or not mensagens.dentro_do_horario(db):
-            continue  # esta AR desligou o envio sozinho ou está fora do horário dela
-        if t.campanha_id in campanhas_no_limite:
-            continue
-        lead = t.lead
-        if not (lead.whatsapp or "").strip():
-            continue  # campo WhatsApp em branco: a mensagem espera alguém cadastrar o número
-        automatica = toque_sai_sozinho(t, automaticas, hoje)
-        if not sdr.recebe_automatico(lead, t) or not (t.mensagem or "").strip():
-            continue  # lead respondeu, saiu ou está com um humano (aviso de renovação: só quem pediu SAIR para)
-        if not automatica and not whatsapp_liberado(db, lead):
-            continue  # contato frio de campanha de parceiros: fica na Agenda para o clique
-        numero = _numero_do_envio(db, t, numeros)
-        if config.ESPACAR_ENVIOS and numero and (numero in usados or not _vez_do_numero(db, numero)):
-            continue  # este número ainda está no intervalo (8 a 12 min): os envios dos outros números seguem
-        if feriados.adiar_se_feriado(db, t):
-            feito["bloqueados"] += 1
-            continue  # feriado da cidade (ou nacional) de quem envia: o toque passou para o próximo dia de envio
-        if not renovacao.ajustar_a_etapa(db, t):
-            continue  # Renovação: o aviso desta etapa já saiu por WhatsApp (este ficou cancelado)
         try:
-            sdr.enviar_whatsapp_conectado(db, t.mensagem, None, lead=lead, tarefa=t)
-        except sdr.EnvioRecusado as erro:
-            texto = str(erro).lower()
-            if "ainda não conectou" in texto:  # o responsável não tem número: avisa (1 vez por dia) e segue
-                _avisar_para_conectar(db, lead, t)
-                feito["bloqueados"] += 1
-                continue
-            if "número escolhido para esta campanha" in texto:  # desconectado: só esta campanha espera
-                feito["bloqueados"] += 1  # antes das outras palavras: o nome dele vem no texto ("WhatsApp Leads 2")
-                _avisar_numero_escolhido(db, db.get(Campanha, t.campanha_id), str(erro))
-                continue
-            if "limite" in texto and "este número" in texto:
-                feito["bloqueados"] += 1
-                continue  # este número chegou ao limite: os leads de outros números seguem
-            if _limite_da_campanha(texto):
-                feito["bloqueados"] += 1
-                campanhas_no_limite.add(t.campanha_id)
-                continue  # só esta campanha chegou ao limite do dia: as outras seguem
-            if "whatsapp leads" in texto or "desligado" in texto:
-                feito["bloqueados"] += 1
-                break  # o computador do WhatsApp Leads fora do ar: vale para todas as ARs, o resto espera
-            if "limite" in texto:
-                feito["bloqueados"] += 1
-                ars_paradas.add(t.tenant_id)
-                continue  # limite desta AR: só ela espera; as outras ARs seguem (fila justa)
-            feito["bloqueados"] += 1
+            with db.begin_nested():  # um erro aqui desfaz só o que é deste toque, mesmo o que o banco recusar
+                houve = _whatsapp_da_fila(db, t, hoje, automaticas, numeros, usados)
+        except Exception as inesperado:  # noqa: BLE001 — o erro no toque de uma marca não para a fila das outras
+            _nao_saiu_por_erro(db, "whatsapp", t, inesperado, em_espera, feito)
+            ars_paradas.add(t.tenant_id)
             continue
-        t.resultado = (f"Enviada sozinha ({motivo_automatico(automaticas, t.campanha_id)})" if automatica
-                       else "Enviada sozinha pela IA SDR (contato já conversou com a empresa)")
-        feito["enviados"] += 1
-        _anotar_vez(db, "whatsapp", t.tenant_id)
-        if config.ESPACAR_ENVIOS and numero:
-            _anotar_envio_do_numero(db, numero)  # o próximo DESTE número só daqui a 8 a 12 minutos
-            usados.add(numero)
+        if houve == "enviado":
+            feito["enviados"] += 1
+            feito["sairam"].add(t.tenant_id)
+            continue
+        feito["bloqueados"] += bool(houve)
+        if houve == "campanha":
+            campanhas_no_limite.add(t.campanha_id)
+        elif houve == "marca":
+            ars_paradas.add(t.tenant_id)
+        elif houve == "desligado":
+            break
     usar_config_da_ar(db, None)
     return feito
 
@@ -2130,17 +2179,19 @@ def responsaveis_diferentes(db, camp: Campanha) -> list[dict]:
 
 def _trocar_assinatura(texto: str, velho: str, novo: str, completo: str = "") -> str:
     """O nome de quem escreve nos textos prontos do sistema e nos da equipe: a assinatura do e-mail (o nome sozinho na
-    linha antes da última) e as frases "Sou Ana, da...", "Pergunto porque sou Ana, da...", "Aqui é Ana, da..." e "Meu
-    nome é Ana, ..." (ou "... e represento a..."), com a vírgula ou sem ela ("Sou Ana do Grupo Certy"). O nome em outro
-    lugar do texto fica. `completo`: o nome do cadastro de quem sai, para o texto escrito à mão com mais de um nome ("Sou
-    Rosa do Carmo, do Grupo Certy")."""
+    última linha ou na de antes dela) e as frases "Sou Ana, da...", "Pergunto porque sou Ana, da...", "Aqui é Ana, da...",
+    "Meu nome é Ana, ..." (ou "... e represento a...") e, no roteiro da ligação, "Apresente-se: Ana, da...", com a vírgula
+    ou sem ela ("Sou Ana do Grupo Certy"). O nome em outro lugar do texto fica. A quebra de linha pode ser a do
+    navegador (CRLF), do texto salvo numa tela: a mensagem editada, o modelo em Templates. `completo`: o nome do cadastro
+    de quem sai, para o texto escrito à mão com mais de um nome ("Sou Rosa do Carmo, do Grupo Certy")."""
     if not texto or not velho or velho == novo:
         return texto
     partes = completo.split()
     maiores = [re.escape(" ".join(partes[:n])) for n in range(len(partes), 1, -1)]  # do nome inteiro para o mais curto
     nome = f"(?:{''.join(f'(?i:{n})|' for n in maiores)}{re.escape(velho)})"
-    texto = re.sub(rf"(?<=\n){nome}(?=\n[^\n]+$)", lambda m: novo, texto)
-    return re.sub(rf"\b(Meu nome é|Aqui é|[Ss]ou) {nome}(?=,| d[ao]\b| e\b)", lambda m: f"{m.group(1)} {novo}", texto)
+    texto = re.sub(rf"(?<=\n){nome}(?=[ \t]*\r?\n[^\n]+\s*$|\s*$)", lambda m: novo, texto)
+    return re.sub(rf"\b([Mm]eu nome é|[Aa]qui é|[Ss]ou|Apresente-se:) {nome}(?=,| d[ao]\b| e\b)",
+                  lambda m: f"{m.group(1)} {novo}", texto)
 
 
 def _passar_toques(db, toques: list[Tarefa], lead: Lead, antigo: Usuario | None, novo: Usuario) -> int:

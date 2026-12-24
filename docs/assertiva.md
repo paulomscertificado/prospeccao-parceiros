@@ -41,7 +41,8 @@ lugar da CNPJá.
 Regras importantes:
 
 - **Cada marca só usa e só vê o que é dela** (app/isolamento.py): sem credenciais próprias, a marca não consulta
-  (nunca usa as de outra). O Admin Master configura e consulta só depois de "Entrar na AR".
+  (nunca usa as de outra). O Admin Master configura e consulta só depois de "Entrar na AR". O quadro das credenciais que
+  ficou aberto em outra marca não salva, não testa e não apaga nada nesta (campo `marca`, `web.aberta_em_outra_marca`).
 - **Só por clique**, com confirmação na tela ("ela é cobrada"); nada consulta sozinho.
 - **Reaproveitamento:** a mesma consulta (tipo + documento normalizado) da marca nos últimos 30 dias aparece de novo
   sem cobrar; "Consultar de novo" cobra outra.

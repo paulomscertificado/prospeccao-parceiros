@@ -105,11 +105,13 @@ def ramo_confirmado(lead: Lead) -> bool:
 
 
 def _valores(db, lead: Lead, usuario) -> dict:
+    from . import marca
+
     v = mensagens.valores_variaveis(db, lead, usuario)
     cat = lead.categoria
     if ramo_confirmado(lead):
-        v["abertura"] = mensagens.aplicar_variaveis(cat.abertura, v)
-        v["gancho"] = cat.gancho
+        v["abertura"] = mensagens.do_modelo(cat.abertura, v, usuario, lead.tenant_id)
+        v["gancho"] = marca.aplicar(cat.gancho, usuario, lead.tenant_id, modelo=True)
     else:  # modelo de negócio não confirmado: abordagem genérica (não inventa)
         v["abertura"] = mensagens.aplicar_variaveis(
             "Conheci a {{empresa}} e vi que vocês trabalham diretamente com empresas.", v)
@@ -206,11 +208,11 @@ def mensagens_por_regras(db, lead: Lead, usuario, cta: str = "", tom: str = "con
                                  "fonte": f"tom {config.TONS[tom].lower()}"}
     if not generico and lead.categoria and tom == "consultivo":
         # com a pergunta final escolhida, o 1º contato fica com o texto que termina nela (o modelo tem a própria)
-        _usar_modelos_do_segmento(db, lead, v, resultado, manter={"apresentacao"} if escolhida else set())
+        _usar_modelos_do_segmento(db, lead, usuario, v, resultado, manter={"apresentacao"} if escolhida else set())
     return resultado
 
 
-def _usar_modelos_do_segmento(db, lead: Lead, v: dict, resultado: dict, manter: set | None = None) -> None:
+def _usar_modelos_do_segmento(db, lead: Lead, usuario, v: dict, resultado: dict, manter: set | None = None) -> None:
     """Troca os textos-base pelos modelos do segmento (Cadências > Templates), escolhendo um modelo por toque de
     acordo com a empresa: assim cada empresa da campanha recebe uma variação diferente."""
     from .modelos import Template
@@ -226,12 +228,12 @@ def _usar_modelos_do_segmento(db, lead: Lead, v: dict, resultado: dict, manter: 
                 continue
             m = opcoes[(lead.id or 0) % len(opcoes)]
             # modelo salvo antes de 15/12/2026 que ainda tenha a frase de saída (o ajuste do banco tira) sai sem ela
-            corpo = sem_frase_de_saida(mensagens.aplicar_variaveis(m.corpo, v))
+            corpo = sem_frase_de_saida(mensagens.do_modelo(m.corpo, v, usuario, lead.tenant_id))
             if not texto_seguro(corpo):
                 continue
             msgs[canal] = corpo
             if canal == "email" and m.assunto:
-                msgs["assunto"] = mensagens.aplicar_variaveis(m.assunto, v)
+                msgs["assunto"] = mensagens.do_modelo(m.assunto, v, usuario, lead.tenant_id)
         msgs["fonte"] = "modelos do segmento"
 
 

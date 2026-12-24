@@ -121,7 +121,7 @@
 
 {% elif aba == 'modulos' %}
 <form class="cartao" method="post" action="/permissoes/modulos" style="max-width:720px">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ marca.ar or 0 }}">
   <p class="pequeno suave">Módulo desligado some do menu e fica bloqueado para todos, até para quem tem a permissão. O que já está rodando sozinho (ex.: uma campanha aprovada) continua: para parar, pause a campanha.</p>
   {% for codigo, (nome, chave) in modulos_info.items() %}
   <label class="marcar"><input type="checkbox" name="m__{{ codigo }}" {{ 'checked' if modulos[codigo] }}> {{ nome }}</label>

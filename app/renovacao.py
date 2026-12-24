@@ -1184,7 +1184,7 @@ def textos_do_contato(db, contato: Contato, usuario: Usuario | None, primeiro: s
                "data": f"{contato.vencimento:%d/%m/%Y}", "vendedor": vendedor, "minha_empresa": m["nome"]}
 
     def trocar(modelo: str) -> str:
-        texto = marca.aplicar(modelo or "", quem, ar)  # só no modelo: o nome do cliente nunca é trocado
+        texto = marca.aplicar(modelo or "", quem, ar, modelo=True)  # só no modelo: o nome do cliente nunca é trocado
         if not valores["responsavel"]:
             texto = re.sub(r",?[ \t]*\{responsavel\}", "", texto)  # "Olá, {responsavel}!" vira "Olá!"
         return re.sub(r"\{(" + "|".join(CAMPOS_DA_MENSAGEM) + r")\}", lambda x: valores[x.group(1)], texto)
@@ -1608,17 +1608,25 @@ def ajustar_a_etapa(db, t: Tarefa, hoje: date | None = None) -> bool:
     canal que ele substitui são cancelados, e o seguinte também, se ficaria a menos de INTERVALO_MINIMO_DIAS dias
     (nunca em dias seguidos). O primeiro aviso que o contato recebe na campanha por um canal, quando não é o 1º aviso,
     diz quem escreve, com a marca da campanha, e no WhatsApp traz o SAIR (textos_do_contato, primeiro=).
-    Vale igual para todas as marcas: dias, textos e feriados vêm da campanha e do dono dela, não de quem clica.
+    Vale igual para todas as marcas: dias, textos e feriados vêm da campanha (a configuração da marca dela) e do dono
+    dela, não de quem clica nem da configuração em uso na sessão.
     Chamado por todos os envios (filas, Minha fila, Disparar, Agenda e API oficial). Devolve False quando este aviso
     não deve mais sair: o desta etapa (ou um depois dele) já saiu por este canal; ele fica cancelado."""
-    from .modelos import PassoCadencia
+    from .banco import config_da_ar
 
     if t is None or t.angulo not in ANGULOS or not t.campanha_id or not t.lead_id:
         return True
     camp = db.get(Campanha, t.campanha_id)
     if camp is None or camp.tipo != TIPO_CAMPANHA:
         return True
-    hoje = hoje or date.today()
+    with config_da_ar(db, camp.tenant_id):
+        return _ajustar_a_etapa(db, t, camp, hoje or date.today())
+
+
+def _ajustar_a_etapa(db, t: Tarefa, camp: Campanha, hoje: date) -> bool:
+    """O ajustar_a_etapa de um aviso da campanha `camp`, com a configuração da marca dela já em uso."""
+    from .modelos import PassoCadencia
+
     ordem = list(ANGULOS)
     atual = ordem.index(t.angulo)
     dono = db.get(Usuario, camp.usuario_id) if camp.usuario_id else None
@@ -2054,16 +2062,22 @@ def arte_do_toque(db, tarefa: Tarefa | None) -> dict | None:
     """Os dados para o computador do WhatsApp Leads desenhar a arte do aviso neste toque (com "url", a página da arte
     da marca da campanha: url_da_arte), ou None (sai só o texto). Só para contato com UM certificado na campanha: a
     arte é de um certificado; com vários, a lista vai no texto. Pedido da Maria em 12/11/2026, com a arte também para
-    quem nunca conversou (risco aceito)."""
-    if tarefa is None or not tarefa.certificado_id or not tarefa.campanha_id or cfg(db, "renov_arte") != "1":
+    quem nunca conversou (risco aceito). A escolha do quadro 4 e os dias são os da marca do aviso, não os da
+    configuração em uso na sessão."""
+    from .banco import config_da_ar
+
+    if tarefa is None or not tarefa.certificado_id or not tarefa.campanha_id:
         return None
-    url = url_da_arte(db, tarefa.tenant_id)
-    if not url:  # marca sem a página da arte: só o texto
-        return None
-    camp = db.get(Campanha, tarefa.campanha_id)
-    if camp is None or camp.tipo != TIPO_CAMPANHA:
-        return None
-    certs = certificados_do_aviso(db, tarefa)
+    with config_da_ar(db, tarefa.tenant_id):
+        if cfg(db, "renov_arte") != "1":
+            return None
+        url = url_da_arte(db, tarefa.tenant_id)
+        if not url:  # marca sem a página da arte: só o texto
+            return None
+        camp = db.get(Campanha, tarefa.campanha_id)
+        if camp is None or camp.tipo != TIPO_CAMPANHA:
+            return None
+        certs = certificados_do_aviso(db, tarefa)
     if len(certs) != 1:
         return None
     dados = _arte_do_certificado(certs[0])
@@ -2281,14 +2295,19 @@ def _arte_do_certificado(cert: Certificado) -> dict | None:
 
 def email_com_arte(db, tarefa: Tarefa | None, texto: str, link_descadastro: str = "") -> tuple[str, dict]:
     """O e-mail do aviso com a arte que foi no WhatsApp do mesmo aviso (o computador mandou uma cópia de volta):
-    (html, {cid: png}). Sem a arte, ("", {}) e o e-mail sai só com o texto."""
+    (html, {cid: png}). Sem a arte, ("", {}) e o e-mail sai só com o texto. Quem escolhe é a marca do aviso, como em
+    arte_do_toque."""
     from types import SimpleNamespace
 
     from . import visual
+    from .banco import config_da_ar
     from .modelos import ArteAviso
 
-    if tarefa is None or tarefa.canal != "email" or not tarefa.campanha_id or cfg(db, "renov_arte") != "1":
+    if tarefa is None or tarefa.canal != "email" or not tarefa.campanha_id:
         return "", {}
+    with config_da_ar(db, tarefa.tenant_id):
+        if cfg(db, "renov_arte") != "1":
+            return "", {}
     zaps = select(Tarefa.id).where(Tarefa.campanha_id == tarefa.campanha_id, Tarefa.lead_id == tarefa.lead_id,
                                    Tarefa.angulo == tarefa.angulo, Tarefa.canal == "whatsapp")
     arte = db.execute(select(ArteAviso).where(ArteAviso.tarefa_id.in_(zaps))

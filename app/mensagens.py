@@ -27,10 +27,13 @@ VARIAVEIS = {
 
 
 def valores_variaveis(db: Session, lead: Lead | None, usuario: Usuario | None) -> dict[str, str]:
+    from . import marca
+
     vendedor = usuario.nome if usuario and usuario.perfil != "parceiro" else ""
     if lead and lead.vendedor_id and (not usuario or usuario.id != lead.vendedor_id):
         dono = db.get(Usuario, lead.vendedor_id)
         vendedor = vendedor or (dono.nome if dono else "")
+    ar = lead.tenant_id if lead else None
     return {
         "nome": util.primeiro_nome(lead.responsavel) if lead else "",
         "empresa": util.nome_para_mensagem(lead.empresa if lead else "") or "seu escritório",
@@ -38,7 +41,7 @@ def valores_variaveis(db: Session, lead: Lead | None, usuario: Usuario | None) -
         "estado": lead.estado if lead else "",
         "especialidade": (lead.especialidade if lead else "").lower(),
         "vendedor": util.primeiro_nome(vendedor) or "a equipe",
-        "comissao": ler_config(db, "texto_comissao"),
+        "comissao": marca.aplicar(ler_config(db, "texto_comissao"), usuario, ar, modelo=True),
         "link_parceria": ler_config(db, "link_parceria"),
     }
 
@@ -51,6 +54,15 @@ def aplicar_variaveis(texto: str, valores: dict[str, str]) -> str:
     return re.sub(r"[ \t]{2,}", " ", resultado).strip()
 
 
+def do_modelo(escrito: str, valores: dict[str, str], usuario: Usuario | None, ar: int | None) -> str:
+    """O texto escrito num modelo, com a marca de quem envia e as variáveis do lead. A marca entra antes do nome do
+    cliente: até ali todo "MS" é o nosso ("Parceria MS e {{empresa}}"); depois, "a MS e Filhos" é o cliente. É assim em
+    todo texto escrito à mão que serve a várias marcas (modelos, Categorias, comissão, Empresas novas e Renovação)."""
+    from . import marca
+
+    return aplicar_variaveis(marca.aplicar(escrito, usuario, ar, modelo=True), valores)
+
+
 def montar(db: Session, template: Template | None, lead: Lead | None, usuario: Usuario | None) -> tuple[str, str]:
     """(assunto, corpo) do template com as variáveis do lead, em nome da marca dele (sem lead, a de quem envia)."""
     if not template:
@@ -59,8 +71,9 @@ def montar(db: Session, template: Template | None, lead: Lead | None, usuario: U
 
     valores = valores_variaveis(db, lead, usuario)
     ar = lead.tenant_id if lead is not None else None
-    return (marca.aplicar(aplicar_variaveis(template.assunto, valores), usuario, ar),
-            marca.aplicar(aplicar_variaveis(template.corpo, valores), usuario, ar))
+    # e de novo no texto pronto: a cidade e o link entram com as variáveis
+    return (marca.aplicar(do_modelo(template.assunto, valores, usuario, ar), usuario, ar),
+            marca.aplicar(do_modelo(template.corpo, valores, usuario, ar), usuario, ar))
 
 
 def template_padrao(db: Session, canal: str) -> Template | None:

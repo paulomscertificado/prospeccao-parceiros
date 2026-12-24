@@ -324,11 +324,23 @@ def _erro_no_fim(erros: list) -> None:
                            f"{type(erro).__name__}: {erro}")
 
 
+def _contar_por_marca(rotina: str, r: dict) -> None:
+    """"Erro repetido" de uma fila: cada marca conta os envios dela que tentaram sair (`sairam` e `inesperados`, do que a
+    fila devolve). A rodada em que nenhum tentou (o que deu erro espera) não conta como erro nem como conserto."""
+    from . import alertas
+
+    for ar in r["sairam"]:
+        alertas.funcionou(alertas.da_marca(rotina, ar))
+    for ar, erro in r["inesperados"].items():
+        alertas.falhou(alertas.da_marca(rotina, ar), erro)
+
+
 def _fila_email() -> None:
     with sessao() as db:
-        resultado = campanhas.processar_fila(db)
-        if resultado["enviados"]:
-            log.info("Fila: %s e-mails enviados", resultado["enviados"])
+        r = campanhas.processar_fila(db)
+        if r["enviados"]:
+            log.info("Fila: %s e-mails enviados", r["enviados"])
+    _contar_por_marca("fila_email", r)
 
 
 def _fila_whatsapp() -> None:
@@ -336,21 +348,17 @@ def _fila_whatsapp() -> None:
         r = campanhas.processar_fila_whatsapp(db)
         if r["enviados"]:
             log.info("Fila do WhatsApp: %s mensagens para contatos que já conversaram", r["enviados"])
+    _contar_por_marca("fila_whatsapp", r)
 
 
 def _fila_whatsapp_oficial() -> None:
-    from . import alertas, whatsapp_oficial
+    from . import whatsapp_oficial
 
     with sessao() as db:  # avisos da Renovação pela API oficial da Meta (campanhas com envio_oficial)
         r = whatsapp_oficial.processar_fila(db)
         if r["enviados"]:
             log.info("API oficial do WhatsApp: %s avisos enviados", r["enviados"])
-    # "Erro repetido": cada marca conta os avisos dela que tentaram sair. A rodada em que nenhum tentou (o que deu erro
-    # espera meia hora) não conta como erro nem como conserto
-    for ar in r["sairam"]:
-        alertas.funcionou(alertas.da_marca("fila_whatsapp_oficial", ar))
-    for ar, erro in r["inesperados"].items():
-        alertas.falhou(alertas.da_marca("fila_whatsapp_oficial", ar), erro)
+    _contar_por_marca("fila_whatsapp_oficial", r)
 
 
 def _agenda_whatsapp_oficial() -> None:
@@ -360,6 +368,7 @@ def _agenda_whatsapp_oficial() -> None:
         r = whatsapp_oficial.processar_agendamentos(db)
         if r["calendarios"] or r["confirmacoes"]:
             log.info("Calendário da renovação: %s enviados, %s confirmações", r["calendarios"], r["confirmacoes"])
+    _contar_por_marca("agenda_whatsapp_oficial", r)
 
 
 def _fotos_whatsapp_oficial() -> None:

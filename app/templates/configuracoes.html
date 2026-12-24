@@ -44,7 +44,7 @@
 {% set m = marca_ar %}{% set l = marca_linha %}
 {% if m.plataforma %}
 <form class="cartao" method="post" action="/configuracoes/marca" enctype="multipart/form-data" style="max-width:640px">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ marca.ar or 0 }}">
   <h2>Nome, logo e suporte da plataforma</h2>
   <p class="suave">O nome aparece na tela de entrada e para o Admin Master fora das empresas. É neutro: nenhuma empresa
     vê o nome de outra.</p>
@@ -70,7 +70,7 @@
 {% else %}
 <div class="grade-2">
 <form class="cartao" method="post" action="/configuracoes/marca" enctype="multipart/form-data">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ marca.ar or 0 }}">
   <h2>Marca {{ m.frase('de') }}</h2>
   <p class="suave">O que a equipe vê nas telas e em nome de quem as mensagens saem. Campo vazio = o padrão (o texto
     clarinho dentro dele).</p>
@@ -152,7 +152,7 @@
 {% endif %}
 {% elif aba == 'score' %}
 <form class="cartao" method="post" action="/configuracoes/score" style="max-width:720px">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ marca.ar or 0 }}">
   <h2>Pesos do lead scoring</h2>
   <table>{% for chave, nome, padrao in criterios %}<tr><td>{{ nome }}</td><td style="width:120px"><input type="number" name="peso_{{ chave }}" value="{{ pesos[chave] }}" aria-label="{{ nome }}"></td><td class="pequeno suave">padrão {{ padrao }}</td></tr>{% endfor %}</table>
   <h2 style="margin-top:16px">Faixas de potencial</h2>
@@ -161,7 +161,8 @@
     <div><label>Alto potencial a partir de</label><input type="number" name="faixa_alto" value="{{ faixas.alto }}"></div>
     <div><label>Prioridade máxima a partir de</label><input type="number" name="faixa_maxima" value="{{ faixas.maxima }}"></div>
   </div>
-  <p class="ajuda">Abaixo de "médio" = baixo potencial. Ao salvar, o score de todos os leads é recalculado.</p>
+  <p class="ajuda">Abaixo de "médio" = baixo potencial. Ao salvar, o score de todos os leads {% if marca.ar %}{{ marca.frase('de') }} é recalculado{% else %}é
+    recalculado, cada um com os pesos da marca dele. Os desta tela valem para a marca que não salvou os próprios{% endif %}.</p>
   <button class="btn btn-primario">Salvar e recalcular</button>
 </form>
 
@@ -431,7 +432,7 @@
       <span class="pequeno">{{ assertiva.situacao.erro }}</span>{% endif %}{% endif %}</p>
   {% if pode('configuracoes.alterar') %}
   <form method="post" action="/configuracoes/assertiva" class="campos">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ marca.ar or 0 }}">
     <div><label for="assertiva_id">Client ID</label>
       <input id="assertiva_id" type="password" name="client_id" autocomplete="off"
              placeholder="{{ 'Em branco: continua o atual' if assertiva.configurada else 'Cole o Client ID' }}"></div>
@@ -444,10 +445,10 @@
     <div><button class="btn btn-primario">Salvar credenciais</button></div>
   </form>
   {% if assertiva.configurada %}<div class="grupo-btn" style="margin-top:8px">
-    <form class="inline" method="post" action="/configuracoes/assertiva/testar"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <form class="inline" method="post" action="/configuracoes/assertiva/testar"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ marca.ar or 0 }}">
       <button class="btn">Testar as credenciais (não gasta consulta)</button></form>
     <form class="inline" method="post" action="/configuracoes/assertiva/apagar" data-confirmar="Apagar as credenciais da Assertiva desta marca? As consultas param até salvar outras.">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-perigo btn-pequeno">Apagar credenciais</button></form></div>{% endif %}
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ marca.ar or 0 }}"><button class="btn btn-perigo btn-pequeno">Apagar credenciais</button></form></div>{% endif %}
   {% endif %}
   <p class="ajuda">Pegue o Client ID e o Client Secret no portal da Assertiva (Integração > Credenciais). Eles ficam
     guardados criptografados e nunca aparecem na tela; para trocar, cole os novos e salve. A finalidade vai junto em

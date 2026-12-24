@@ -159,6 +159,9 @@ endereço, login e senha de app criptografada (Google Workspace: smtp.gmail.com:
   minutos, como entre dois e-mails, e segue com as outras empresas. A que deu erro espera 30 minutos, porque o e-mail
   pode ter saído, e fica no fim da fila até o dia seguinte (`fila_email_em_espera`: {dia: {lead: até quando}}). O toque
   continua com o dia e a hora dele.
+- Erro inesperado antes do envio (ao conferir o feriado, a etapa da Renovação ou a conta), e qualquer erro inesperado na
+  fila do WhatsApp pelo QR code: a empresa espera do mesmo jeito (`fila_whatsapp_em_espera` no WhatsApp), o motivo fica no
+  toque, e a marca dela para só naquela rodada; as outras seguem (`docs/white-label.md`, "Erro inesperado").
 
 ### Regras do WhatsApp para a IA SDR
 - Primeiro contato com quem **não autorizou** receber mensagens: a SDR prepara a mensagem e a pessoa envia com

@@ -461,8 +461,8 @@ def textos_do_lead(db, lead: Lead, usuario: Usuario | None) -> dict:
     valores = {"empresa": util.nome_para_mensagem(lead.empresa), "vendedor": vendedor, "cidade": lead.cidade or "", "minha_empresa": m["nome"]}
 
     def trocar(texto: str) -> str:
-        texto = re.sub(r"\{(empresa|vendedor|cidade|minha_empresa)\}",
-                       lambda x: valores[x.group(1)], texto or "")
+        texto = marca.aplicar(texto or "", quem, ar, modelo=True)  # antes do nome do cliente (mensagens.do_modelo)
+        texto = re.sub(r"\{(empresa|vendedor|cidade|minha_empresa)\}", lambda x: valores[x.group(1)], texto)
         return marca.aplicar(texto, quem, ar)
 
     return {a: {"whatsapp": trocar(m["whatsapp"]), "email": trocar(m["email"]) + assinatura,

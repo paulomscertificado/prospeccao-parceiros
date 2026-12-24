@@ -3,16 +3,22 @@
 - o quadro 4 da Renovação muda só as campanhas em andamento da marca da tela, e um feriado novo, só os avisos dela;
 - "Aplicar retenção agora" anonimiza só os leads da marca da tela, com o prazo dela;
 - o fim da cadência e os alertas de vencimento contam os dias da marca do lead e do certificado;
-- nas filas, a marca com muitos envios esperando, ou com a conta oficial com problema, não tira a vez das outras;
+- nas filas, a marca com muitos envios esperando, com a conta oficial com problema ou com um erro inesperado (também o
+  de antes do envio, e no calendário da Renovação) não tira a vez das outras;
+- a configuração aberta em outra marca não grava nesta, e a nota de cada lead usa os pesos da marca dele;
+- o aviso atrasado da Renovação sai como a marca da campanha configurou, seja quem for que envie;
 - a indicação do Portal e o vencimento sem vendedor vão para um administrador ativo da marca;
-- os textos prontos dizem o nome da marca com a preposição certa ("do Grupo Certy").
+- os textos prontos dizem o nome da marca com a preposição certa ("do Grupo Certy"), e o do cliente fica como ele é ("MS
+  Engenharia Ltda").
 
 O Admin Master é o `cliente` do conftest; fora das marcas, ele conta como MS. De mentira, só a Meta e os servidores
 de e-mail e de WhatsApp."""
 
+import html
 import inspect
 import json
 import re
+import threading
 from collections import Counter
 from contextlib import contextmanager, nullcontext
 from datetime import date, datetime, timedelta
@@ -21,17 +27,17 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import delete, event, func, insert, select, update
 
-from app import (alertas, autorizacao, banco, campanhas, conexoes, config, empresas_novas, feriados, leads_servico, marca,
-                 mensagens, modelos_segmento, renovacao, rotinas, score, sdr, tons, vendas_servico, visual,
-                 whatsapp_oficial)
+from app import (alertas, assertiva, autorizacao, banco, campanhas, conexoes, config, empresas_novas, feriados,
+                 leads_servico, marca, mensagens, modelos_segmento, renovacao, rotinas, score, sdr, tons, vendas_servico,
+                 visual, whatsapp_oficial)
 from app.banco import (agora, config_da_ar, config_propria_da_ar, gravar_config, gravar_config_da_ar, ler_config,
                        sessao)
 from app.integracoes import email_smtp, whatsapp_leads
-from app.modelos import (Campanha, Categoria, Certificado, Cliente, ComandoWhatsApp, Configuracao, ConfiguracaoAR,
-                         Historico, Lead, LogAuditoria, MarcaAR, Mensagem, ModeloWhatsAppOficial, Parceiro, Tarefa,
-                         Template, Tenant, Usuario)
+from app.modelos import (AgendamentoOficial, ArteAviso, Campanha, Categoria, Certificado, Cliente, ComandoWhatsApp,
+                         Configuracao, ConfiguracaoAR, ContaAssertiva, ContaWhatsAppOficial, Historico, Lead, LogAuditoria,
+                         MarcaAR, Mensagem, ModeloWhatsAppOficial, Parceiro, Tarefa, Template, Tenant, Usuario)
 from app.rotas import admin, master
-from app.seguranca import resumir_senha
+from app.seguranca import criptografar, resumir_senha
 from conftest import SENHA, csrf_de, ligar_modulos, no_horario_de_envio
 from test_empresas_novas_por_marca import _Formulario
 from test_isolamento import _entrar
@@ -164,10 +170,10 @@ def test_o_quadro_4_da_renovacao_muda_so_as_campanhas_da_marca_da_tela(cliente, 
 
 def _muda_de_marca(cliente, marcas, monkeypatch, como: str) -> None:
     """O que pode acontecer com a tela já aberta dentro do Grupo Certy: o Admin Master saiu dele ou entrou na MS em outra
-    aba, ou as 2 h da entrada venceram (o clique mesmo é que o tira de lá)."""
+    aba, ou as 2 h da entrada venceram (o clique mesmo é que o tira de lá). E com a aberta fora das marcas: entrou numa."""
     entrar = {"csrf": csrf_de(cliente.get("/minha-conta").text), "motivo": "a marca que mudou com a tela aberta"}
-    if como == "entrou-na-ms":
-        cliente.post(f"/master/entrar/{marcas.ms}", data=entrar)
+    if como in ("entrou-na-ms", "entrou-no-certy"):
+        cliente.post(f"/master/entrar/{marcas.ms if como == 'entrou-na-ms' else marcas.certy}", data=entrar)
     elif como == "venceu":
         with monkeypatch.context() as m:
             m.setattr(master, "PRAZO_ENTRADA_SEG", -60)
@@ -260,6 +266,81 @@ def test_um_feriado_novo_da_renovacao_muda_de_dia_so_os_avisos_da_marca_da_tela(
         cliente.post("/renovacao/montar", data={"csrf": csrf, "quantidade": "10"} | feriado)
     with sessao() as db:
         assert db.get(Tarefa, da_ms).data != dia and db.get(Tarefa, do_certy).data == dia
+
+
+# ---------------------------------------------------------------- Renovação: o aviso atrasado, na hora de sair
+@pytest.fixture()
+def aviso_atrasado(marcas):
+    """O 1º aviso da Renovação do Grupo Certy, de ontem, para quem vence em 10 dias (o id do toque). Pelos dias da
+    plataforma e da MS (30, 15, 5 e 1 dia antes), seria a vez do lembrete; pelos do Grupo Certy (90, 60, 40 e 20), é a do
+    último aviso, com o texto dele."""
+    textos = {a: {campo: f"{a} do Grupo Certy: {{vencimentos}}" for campo in ("assunto", "whatsapp", "email")}
+              for a in renovacao.ANGULOS}
+    with sessao() as db:
+        for ar, dias in ((None, "30,15,5,1"), (marcas.ms, "30,15,5,1"), (marcas.certy, "90,60,40,20")):
+            gravar_config_da_ar(db, ar, "renov_dias", dias) if ar else gravar_config(db, "renov_dias", dias)
+        gravar_config_da_ar(db, marcas.certy, "renov_mensagens", json.dumps(textos))
+        t = _aviso(db, marcas.certy, "95007731", "(81) 99999-0773", ONTEM, vence_em=11)
+        db.get(Campanha, t.campanha_id).usuario_id = marcas.certy_admin.id
+        tid = t.id
+    yield tid
+    with sessao() as db:
+        db.get(Tarefa, tid).status = "cancelada"
+
+
+def test_o_enviar_da_agenda_manda_o_aviso_atrasado_como_a_marca_dele_configurou(cliente, csrf, aviso_atrasado, monkeypatch):
+    """O Admin Master, fora das marcas, clica em "Enviar" no aviso do Grupo Certy."""
+    saiu = []
+    monkeypatch.setattr(sdr, "enviar_whatsapp_conectado", lambda db, texto, usuario, **k: saiu.append(texto))
+    r = cliente.post(f"/agenda/{aviso_atrasado}/enviar-whatsapp", data={"csrf": csrf})
+    assert "Mensagem colocada na fila" in r.text and len(saiu) == 1
+    assert saiu[0].startswith("renov_ultimo do Grupo Certy: "), saiu[0]
+    with sessao() as db:
+        assert db.get(Tarefa, aviso_atrasado).angulo == "renov_ultimo"
+
+
+@pytest.mark.parametrize("em_uso", ("plataforma", "ms", "certy"))
+def test_o_aviso_atrasado_segue_a_marca_da_campanha_seja_qual_for_a_configuracao_em_uso(marcas, aviso_atrasado, em_uso):
+    """Vale para todos os envios (filas, Minha fila, Disparar, Agenda e API oficial). A configuração em uso continua a
+    que estava: a fila segue com a marca do toque."""
+    ar = {"plataforma": None, "ms": marcas.ms, "certy": marcas.certy}[em_uso]
+    with sessao() as db:
+        t = db.get(Tarefa, aviso_atrasado)
+        banco.usar_config_da_ar(db, ar)
+        assert renovacao.ajustar_a_etapa(db, t)
+        assert t.angulo == "renov_ultimo" and t.mensagem.startswith("renov_ultimo do Grupo Certy: "), t.mensagem
+        assert db.info.get("ar_config") == ar
+        db.rollback()
+
+
+@pytest.mark.parametrize("em_uso", ("plataforma", "ms", "certy"))
+@pytest.mark.parametrize("no_certy", ("1", "0"), ids=("com-arte", "sem-arte"))
+def test_a_arte_vai_com_o_aviso_como_a_marca_dele_escolheu(marcas, aviso_atrasado, no_certy, em_uso):
+    """"Arte do aviso junto" (quadro 4), no WhatsApp e no e-mail do mesmo aviso: a escolha do Grupo Certy é o contrário da
+    de fora das marcas e da MS, e vale a dele em todos os envios."""
+    ar = {"plataforma": None, "ms": marcas.ms, "certy": marcas.certy}[em_uso]
+    nas_outras = "0" if no_certy == "1" else "1"
+    with sessao() as db:
+        gravar_config(db, "renov_arte", nas_outras)
+        gravar_config_da_ar(db, marcas.ms, "renov_arte", nas_outras)
+        gravar_config_da_ar(db, marcas.certy, "renov_arte", no_certy)
+        gravar_config_da_ar(db, marcas.certy, renovacao.CHAVE_URL_DA_ARTE, "https://arte.exemplo.com.br/aviso")
+        zap = db.get(Tarefa, aviso_atrasado)
+        email = Tarefa(tipo="prospeccao", canal="email", lead_id=zap.lead_id, campanha_id=zap.campanha_id, data=ONTEM,
+                       angulo=zap.angulo, status="pendente", mensagem="Olá!", tenant_id=marcas.certy)
+        db.add_all([email, ArteAviso(ponte_id=1, tarefa_id=zap.id, imagem=b"arte", tenant_id=marcas.certy)])
+        db.flush()
+        banco.usar_config_da_ar(db, ar)
+        com_arte = bool(renovacao.arte_do_toque(db, zap)), bool(renovacao.email_com_arte(db, email, "Olá!")[0])
+        assert com_arte == ((True, True) if no_certy == "1" else (False, False))
+        # outro certificado do cliente, dentro dos 90 dias do Grupo Certy (nas outras marcas, 30): a lista vai no texto
+        guia = db.get(Certificado, zap.certificado_id)
+        db.add(Certificado(origem="planilha", protocolo="95007732", cliente_nome="OUTRA EMPRESA DO CLIENTE LTDA",
+                           tipo=guia.tipo, data_vencimento=guia.data_vencimento + timedelta(days=60), status="Ativo",
+                           campanha_id=guia.campanha_id, lead_id=guia.lead_id, tenant_id=marcas.certy))
+        db.flush()
+        assert renovacao.arte_do_toque(db, zap) is None and db.info.get("ar_config") == ar
+        db.rollback()
 
 
 # ---------------------------------------------------------------- LGPD: a retenção
@@ -395,6 +476,119 @@ def test_a_tela_geral_diz_de_quem_sao_os_valores(cliente, marcas):
     marcados = set(re.findall(r'data-de-todas="(\w+)"', tela))
     assert marcados == {chave for chave, *_ in admin.CAMPOS_GERAIS if chave not in banco.CHAVES_DA_AR}
     assert "data-de-todas" not in _entrar(marcas.certy_admin.email).get("/configuracoes?aba=geral").text
+
+
+# ---------------------------------------------------------------- as outras telas de Configurações
+TELAS_DE_CONFIGURACAO = {  # o formulário: (a página dele, o que a pessoa digitou ou marcou antes de salvar)
+    "/configuracoes/marca": ("/configuracoes?aba=marca", {
+        "nome": "Nome Digitado", "site": "digitado.exemplo.com.br", "plataforma_nome": "Plataforma Digitada"}),
+    "/configuracoes/score": ("/configuracoes?aba=score", {"peso_contato": "99", "faixa_medio": "12"}),
+    "/configuracoes/feriados": ("/configuracoes?aba=feriados", {
+        "nova_uf": "PE", "nova_cidade": "Olinda", "nova_lista": "10/11/2020 Feriado digitado"}),
+    "/permissoes/modulos": ("/permissoes?aba=modulos", {"m__ia_comercial": "on"}),
+    "/configuracoes/assertiva": ("/configuracoes?aba=integracoes", {
+        "client_id": "client-id-digitado", "segredo": "segredo-digitado", "finalidade": "1"}),
+    "/configuracoes/assertiva/testar": ("/configuracoes?aba=integracoes", {}),
+    "/configuracoes/assertiva/apagar": ("/configuracoes?aba=integracoes", {}),
+}
+
+
+@pytest.fixture()
+def configuracoes(marcas, monkeypatch):
+    """O que as telas de Configurações gravam: `gravado()` = {(marca, o quê): valor}, com None para a plataforma. A MS e o
+    Grupo Certy têm as próprias credenciais da Assertiva, e o módulo que a tela liga está desligado. De mentira: a conversa
+    com a Assertiva (`testadas`) e o que mexeria nos leads e nos toques dos outros testes."""
+    testadas = []
+    monkeypatch.setattr(assertiva, "testar", lambda db, conta: testadas.append(conta.tenant_id) or "Funcionam.")
+    monkeypatch.setattr(score, "recalcular_todos", lambda db: 0)
+    monkeypatch.setattr(admin, "_remarcar_feriados", lambda db, pessoas=None: 0)
+    chaves = {"score_pesos", "score_faixas", "feriados_locais", "plataforma_nome", "plataforma_suporte",
+              *(chave for _, chave in autorizacao.MODULOS.values())}
+
+    def linhas(db, tabela) -> list[dict]:
+        return [{c.name: getattr(linha, c.name) for c in tabela.__table__.columns}
+                for linha in db.execute(select(tabela)).scalars()]
+
+    def gravado() -> dict:
+        with sessao() as db:
+            return ({(None, c["chave"]): c["valor"] for c in linhas(db, Configuracao) if c["chave"] in chaves}
+                    | {(c["tenant_id"], c["chave"]): c["valor"] for c in linhas(db, ConfiguracaoAR) if c["chave"] in chaves}
+                    | {(m["tenant_id"] or None, "marca"): (m["nome"], m["site"]) for m in linhas(db, MarcaAR)}
+                    | {(c["tenant_id"], "assertiva"): (c["client_id_cripto"], c["segredo_cripto"], c["finalidade"])
+                       for c in linhas(db, ContaAssertiva)})
+
+    with sessao() as db:
+        antes = {tabela: linhas(db, tabela) for tabela in (MarcaAR, ContaAssertiva)}
+        db.execute(delete(ContaAssertiva))
+        gravar_config(db, "modulo_ia_comercial", "0")
+        for ar in (marcas.ms, marcas.certy):
+            gravar_config_da_ar(db, ar, "modulo_ia_comercial", "0")
+            db.add(ContaAssertiva(client_id_cripto=criptografar(f"client-id-{ar}"), finalidade=5, tenant_id=ar,
+                                  segredo_cripto=criptografar(f"segredo-{ar}")))
+    yield SimpleNamespace(gravado=gravado, testadas=testadas)
+    with sessao() as db:
+        for tabela, de_antes in antes.items():
+            db.execute(delete(tabela))
+            if de_antes:
+                db.execute(insert(tabela), de_antes)
+    marca.esquecer()
+
+
+@pytest.mark.parametrize("formulario, como", (
+    ("/configuracoes/marca", "entrou-na-ms"), ("/configuracoes/marca", "saiu"), ("/configuracoes/marca", "entrou-no-certy"),
+    ("/configuracoes/score", "entrou-na-ms"), ("/configuracoes/score", "venceu"), ("/configuracoes/score", "entrou-no-certy"),
+    ("/configuracoes/feriados", "entrou-na-ms"), ("/configuracoes/feriados", "saiu"),
+    ("/configuracoes/feriados", "entrou-no-certy"), ("/permissoes/modulos", "saiu"), ("/permissoes/modulos", "entrou-no-certy"),
+    ("/configuracoes/assertiva", "entrou-na-ms"), ("/configuracoes/assertiva/testar", "entrou-na-ms"),
+    ("/configuracoes/assertiva/apagar", "entrou-na-ms")))
+def test_a_configuracao_aberta_em_outra_marca_nao_grava_nesta(cliente, marcas, configuracoes, monkeypatch, formulario, como):
+    """O que foi digitado na tela do Grupo Certy não vai para a MS nem para a plataforma, e o que foi digitado fora das
+    marcas não vai para o Grupo Certy. Nem o teste das credenciais da Assertiva é feito com as da outra."""
+    pagina, digitado = TELAS_DE_CONFIGURACAO[formulario]
+    with nullcontext() if como == "entrou-no-certy" else _dentro(cliente, marcas.certy):
+        campos = _Formulario(cliente.get(pagina).text, formulario).campos
+    assert "csrf" in campos  # a tela mostrou o formulário
+    antes = configuracoes.gravado()
+    try:
+        _muda_de_marca(cliente, marcas, monkeypatch, como)
+        r = cliente.post(formulario, data=campos | digitado)
+    finally:
+        cliente.post("/master/sair", data={"csrf": csrf_de(cliente.get("/minha-conta").text)})
+    assert configuracoes.gravado() == antes and not configuracoes.testadas
+    de_agora = {"entrou-na-ms": "da MS", "entrou-no-certy": "do Grupo Certy"}.get(como, "da plataforma")
+    assert "Nada foi mudado: esta tela tinha sido aberta em outra marca" in r.text and f"o que é {de_agora}:" in r.text
+
+
+@pytest.mark.parametrize("formulario", TELAS_DE_CONFIGURACAO)
+def test_a_configuracao_salva_onde_foi_aberta_muda_so_a_marca_da_tela(cliente, marcas, configuracoes, formulario):
+    """Dentro do Grupo Certy, o dele; fora das marcas, o da plataforma (a Assertiva não tem: ela é de cada marca)."""
+    pagina, digitado = TELAS_DE_CONFIGURACAO[formulario]
+    for ar in (marcas.certy, None):
+        antes = configuracoes.gravado()
+        with _dentro(cliente, ar) if ar else nullcontext():
+            campos = _Formulario(cliente.get(pagina).text, formulario).campos
+            if "assertiva" in formulario and ar is None:
+                assert not campos
+                continue
+            r = cliente.post(formulario, data=campos | digitado)
+        agora_ = configuracoes.gravado()
+        mudou = {quem for quem, _ in {c for c in antes.keys() | agora_.keys() if antes.get(c) != agora_.get(c)}}
+        assert mudou | set(configuracoes.testadas) == {ar} and "aberta em outra marca" not in r.text
+
+
+def test_recalcular_o_score_usa_os_pesos_e_as_faixas_da_marca_de_cada_lead(marcas):
+    """"Salvar e recalcular" fora das marcas refaz a nota dos leads de todas: a de cada um, com o que a marca dele
+    escolheu. A MS, sem os próprios, usa os da plataforma."""
+    so_contato = json.dumps({chave: 100 * (chave == "contato") for chave, *_ in score.CRITERIOS})
+    with _prazos(score_pesos=("", so_contato),
+                 score_faixas=("", json.dumps({"medio": 50, "alto": 100, "maxima": 1000}))) as db:
+        leads = {ar: Lead(empresa=f"Nota {ar}", email=f"nota{ar}@prazos.exemplo.com.br", tenant_id=ar)
+                 for ar in (marcas.ms, marcas.certy)}
+        db.add_all(leads.values())
+        db.flush()
+        assert score.recalcular_todos(db) >= 2
+        assert {ar: (lead.score, lead.potencial) for ar, lead in leads.items()} == {
+            marcas.ms: (5, "Baixo potencial"), marcas.certy: (100, "Alto potencial")}
 
 
 # ---------------------------------------------------------------- rotinas: os prazos de cada marca
@@ -730,7 +924,8 @@ def test_o_erro_inesperado_num_email_para_so_a_conta_dele_e_nao_insiste_nele(fil
     logo: quando a conta tenta de novo, a vez é da empresa seguinte."""
     da_ms = _esperando(filas.db, marcas.ms, "Conta com erro", "email", 2, "08:01")
     do_certy = _esperando(filas.db, marcas.certy, "Conta em ordem", "email", 2, "09:01")
-    sair, tentados, avisos, relogio = campanhas._enviar_email_da_tarefa, [], [], agora()
+    sair, tentados, avisos = campanhas._enviar_email_da_tarefa, [], []
+    relogio = agora().replace(hour=9, minute=0)  # perto da meia-noite, a espera da empresa acabaria: ela é por dia
 
     def enviar(db, t, *a, **k):
         if t.tenant_id == marcas.ms:
@@ -913,6 +1108,191 @@ def test_o_erro_numa_marca_nao_desfaz_o_que_a_rodada_ja_guardou_de_outra(filas, 
     assert (pedidos, da_ms.data >= date.today()) == ((1, False) if na_ms == "arte" else (0, True))
 
 
+# o que as filas conferem antes de mandar e, no WhatsApp, o envio: (a fila, onde está a função, o nome dela)
+ANTES_DO_ENVIO = {
+    "email-feriado": ("email", feriados, "adiar_se_feriado"),
+    "email-renovacao": ("email", renovacao, "ajustar_a_etapa"),
+    "email-conta": ("email", campanhas, "conta_do_toque"),
+    "whatsapp-numero": ("whatsapp", campanhas, "_numero_do_envio"),
+    "whatsapp-feriado": ("whatsapp", feriados, "adiar_se_feriado"),
+    "whatsapp-renovacao": ("whatsapp", renovacao, "ajustar_a_etapa"),
+    "whatsapp-envio": ("whatsapp", sdr, "enviar_whatsapp_conectado"),
+}
+
+
+def _erro_ao_conferir(monkeypatch, onde: str, falhar, com_erro) -> list[int]:
+    """Um erro inesperado em `onde` (ANTES_DO_ENVIO) nos toques em que `com_erro` diz sim. Devolve os que passaram por lá."""
+    _, modulo, nome = ANTES_DO_ENVIO[onde]
+    passaram, de_verdade = [], getattr(modulo, nome)
+
+    def conferir(db, *a, **k):
+        t = k.get("tarefa") or a[0]
+        passaram.append(t.id)
+        if com_erro(t):
+            raise falhar(db, t)
+        return de_verdade(db, *a, **k)
+
+    monkeypatch.setattr(modulo, nome, conferir)
+    return passaram
+
+
+@pytest.mark.parametrize("quem_primeiro", ("ms", "certy"))
+@pytest.mark.parametrize("falhar, nome", ((_erro_comum, "ValueError"), (_erro_do_banco, "IntegrityError")),
+                         ids=("erro-comum", "erro-do-banco"))
+@pytest.mark.parametrize("onde", ANTES_DO_ENVIO)
+def test_o_erro_inesperado_antes_do_envio_numa_marca_nao_para_a_fila_das_outras(filas, marcas, monkeypatch, onde, falhar,
+                                                                                nome, quem_primeiro):
+    """Um erro ao conferir o feriado, a etapa da Renovação ou por onde sai um toque da MS, antes ou depois da vez do Grupo
+    Certy: os dele saem, uma vez só. O da MS continua como estava e espera meia hora; a rodada seguinte dela é do próximo."""
+    fila = ANTES_DO_ENVIO[onde][0]
+    rodar = FILAS[fila][0]
+    outra = {"ms": marcas.certy, "certy": marcas.ms}[quem_primeiro]
+    gravar_config(filas.db, f"revezamento:{fila}", {str(outra): "2026-01-02T08:00:00"})
+    do_certy = _esperando(filas.db, marcas.certy, "Marca em ordem", fila, 2, "08:01")
+    da_ms = _esperando(filas.db, marcas.ms, "Marca com erro", fila, 2, "08:01")
+    ids = [t.id for t in da_ms]
+    passaram = _erro_ao_conferir(monkeypatch, onde, falhar, lambda t: t.tenant_id == marcas.ms)
+    feito = rodar(filas.db)
+    assert [t.status for t in do_certy] == ["feita", "feita"] and [i for i in passaram if i in ids] == ids[:1]
+    assert feito["enviados"] == 2 and feito["sairam"] == {marcas.certy}
+    assert {ar: type(erro).__name__ for ar, erro in feito["inesperados"].items()} == {marcas.ms: nome}
+    assert [(t.status, t.data, t.hora) for t in da_ms] == [("pendente", ONTEM, "08:01")] * 2
+    assert nome in da_ms[0].resultado and not da_ms[1].resultado
+    rodar(filas.db)
+    assert filas.saiu == ["Marca em ordem"] * 2 and [i for i in passaram if i in ids] == ids
+
+
+@pytest.mark.parametrize("onde", ("email-conta", "whatsapp-feriado"))
+def test_os_toques_que_sempre_dao_erro_antes_do_envio_vao_para_o_fim_da_fila(filas, marcas, monkeypatch, onde):
+    """Duas empresas na frente que dão erro toda vez: cada uma gasta uma rodada da marca e só volta a tentar meia hora
+    depois, quando não houver outra para sair. No dia seguinte, a ordem é a de sempre."""
+    fila, inicio = ANTES_DO_ENVIO[onde][0], agora().replace(hour=10, minute=0)
+    com_erro = [t.id for t in _esperando(filas.db, marcas.ms, "Sempre com erro", fila, 2, "08:01")]
+    boas = [t.id for t in _esperando(filas.db, marcas.ms, "Em ordem", fila, 3, "09:01")]
+    passaram, tentados = _erro_ao_conferir(monkeypatch, onde, _erro_comum, lambda t: t.id in com_erro), []
+    monkeypatch.setattr(campanhas, "agora", lambda: inicio + timedelta(minutes=minuto))
+    for minuto in (0, 1, 2, 3, 30, 31, 32, 24 * 60):
+        passaram.clear()
+        FILAS[fila][0](filas.db, maximo=1)
+        tentados += [(minuto, i) for i in passaram if i in com_erro + boas]
+    (a, b), (c, d, e) = com_erro, boas
+    assert tentados == [(0, a), (1, b), (2, c), (3, d), (30, e), (31, a), (32, b), (24 * 60, a)]
+
+
+def test_o_erro_antes_do_envio_numa_marca_nao_desfaz_a_espera_da_outra(filas, marcas, monkeypatch):
+    """O e-mail da MS deu erro no envio e pode ter saído: ele não vai de novo na rodada seguinte, mesmo com o erro de um
+    do Grupo Certy logo depois do dele."""
+    da_ms, = _esperando(filas.db, marcas.ms, "Pode ter saído", "email", 1, "08:01")
+    do_certy, = _esperando(filas.db, marcas.certy, "Nem chegou a sair", "email", 1, "09:01")
+    enviados = []
+
+    def enviar(db, t, *a, **k):
+        enviados.append(t.id)
+        _senha_com_acento(db, t)
+
+    monkeypatch.setattr(campanhas, "_enviar_email_da_tarefa", enviar)
+    monkeypatch.setattr(campanhas, "_avisar_caixa_com_erro", lambda *a: None)
+    passaram = _erro_ao_conferir(monkeypatch, "email-conta", _erro_comum, lambda t: t is do_certy)
+    for _ in range(3):
+        campanhas.processar_fila(filas.db)
+    assert enviados == [da_ms.id] and passaram == [da_ms.id, do_certy.id]
+    assert "UnicodeEncodeError" in da_ms.resultado and "ValueError" in do_certy.resultado
+
+
+@pytest.fixture()
+def calendarios(contas_oficiais, filas, marcas, monkeypatch):
+    """O calendário da Renovação pelo número oficial nas duas marcas, só com os pedidos que o teste puser. `pedir(marca,
+    o que falta sair)`: o "a_enviar" espera o calendário, e o "marcado", a confirmação. `chegou`: os telefones que
+    receberam alguma mensagem, na ordem. A Meta é de mentira."""
+    db, chegou = filas.db, []
+    db.execute(delete(AgendamentoOficial))
+    contas = {c.tenant_id: c for c in db.execute(select(ContaWhatsAppOficial)).scalars()}
+    for conta in contas.values():
+        conta.flow_agenda_id = "flow-de-teste"
+
+    def pedir(ar: int, situacao: str) -> AgendamentoOficial:
+        numero = db.execute(select(func.count(AgendamentoOficial.id))).scalar()
+        ag = AgendamentoOficial(tenant_id=ar, conta_id=contas[ar].id, usuario_id=marcas.ms_admin.id, situacao=situacao,
+                                telefone=f"8199{ar}77{numero:04d}", token=f"agenda:teste-{numero}")
+        if situacao == "marcado":
+            ag.dia, ag.hora, ag.marcado_em = date.today(), "10:00", agora()
+        db.add(ag)
+        db.commit()
+        return ag
+
+    def mandar(numero, token, telefone, *a, **k) -> str:
+        chegou.append(telefone)
+        return f"wamid.{telefone}.{len(chegou)}"
+
+    monkeypatch.setattr(whatsapp_oficial, "dados_do_calendario", lambda db, pessoa: {"horarios": []})
+    monkeypatch.setattr(whatsapp_oficial.whatsapp_cloud, "enviar_flow", mandar)
+    monkeypatch.setattr(whatsapp_oficial.whatsapp_cloud, "enviar_texto_por", mandar)
+    return SimpleNamespace(db=db, pedir=pedir, chegou=chegou)
+
+
+@pytest.mark.parametrize("quem_primeiro", ("ms", "certy"))
+@pytest.mark.parametrize("falhar, nome", ((_erro_comum, "ValueError"), (_erro_do_banco, "IntegrityError")),
+                         ids=("erro-comum", "erro-do-banco"))
+@pytest.mark.parametrize("situacao", ("a_enviar", "marcado"), ids=("calendario", "confirmacao"))
+@pytest.mark.parametrize("onde", ("token", "guardar_conversa"), ids=("antes-do-envio", "depois-do-envio"))
+def test_o_erro_inesperado_no_calendario_de_uma_marca_nao_para_nem_repete_os_da_outra(calendarios, marcas, monkeypatch, onde,
+                                                                                      situacao, falhar, nome, quem_primeiro):
+    """Um erro que não é uma recusa da Meta, na conta da MS, antes ou depois de o cliente receber a mensagem. As do Grupo
+    Certy saem, uma vez só. A da MS que já saiu também não vai de novo; a que não saiu tenta três vezes, como na recusa da
+    Meta, e a marca passa para a seguinte."""
+    ordem = (marcas.ms, marcas.certy) if quem_primeiro == "ms" else (marcas.certy, marcas.ms)
+    pedidos = {ar: [calendarios.pedir(ar, situacao) for _ in range(2)] for ar in ordem}
+    telefones = {ar: [ag.telefone for ag in pedidos[ar]] for ar in ordem}
+    de_verdade = getattr(whatsapp_oficial, onde)
+
+    def dar_erro(*a, **k):
+        conta = next(c for c in a if isinstance(c, ContaWhatsAppOficial))
+        if conta.tenant_id == marcas.ms:
+            raise falhar(calendarios.db, conta)
+        return de_verdade(*a, **k)
+
+    monkeypatch.setattr(whatsapp_oficial, onde, dar_erro)
+    feito = whatsapp_oficial.processar_agendamentos(calendarios.db)
+    assert feito["sairam"] == {marcas.certy} and feito["calendarios"] + feito["confirmacoes"] == 2
+    assert {ar: type(erro).__name__ for ar, erro in feito["inesperados"].items()} == {marcas.ms: nome}
+    for _ in range(9):
+        whatsapp_oficial.processar_agendamentos(calendarios.db)
+    chegou = {ar: [fone for fone in calendarios.chegou if fone in telefones[ar]] for ar in ordem}
+    assert chegou == {marcas.certy: telefones[marcas.certy], marcas.ms: telefones[marcas.ms] if onde != "token" else []}
+    enviado = [("enviado", True) if situacao == "a_enviar" else ("marcado", True)] * 2
+    como_ficou = {ar: [(ag.situacao, bool(ag.enviado_em or ag.confirmado_em)) for ag in pedidos[ar]] for ar in ordem}
+    desistiu = [("erro", False) if situacao == "a_enviar" else ("marcado", True)] * 2
+    assert como_ficou == {marcas.certy: enviado, marcas.ms: enviado if onde != "token" else desistiu}
+    assert [ag.tentativas for ag in pedidos[marcas.ms]] == ([3, 3] if onde == "token" else [0, 0])
+
+
+def test_o_erro_num_pedido_deixa_os_outros_da_marca_para_a_rodada_seguinte(calendarios, marcas, monkeypatch):
+    """Na rodada do erro, o segundo pedido da MS nem tenta: ele não gasta uma das três tentativas dele com um problema que
+    pode ser da conta. Cada pedido sai com a configuração da marca dele."""
+    da_ms = [calendarios.pedir(marcas.ms, "a_enviar") for _ in range(2)]
+    do_certy = calendarios.pedir(marcas.certy, "a_enviar")
+    passaram = []
+
+    def token(conta):
+        passaram.append((conta.tenant_id, calendarios.db.info.get("ar_config")))
+        if conta.tenant_id == marcas.ms:
+            raise ValueError("um erro que ninguém esperava")
+        return "token-de-teste"
+
+    monkeypatch.setattr(whatsapp_oficial, "token", token)
+    whatsapp_oficial.processar_agendamentos(calendarios.db)
+    assert passaram == [(marcas.ms, marcas.ms), (marcas.certy, marcas.certy)]
+    assert [ag.tentativas or 0 for ag in da_ms] == [1, 0] and do_certy.situacao == "enviado"
+
+
+def test_os_muitos_pedidos_de_uma_marca_nao_seguram_o_calendario_da_outra(calendarios, marcas):
+    """A MS tem mais pedidos esperando do que cabe na rodada, todos antes do único do Grupo Certy: ele sai na primeira."""
+    da_ms = [calendarios.pedir(marcas.ms, "a_enviar").telefone for _ in range(5)]
+    do_certy = calendarios.pedir(marcas.certy, "marcado").telefone
+    whatsapp_oficial.processar_agendamentos(calendarios.db, maximo=3)
+    assert calendarios.chegou == [da_ms[0], do_certy, da_ms[1]]
+
+
 @pytest.fixture()
 def pela_meta(contas_oficiais, filas, marcas, monkeypatch):
     """Três avisos da Renovação esperando em cada marca, com o envio de verdade até a Meta, que é imitada: ela recebe os
@@ -997,29 +1377,37 @@ def test_cada_aviso_pela_api_oficial_segue_as_regras_da_marca_dele(pela_meta, ma
     assert {t.status for t in pela_meta.avisos[marcas.certy]} == {"feita"}
 
 
-def test_o_erro_repetido_da_fila_oficial_e_um_aviso_por_marca_ate_ela_voltar_a_enviar(marcas, monkeypatch):
-    """Três tentativas com erro na conta do Grupo Certy, com os avisos da MS saindo: um e-mail só, para o Admin Master e
-    os administradores do Grupo Certy, os mesmos que veem o problema em Configurações. A rodada em que nenhum aviso dele
-    tentou não conta como erro nem como conserto. Ele se resolve quando sai um aviso da marca; se ela passa dias sem
-    nenhum tentar, some da lista sem dizer que voltou ao normal."""
-    monkeypatch.setattr(alertas, "ligado", lambda: True)
+@pytest.mark.parametrize("rotina, modulo, funcao, nome", (
+    ("fila_email", campanhas, "processar_fila", "fila de e-mails"),
+    ("fila_whatsapp", campanhas, "processar_fila_whatsapp", "fila do WhatsApp"),
+    ("fila_whatsapp_oficial", whatsapp_oficial, "processar_fila", "fila dos avisos pela API oficial do WhatsApp"),
+    ("agenda_whatsapp_oficial", whatsapp_oficial, "processar_agendamentos", "agenda da Renovação pela API oficial do WhatsApp")),
+    ids=("email", "whatsapp", "whatsapp_oficial", "calendario"))
+def test_o_erro_repetido_de_uma_fila_e_um_aviso_por_marca_ate_ela_voltar_a_enviar(marcas, monkeypatch, rotina, modulo, funcao,
+                                                                                  nome):
+    """Três tentativas com erro nos envios do Grupo Certy, com os da MS saindo: um e-mail só, para o Admin Master e os
+    administradores do Grupo Certy, os mesmos que veem o problema em Configurações. A rodada em que nenhum envio dele
+    tentou não conta como erro nem como conserto. Ele se resolve quando sai um da marca; se ela passa dias sem nenhum
+    tentar, some da lista sem dizer que voltou ao normal."""
+    # só o teste conta: o relógio do sistema (main._relogio) roda de minuto em minuto durante os testes, em outra thread
+    monkeypatch.setattr(alertas, "ligado", lambda: threading.current_thread() is threading.main_thread())
     monkeypatch.setattr(alertas, "conferir_licencas", lambda db: None)
-    rodada = {"enviados": 0, "sairam": set(), "inesperados": {}}
-    monkeypatch.setattr(whatsapp_oficial, "processar_fila", lambda db: rodada)
+    rodada = {"enviados": 0, "calendarios": 0, "confirmacoes": 0, "sairam": set(), "inesperados": {}}
+    monkeypatch.setattr(modulo, funcao, lambda db: rodada)
     emails, relogio = [], [agora()]
     monkeypatch.setattr(alertas, "agora", lambda: relogio[0])
     monkeypatch.setattr(alertas, "_avisar", lambda db, assunto, corpo, link, ar=None, todos=False: emails.append(
         (assunto, set(alertas.destinatarios(db, ar, todos)))) or True)
 
     def rodadas(quantas: int, sairam=(), com_erro=()) -> list[str]:
-        """Os e-mails sobre a fila oficial que saíram em `quantas` rodadas, com a conferência dos avisos em cada uma."""
+        """Os e-mails sobre a fila que saíram em `quantas` rodadas, com a conferência dos avisos em cada uma."""
         emails.clear()
         rodada.update(sairam=set(sairam), inesperados={ar: ValueError("um erro que ninguém esperava") for ar in com_erro})
         for _ in range(quantas):
             relogio[0] += timedelta(minutes=1)
-            rotinas._passo("fila_whatsapp_oficial", rotinas._fila_whatsapp_oficial)
+            rotinas._passo(rotina, getattr(rotinas, f"_{rotina}"))
             alertas.verificar()
-        emails[:] = [(assunto, quem) for assunto, quem in emails if "API oficial" in assunto]
+        emails[:] = [(assunto, quem) for assunto, quem in emails if nome in assunto]
         assert not [quem for _, quem in emails if marcas.certy_admin.email not in quem or marcas.ms_admin.email in quem]
         return [assunto for assunto, _ in emails]
 
@@ -1028,7 +1416,7 @@ def test_o_erro_repetido_da_fila_oficial_e_um_aviso_por_marca_ate_ela_voltar_a_e
         with sessao() as db:
             return [titulo in {p["titulo"] for p in alertas.ativos(db, ar)} for ar in (marcas.certy, marcas.ms, None)]
 
-    titulo = "Erro repetido na fila dos avisos pela API oficial do WhatsApp do Grupo Certy"
+    titulo = f"Erro repetido na {nome} do Grupo Certy"
     try:
         assert rodadas(2, sairam=[marcas.ms], com_erro=[marcas.certy]) == []
         assert rodadas(10, sairam=[marcas.ms]) == []  # os avisos dela esperam a meia hora
@@ -1352,6 +1740,115 @@ def test_o_artigo_antes_do_nome_segue_a_marca_e_o_resto_do_texto_nao_muda(marcas
         assert marca.aplicar(escrito, ms) == escrito
 
 
+@pytest.mark.parametrize("empresa", ("MS Engenharia Ltda", "MS ÁGUAS LTDA", "Ms Contábil", "ms contabilidade", "MS & Filhos",
+                                     "MS e Filhos", "MS-Tec Informática", "MS - Tec Informática", "MS/Tec Serviços",
+                                     "MS 2 Participações", "MS da Silva Comércio", "MS Certificação Ambiental",
+                                     "MS Certificação e Treinamento", "MS Certificados Escolares"))
+def test_a_empresa_com_nome_comecado_por_ms_continua_com_o_nome_dela(marcas, empresa):
+    """Nas mensagens do Grupo Certy, "MS" é o nosso nome quando está sozinho; seguido de mais nome, é o do cliente."""
+    escrito = (f"Vi que a {empresa} abriu. A MS cuida do certificado da {empresa}: fale com a MS, da MS Certificação.\n"
+               f"Equipe MS\nParceria MS + {empresa} (equipe {empresa})")
+    certo = (f"Vi que a {empresa} abriu. O Grupo Certy cuida do certificado da {empresa}: fale com o Grupo Certy, do Grupo "
+             f"Certy.\nEquipe Grupo Certy\nParceria Grupo Certy + {empresa} (equipe {empresa})")
+
+    def do_sistema(db, pessoa, lead) -> list[str]:
+        """Os textos das Empresas novas e os da IA SDR, em todos os tons, para este cliente."""
+        textos = [*empresas_novas.textos_do_lead(db, lead, pessoa).values()]
+        for tom in config.TONS:
+            textos += sdr.mensagens_por_regras(db, lead, pessoa, "Posso te mostrar como funciona?", tom, "apresentacao").values()
+        return [marca.aplicar(t[campo], pessoa) for t in textos for campo in ("assunto", "whatsapp", "email")]
+
+    with sessao() as db:
+        pessoa = db.get(Usuario, marcas.certy_admin.id)
+        assert marca.aplicar(escrito, pessoa) == certo
+        assert marca.aplicar(certo, pessoa) == certo  # passa de novo na hora de enviar
+        lead = Lead(empresa="Padaria Central", cidade="Recife", estado="PE", tenant_id=marcas.certy)
+        db.add(lead)
+        db.flush()
+        de_outra = do_sistema(db, pessoa, lead)
+        lead.empresa = empresa
+        assert do_sistema(db, pessoa, lead) == [t.replace("Padaria Central", empresa) for t in de_outra]
+        assert sum("Padaria Central" in t for t in de_outra) > 10 and not [t for t in de_outra if "MS" in t]
+        db.rollback()
+
+
+# um modelo como a equipe escreveria à mão: a MS sem o nome inteiro, seguida de maiúscula, número ou sinal
+ESCRITO_A_MAO = ("Equipe MS | Certificado Digital\nParceria MS e [CLIENTE]: aqui é da MS Recife. Fale com a MS 24 horas por dia. "
+                 "A MS - Autoridade de Registro - cuida do certificado da [CLIENTE].")
+NO_CERTY = ("Equipe Grupo Certy | Certificado Digital\nParceria Grupo Certy e [CLIENTE]: aqui é do Grupo Certy Recife. Fale com "
+            "o Grupo Certy 24 horas por dia. O Grupo Certy - Autoridade de Registro - cuida do certificado da [CLIENTE].")
+
+
+def test_no_modelo_escrito_pela_equipe_todo_ms_e_o_nosso_e_o_nome_do_cliente_fica(marcas):
+    """O modelo da plataforma vale para todas as marcas: em Templates, nos modelos do segmento e na Renovação, a troca
+    acontece antes de entrar o nome do cliente ("MS e Filhos"), que passa também pela troca da hora de enviar."""
+    cliente, por = "MS e Filhos", lambda texto, campo: texto.replace("[CLIENTE]", campo)
+    with sessao() as db:
+        pessoa, da_ms = db.get(Usuario, marcas.certy_admin.id), db.get(Usuario, marcas.ms_admin.id)
+        assert marca.aplicar(ESCRITO_A_MAO, da_ms, modelo=True) == ESCRITO_A_MAO
+        contabilidade = db.execute(select(Categoria).where(Categoria.codigo == "contabil")).scalar_one()
+        lead = Lead(empresa=cliente, cidade="Olinda", estado="PE", categoria=contabilidade, tenant_id=marcas.certy)
+        db.execute(update(Template).values(ativo=False))
+        modelo = Template(nome="Escrito à mão", canal="whatsapp", assunto="Parceria MS & {{empresa}}", ativo=True,
+                          corpo=por(ESCRITO_A_MAO, "{{empresa}}"), categoria="contabil", angulo="apresentacao")
+        db.add_all([lead, modelo])
+        db.flush()
+        assert mensagens.montar(db, modelo, lead, pessoa) == (f"Parceria Grupo Certy & {cliente}", por(NO_CERTY, cliente))
+        do_segmento = sdr.mensagens_por_regras(db, lead, pessoa)["apresentacao"]
+        assert do_segmento["fonte"] == "modelos do segmento" and do_segmento["whatsapp"] == por(NO_CERTY, cliente)
+        assert marca.aplicar(do_segmento["whatsapp"], pessoa, marcas.certy) == por(NO_CERTY, cliente)
+
+        gravar_config(db, "renov_mensagens", json.dumps({"renov_lembrete": {"whatsapp": por(ESCRITO_A_MAO, "{vencimentos}")}}))
+        cert = Certificado(cliente_nome=cliente, tipo="e-CNPJ A1", data_vencimento=date.today() + timedelta(days=9))
+        banco.usar_config_da_ar(db, marcas.certy)
+        aviso = renovacao.textos_do_contato(db, renovacao.Contato("x", [cert]), pessoa, ar=marcas.certy)["renov_lembrete"]
+        certo = por(NO_CERTY, renovacao.bloco_vencimentos([cert]))
+        assert cliente in certo and aviso["whatsapp"] == certo and marca.aplicar(certo, pessoa, marcas.certy) == certo
+        db.rollback()
+
+
+def test_as_frases_da_plataforma_que_entram_nas_mensagens_tambem_saem_com_a_marca(marcas):
+    """Categorias (abertura e gancho), o texto da comissão e as mensagens de venda das Empresas novas, que valem para a
+    marca que não tem as dela: a troca também acontece antes de entrar o nome do cliente."""
+    cliente, por = "MS e Filhos", lambda texto, campo: texto.replace("[CLIENTE]", campo)
+    with sessao() as db:
+        pessoa = db.get(Usuario, marcas.certy_admin.id)
+        contabilidade = db.execute(select(Categoria).where(Categoria.codigo == "contabil")).scalar_one()
+        lead = Lead(empresa=cliente, cidade="Olinda", estado="PE", categoria=contabilidade, tenant_id=marcas.certy)
+        db.add(lead)
+        db.execute(update(Template).values(ativo=False))
+        contabilidade.abertura, contabilidade.gancho = por(ESCRITO_A_MAO, "{{empresa}}"), "a MS Recife procura parceiros."
+        gravar_config(db, "texto_comissao", "comissão paga pela MS 2 vezes por mês")
+        gravar_config(db, "novas_mensagens", json.dumps({"venda_boas_vindas": {
+            "assunto": "Parceria MS & {empresa}", "whatsapp": por(ESCRITO_A_MAO, "{empresa}")}}))
+        db.flush()
+        banco.usar_config_da_ar(db, marcas.certy)
+        assert mensagens.valores_variaveis(db, lead, pessoa)["comissao"] == "comissão paga pelo Grupo Certy 2 vezes por mês"
+        apresentacao = marca.aplicar(sdr.mensagens_por_regras(db, lead, pessoa)["apresentacao"]["whatsapp"], pessoa, marcas.certy)
+        assert por(NO_CERTY, cliente) in apresentacao and "do Grupo Certy, e o Grupo Certy Recife procura" in apresentacao
+        venda = empresas_novas.textos_do_lead(db, lead, pessoa)["venda_boas_vindas"]
+        assert (venda["assunto"], venda["whatsapp"]) == (f"Parceria Grupo Certy & {cliente}", por(NO_CERTY, cliente))
+        assert marca.aplicar(venda["whatsapp"], pessoa, marcas.certy) == venda["whatsapp"]
+        db.rollback()
+
+
+def test_o_modelo_da_plataforma_aparece_na_tela_da_marca_como_vai_sair(marcas):
+    """Configurações > Templates, para quem é do Grupo Certy: o texto do modelo e a prévia."""
+    with sessao() as db:
+        modelo = Template(nome="Escrito à mão", canal="whatsapp", ativo=False, corpo=ESCRITO_A_MAO.replace("[CLIENTE]", "{{empresa}}"))
+        db.add(modelo)
+        db.flush()
+        assert modelo.tenant_id is None
+        tid = modelo.id
+    try:
+        pagina = html.unescape(_entrar(marcas.certy_admin.email).get(f"/templates/{tid}").text)
+        for cliente in ("{{empresa}}", "Contabilidade Exemplo"):
+            assert NO_CERTY.replace("[CLIENTE]", cliente) in pagina
+    finally:
+        with sessao() as db:
+            db.delete(db.get(Template, tid))
+
+
 def test_a_mensagem_que_ja_esperava_na_fila_sai_com_o_texto_certo(marcas, monkeypatch):
     """Montada antes, com "da Grupo Certy" e "de os clientes": sai certa pelo WhatsApp e pelo e-mail."""
     saiu = []
@@ -1417,6 +1914,12 @@ def test_o_nome_composto_escrito_a_mao_muda_inteiro_com_a_campanha(marcas):
               "Meu nome é Rosa e represento o Grupo Certy.": f"Meu nome é {novo} e represento o Grupo Certy.",
               "Oi! Sou Rosa do Grupo Certy.": f"Oi! Sou {novo} do Grupo Certy.",
               "Até breve!\n\nRosa do Carmo\nGrupo Certy": f"Até breve!\n\n{novo}\nGrupo Certy",
+              "Até breve!\r\n\r\nRosa do Carmo \r\nGrupo Certy\r\n": f"Até breve!\r\n\r\n{novo} \r\nGrupo Certy\r\n",
+              "Até breve!\r\n\r\nAbraço,\r\nRosa\r\n": f"Até breve!\r\n\r\nAbraço,\r\n{novo}\r\n",
+              "Oi, aqui é Rosa do Carmo, do Grupo Certy.\n\nFale com\nRosa\n\nou comigo.":
+                  f"Oi, aqui é {novo}, do Grupo Certy.\n\nFale com\nRosa\n\nou comigo.",
+              "Prezados, meu nome é Rosa do Carmo e represento o Grupo Certy.":
+                  f"Prezados, meu nome é {novo} e represento o Grupo Certy.",
               "A Rosa do Carmo falou com você ontem.": "A Rosa do Carmo falou com você ontem."}
     with sessao() as db:
         antes = Usuario(nome="ROSA DO CARMO SOUZA", email="rosa.carmo.prazos@exemplo.com.br", perfil="vendedor",

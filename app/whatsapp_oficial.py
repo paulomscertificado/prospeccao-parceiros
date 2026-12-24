@@ -967,7 +967,7 @@ def processar_fila(db, maximo: int = POR_RODADA) -> dict:
     opt-out. Sem o teto de contatos frios do QR code: o limite é o da Meta (2.000 conversas por dia no número da MS).
     Cada marca tem a sua conta na Meta e a sua vez na fila: o problema na conta de uma só para os avisos dela, e só
     nesta rodada. `sairam`: as marcas de que saiu aviso; `inesperados`: {marca: o erro} das que pararam por um erro que
-    não é uma recusa. Os dois contam para o aviso "Erro repetido" (rotinas._fila_whatsapp_oficial)."""
+    não é uma recusa. Os dois contam para o aviso "Erro repetido" (rotinas._contar_por_marca)."""
     from datetime import date, timedelta
 
     from sqlalchemy import func
@@ -1258,6 +1258,7 @@ def _enviar_calendario(db, ag, conta: ContaWhatsAppOficial) -> None:
     wamid = whatsapp_cloud.enviar_flow(conta.phone_number_id, token(conta), ag.telefone, conta.flow_agenda_id, ag.token,
                                        TEXTO_DO_CALENDARIO, BOTAO_DO_CALENDARIO, FLOW_AGENDA_TELA, dados)
     ag.situacao, ag.enviado_em = "enviado", agora()
+    db.commit()  # saiu: um erro daqui em diante não manda o calendário de novo
     guardar_conversa(db, conta, ag.telefone, "saida", ("[teste] " if ag.teste else "") + TEXTO_DO_CALENDARIO,
                      "calendario", wamid or "", lead_id=ag.lead_id)
 
@@ -1374,58 +1375,95 @@ def tratar_formulario(db, conta: ContaWhatsAppOficial, telefone: str, recebida: 
     return True
 
 
+def _espera_mensagem(ag) -> bool:
+    """O pedido ainda espera o calendário ou a confirmação? (a mesma condição da consulta de processar_agendamentos)"""
+    return ag.situacao == "a_enviar" or (ag.situacao in ("marcado", "sem_vaga") and ag.confirmado_em is None)
+
+
+def _agendamento_nao_saiu(ag, erro: str) -> None:
+    """Conta a tentativa deste pedido: ele tenta de novo na próxima rodada, até TENTATIVAS_DO_CALENDARIO."""
+    ag.tentativas = (ag.tentativas or 0) + 1
+    ag.erro = erro[:500]
+    if ag.tentativas >= TENTATIVAS_DO_CALENDARIO:
+        if ag.situacao == "a_enviar":
+            ag.situacao = "erro"
+        else:
+            ag.confirmado_em = agora()  # a reunião está marcada; só a confirmação não saiu
+
+
+def _agendamento_da_vez(db, ag, limite) -> str:
+    """Um pedido da rodada, já com as configurações da marca dele: manda o calendário ou a confirmação. Devolve o que houve,
+    como processar_agendamentos conta."""
+    momento = ag.marcado_em if ag.situacao != "a_enviar" and ag.marcado_em else ag.criado_em
+    if momento < limite:  # a janela de 24 h fechou: a Meta não deixa mais mandar mensagem livre
+        if ag.situacao == "a_enviar":
+            ag.situacao = "vencido"
+        else:
+            ag.confirmado_em = agora()  # a confirmação não sai mais (a equipe vê na Agenda e na ficha)
+        return "vencidos"
+    conta = db.get(ContaWhatsAppOficial, ag.conta_id)
+    if conta is None or not conta.token_cripto or not conta.flow_agenda_id:
+        ag.situacao, ag.erro = "erro", "a conta oficial ou o calendário não existem mais"
+        return "erros"
+    try:
+        if ag.situacao == "a_enviar":
+            _enviar_calendario(db, ag, conta)
+            if ag.situacao == "enviado":
+                return "calendarios"
+        texto = texto_da_confirmacao(ag)  # do horário marcado ou, sem horário livre, de que a equipe vai combinar
+        wamid = whatsapp_cloud.enviar_texto_por(conta.phone_number_id, token(conta), ag.telefone, texto)
+    except whatsapp_cloud.ErroWhatsApp as erro:
+        _agendamento_nao_saiu(ag, str(erro))
+        log.warning("Calendário da renovação (pedido %s) não saiu: %s", ag.id, erro)
+        return "erros"
+    ag.confirmado_em = agora()
+    db.commit()  # saiu: um erro daqui em diante não manda a confirmação de novo
+    guardar_conversa(db, conta, ag.telefone, "saida", texto, "texto", wamid or "", lead_id=ag.lead_id)
+    return "confirmacoes"
+
+
 def processar_agendamentos(db, maximo: int = 20) -> dict:
     """O relógio, a cada minuto: manda o calendário de quem tocou em "Quero renovar" e a confirmação de quem escolheu o
     horário. Passou a janela de 24 h: vencido (não dá mais para mandar mensagem livre). Erro: tenta de novo (até
-    TENTATIVAS_DO_CALENDARIO). Um pedido que falha não trava os outros."""
+    TENTATIVAS_DO_CALENDARIO). Um pedido que falha não trava os outros, e um erro que não é da Meta para só os da marca
+    dele, e só nesta rodada. `sairam` e `inesperados`: as marcas, como em processar_fila."""
     from datetime import timedelta
+
+    from sqlalchemy import func
 
     from .banco import usar_config_da_ar
     from .modelos import AgendamentoOficial
 
-    feito = {"calendarios": 0, "confirmacoes": 0, "vencidos": 0, "erros": 0}
+    feito = {"calendarios": 0, "confirmacoes": 0, "vencidos": 0, "erros": 0, "sairam": set(), "inesperados": {}}
     limite = agora() - timedelta(hours=HORAS_DA_JANELA)
+    # um de cada marca por vez: os muitos pedidos de uma não seguram os das outras
+    vez = func.row_number().over(partition_by=AgendamentoOficial.tenant_id, order_by=AgendamentoOficial.id)
     pendentes = db.execute(select(AgendamentoOficial).where(or_(
         AgendamentoOficial.situacao == "a_enviar",
         and_(AgendamentoOficial.situacao.in_(("marcado", "sem_vaga")), AgendamentoOficial.confirmado_em.is_(None))))
-        .order_by(AgendamentoOficial.id).limit(maximo).execution_options(sem_filtro_de_ar=True)).scalars().all()
+        .order_by(vez, AgendamentoOficial.id).limit(maximo).execution_options(sem_filtro_de_ar=True)).scalars().all()
     anterior = db.info.get("ar_config")
     try:
         for ag in pendentes:
-            momento = ag.marcado_em if ag.situacao != "a_enviar" and ag.marcado_em else ag.criado_em
-            if momento < limite:  # a janela de 24 h fechou: a Meta não deixa mais mandar mensagem livre
-                if ag.situacao == "a_enviar":
-                    ag.situacao = "vencido"
-                else:
-                    ag.confirmado_em = agora()  # a confirmação não sai mais (a equipe vê na Agenda e na ficha)
-                feito["vencidos"] += 1
+            pedido, ar = ag.id, ag.tenant_id
+            if ar in feito["inesperados"]:
                 continue
-            conta = db.get(ContaWhatsAppOficial, ag.conta_id)
-            if conta is None or not conta.token_cripto or not conta.flow_agenda_id:
-                ag.situacao, ag.erro = "erro", "a conta oficial ou o calendário não existem mais"
-                feito["erros"] += 1
-                continue
-            usar_config_da_ar(db, ag.tenant_id)
+            usar_config_da_ar(db, ar)
             try:
-                if ag.situacao == "a_enviar":
-                    _enviar_calendario(db, ag, conta)
-                    feito["calendarios"] += ag.situacao == "enviado"
-                if ag.situacao in ("marcado", "sem_vaga") and ag.confirmado_em is None:
-                    texto = texto_da_confirmacao(ag)
-                    wamid = whatsapp_cloud.enviar_texto_por(conta.phone_number_id, token(conta), ag.telefone, texto)
-                    ag.confirmado_em = agora()
-                    guardar_conversa(db, conta, ag.telefone, "saida", texto, "texto", wamid or "", lead_id=ag.lead_id)
-                    feito["confirmacoes"] += 1
-            except whatsapp_cloud.ErroWhatsApp as erro:
-                ag.tentativas = (ag.tentativas or 0) + 1
-                ag.erro = str(erro)[:500]
-                if ag.tentativas >= TENTATIVAS_DO_CALENDARIO:
-                    if ag.situacao == "a_enviar":
-                        ag.situacao = "erro"
-                    else:
-                        ag.confirmado_em = agora()  # a reunião está marcada; só a confirmação não saiu
-                log.warning("Calendário da renovação (pedido %s) não saiu: %s", ag.id, erro)
+                houve = _agendamento_da_vez(db, ag, limite)
+                db.commit()
+            except Exception as erro:  # noqa: BLE001 — o erro num pedido de uma marca não para os das outras
+                db.rollback()
+                log.exception("Erro inesperado no calendário da renovação (pedido %s)", pedido)
+                if _espera_mensagem(ag):  # a mensagem não saiu
+                    _agendamento_nao_saiu(ag, f"erro inesperado ({type(erro).__name__})")
+                    db.commit()
+                feito["inesperados"][ar] = erro
                 feito["erros"] += 1
+                continue
+            feito[houve] += 1
+            if houve in ("calendarios", "confirmacoes"):
+                feito["sairam"].add(ar)
     finally:
         usar_config_da_ar(db, anterior)
     return feito

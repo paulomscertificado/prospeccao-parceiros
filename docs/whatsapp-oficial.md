@@ -215,10 +215,14 @@ Pedido de `<responsável>` em 16/11/2026: "que continue fazendo essa campanha ma
   horário das 10:00 não estava livre ...") → `agenda_horarios.agendar` (reunião na Agenda da pessoa, lead em
   "Reunião", histórico) + aviso para a equipe; escolher de novo troca a reunião. A confirmação sai pelo relógio
   (`enviar_texto_por`). Sem horário livre: "Recebemos o seu pedido! Nossa equipe vai falar com você ..." e aviso para a
-  equipe (situação `sem_vaga`). Janela de 24 h fechada antes de sair: `vencido`. Erro da Meta: até 3 tentativas. A tela
+  equipe (situação `sem_vaga`). Janela de 24 h fechada antes de sair: `vencido`. Erro da Meta: até 3 tentativas. Erro
+  inesperado num pedido: para só os da marca dele, nesta rodada, e conta como uma tentativa se a mensagem ainda não tinha
+  saído. O que a Meta aceitou é gravado na hora, para o calendário e a confirmação não irem duas vezes. Os pedidos entram
+  na rodada um de cada marca por vez, e 3 erros inesperados seguidos viram o "Erro repetido" dela, como na fila. A tela
   API Oficial mostra o calendário, a escolha e a confirmação. Teste: Configurações > WhatsApp > "Testar o calendário"
   (`/whatsapp/oficial/calendario/teste`; a Meta só entrega para quem escreveu ao número nas últimas 24 h, erro 131047),
-  que confirma com "[TESTE]" e não marca reunião. Testes: `testes/test_agenda_renovacao.py`.
+  que confirma com "[TESTE]" e não marca reunião. Testes: `testes/test_agenda_renovacao.py` e, para o erro numa marca,
+  `testes/test_marcas_prazos_e_filas.py`.
 - **Testes**: `testes/test_whatsapp_oficial_renovacao.py` (Meta imitada), `testes/test_marcas_prazos_e_filas.py` (as
   campanhas, a vez e o problema da conta de cada marca) e, no WhatsApp Leads, `testes/teste_ponta_a_ponta.py` (pedido
   `desenhar_arte`).

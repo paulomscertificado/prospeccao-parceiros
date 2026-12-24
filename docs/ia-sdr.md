@@ -306,7 +306,9 @@ mas não são usados: `<responsável>` pediu para tirar.)
 - `campanhas._trocar_assinatura` não depende mais do nome da MS.
 - Correção (caso "Grupo Certy - Teste 02"): a troca de artigo ignora maiúscula ("A MS faz" → "O Grupo Certy faz",
   com concordância a/o, da/do, na/no, pela/pelo, com a/com o, à/ao, para a/para o); "Parceria/equipe/time MS" também
-  troca, mas "MS" dentro do nome do lead não. A apresentação curta perde o ponto final (o modelo já põe) e tem até
+  troca, mas "MS" dentro do nome do lead não, também o nome que começa por ele ("da MS Engenharia Ltda", "MS e Filhos":
+  `marca.SEM_MAIS_NOME`). No texto de um modelo, antes de entrar o nome do lead, todo "MS" é o nosso
+  (`mensagens.do_modelo`). A apresentação curta perde o ponto final (o modelo já põe) e tem até
   80 letras. O nome do lead nas mensagens passa por `util.nome_para_mensagem` (tira o CNPJ/CPF que a Receita põe no
   nome do MEI). O modelo de e-mail diz "1. Vocês indicam o cliente;" / "3. Vocês são remunerados por cada
   certificado emitido;" (`modelos_segmento.TROCAS_ANTIGAS` corrige os modelos salvos e `marca.aplicar` as tarefas
@@ -597,9 +599,11 @@ e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesm
   olha `lead.vendedor_id`) envia pelo WhatsApp/e-mail do dono.
 - Campanhas antigas: `responsaveis_diferentes` mostra o aviso na campanha e `assumir_empresas`
   (`POST /campanhas/{id}/assumir-empresas`) passa as empresas livres para o dono e troca a assinatura nos toques
-  rascunho/pendentes (`_trocar_assinatura`: o nome sozinho na linha antes da última e as frases "Sou <Nome>",
-  "Aqui é <Nome>" e "Meu nome é <Nome>", com ou sem vírgula antes de "da" ou "do", e também o nome composto escrito à
-  mão; alcança os textos prontos da IA SDR, das Empresas novas e da Renovação).
+  rascunho/pendentes (`_trocar_assinatura`: o nome sozinho na última linha ou na de antes dela, as frases "Sou <Nome>",
+  "Aqui é <Nome>" e "Meu nome é <Nome>" e o "Apresente-se: <Nome>" do roteiro de ligação, com ou sem vírgula antes de "da"
+  ou "do", e também o nome composto escrito à mão). Alcança os textos prontos da IA SDR, das Empresas novas e da
+  Renovação, os da cadência "Prospecção de escritórios (10 dias)", a mensagem editada numa tela e a montada com um modelo
+  salvo em Templates, que têm a quebra de linha do navegador (CRLF).
 - **Dono da marca da campanha** (23/12/2026): quem não é da marca (o Admin Master, que faz campanhas dentro delas) escolhe
   ao criar de qual pessoa de lá é a campanha (`campanhas.pedir_dono` e `dono_escolhido`; `docs/white-label.md`, "A
   campanha já nasce no nome de uma pessoa da marca"). A Nova campanha abre com os números, as vagas e as escolhas dessa

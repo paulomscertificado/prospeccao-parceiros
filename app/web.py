@@ -270,8 +270,9 @@ def tela(request: Request, nome: str, contexto: dict | None = None, status_code:
         "hoje": date.today(),
         # {{ marca.curto }}, {{ marca.frase('com') }} ("com a MS", "com o Grupo Certy"), {{ marca.logo_url }}...
         "marca": marca_tela,
-        # textos do sistema escritos com o nome da MS (ex.: exemplos dos tons): com a empresa de quem vê
-        "com_marca": lambda texto: marca.aplicar(texto, usuario, marca_tela["ar"]) if marca_tela["ar"] else texto,
+        # textos do sistema escritos com o nome da MS (exemplos dos tons, modelos): com a empresa de quem vê
+        "com_marca": lambda texto: (marca.aplicar(texto, usuario, marca_tela["ar"], modelo=True)
+                                    if marca_tela["ar"] else texto),
     }
     dados.update(contexto or {})
     # a barra de cima (templates/_menu_cima.html): depois do contexto, que pode trocar o "caminho" (a campanha de

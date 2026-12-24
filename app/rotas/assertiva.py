@@ -11,7 +11,7 @@ from .. import assertiva, autorizacao, marca, util
 from ..banco import obter_db
 from ..modelos import ConsultaAssertiva, ContaAssertiva, Lead, Usuario
 from ..seguranca import exige, registrar_log, verificar_csrf
-from ..web import avisar, tela, voltar
+from ..web import aberta_em_outra_marca, avisar, tela, voltar
 
 rotas = APIRouter()
 INTEGRACOES = "/configuracoes?aba=integracoes#assertiva"
@@ -143,6 +143,8 @@ def usar_no_lead(request: Request, lead_id: int, consulta: int = Form(...), camp
 async def salvar_credenciais(request: Request, usuario: Usuario = Depends(exige("configuracoes.alterar")),
                              db: Session = Depends(obter_db)):
     form = await request.form()
+    if aberta_em_outra_marca(request, db, form.get("marca"), marca.ar_da_tela(request, usuario)):
+        return voltar(INTEGRACOES)
     conta, motivo = _conta_da_tela(request, usuario, db)
     if motivo:
         avisar(request, motivo, "erro")
@@ -162,8 +164,10 @@ async def salvar_credenciais(request: Request, usuario: Usuario = Depends(exige(
 
 
 @rotas.post("/configuracoes/assertiva/testar", dependencies=[Depends(verificar_csrf)])
-def testar_credenciais(request: Request, usuario: Usuario = Depends(exige("configuracoes.alterar")),
-                       db: Session = Depends(obter_db)):
+def testar_credenciais(request: Request, marca_da_tela: str = Form("", alias="marca"),
+                       usuario: Usuario = Depends(exige("configuracoes.alterar")), db: Session = Depends(obter_db)):
+    if aberta_em_outra_marca(request, db, marca_da_tela, marca.ar_da_tela(request, usuario)):
+        return voltar(INTEGRACOES)
     conta, motivo = _conta_da_tela(request, usuario, db)
     if motivo or not assertiva.configurada(conta):
         avisar(request, motivo or "Salve primeiro o Client ID e o Client Secret da Assertiva.", "erro")
@@ -180,8 +184,10 @@ def testar_credenciais(request: Request, usuario: Usuario = Depends(exige("confi
 
 
 @rotas.post("/configuracoes/assertiva/apagar", dependencies=[Depends(verificar_csrf)])
-def apagar_credenciais(request: Request, usuario: Usuario = Depends(exige("configuracoes.alterar")),
-                       db: Session = Depends(obter_db)):
+def apagar_credenciais(request: Request, marca_da_tela: str = Form("", alias="marca"),
+                       usuario: Usuario = Depends(exige("configuracoes.alterar")), db: Session = Depends(obter_db)):
+    if aberta_em_outra_marca(request, db, marca_da_tela, marca.ar_da_tela(request, usuario)):
+        return voltar(INTEGRACOES)
     conta, motivo = _conta_da_tela(request, usuario, db)
     if motivo or conta is None:
         avisar(request, motivo or "Esta marca não tem credenciais da Assertiva salvas.", "erro")

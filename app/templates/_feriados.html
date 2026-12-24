@@ -31,7 +31,7 @@
 </form>
 
 <form class="cartao" method="post" action="/configuracoes/feriados" style="max-width:920px">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ marca.ar or 0 }}">
   <h2>Feriados das cidades e dos estados da equipe</h2>
   <p class="pequeno suave">Em cada quadro, os feriados que já vêm da base. Para acertar, escreva uma data por linha:
     <b>16/07 Nossa Senhora do Carmo</b> acrescenta (todo ano), <b>20/11/2026 Ponto facultativo</b> acrescenta só naquele ano

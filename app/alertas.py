@@ -7,8 +7,8 @@ A cada 5 minutos (rotinas.rodada) o sistema confere:
 - a versão do WhatsApp Leads perto de ser recusada pelo WhatsApp (desde 22/12/2026; avisa 3 semanas antes, com lembrete
   por semana, e só para a MS: Admin Master e administradores da AR MS);
 - o banco perto de encher (80% do limite_banco_mb de Configurações > Geral; ele divide o disco do servidor);
-- uma rotina (fila de e-mail, fila do WhatsApp, leitura de respostas...) falhando 3 vezes seguidas; na fila dos avisos
-  pela API oficial, cada marca conta as suas (da_marca);
+- uma rotina (fila de e-mail, fila do WhatsApp, leitura de respostas...) falhando 3 vezes seguidas; nas filas de envio,
+  cada marca conta as suas (da_marca);
 - e-mails da fila falhando (5 ou mais na última hora) ou a caixa de envio recusando os e-mails da fila automática há
   mais de 1 hora (caixa_com_erro: a fila só espera e não grava "Não saiu");
 - número com os contatos frios pausados por pedidos de SAIR (mensagens.limite_de_frios);
@@ -83,7 +83,7 @@ NOMES_ROTINAS = {"fila_email": "fila de e-mails", "fila_whatsapp": "fila do What
                  "sincronizar_whatsapp": "leitura das respostas do WhatsApp", "ler_emails": "leitura das respostas por e-mail",
                  "empresas_novas": "busca diária de Empresas novas", "renovacao": "campanha diária de Renovação", "rotina_hora": "rotina de hora em hora",
                  "fotos_whatsapp_oficial": "download das fotos que chegam no número oficial",
-                 "agenda_whatsapp_oficial": "calendário da renovação pelo número oficial",
+                 "agenda_whatsapp_oficial": "agenda da Renovação pela API oficial do WhatsApp",
                  "agente_ia": "IA do SDR Core (o agente do balão)"}
 
 

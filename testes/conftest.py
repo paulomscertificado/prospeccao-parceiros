@@ -97,6 +97,16 @@ def csrf(cliente):
     return csrf_de(cliente.get("/minha-conta").text)
 
 
+@pytest.fixture(autouse=True)
+def _limites_de_pedidos_zerados():
+    """Os pedidos de um teste não contam para o seguinte: a bateria inteira num processo só faz mais de 240 em um minuto
+    com a mesma pessoa, e a partir daí o sistema recusa (seguranca.limite_pessoa)."""
+    from app import seguranca
+
+    for limite in (seguranca.limite_pedidos, seguranca.limite_pessoa, seguranca.limite_ar):
+        limite._eventos.clear()
+
+
 # Desde 24/11/2026 toda a Renovação é de cada marca, e desde 23/12/2026 as Empresas novas também: o que um teste salva
 # pela tela (quadro 4, textos, importação, busca diária) fica na AR MS ou no Grupo Certy. Antes ficava na plataforma, e
 # cada teste limpava o dele; agora, depois de cada teste, as marcas ficam sem nada gravado delas (na Renovação, o dono, o

@@ -89,9 +89,11 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
    cancelados ("a etapa deste aviso já passou") e o primeiro que fica se apresenta.
    **Todas as marcas:** os dias dos avisos, os textos e os "Outros feriados" da Renovação são os da marca da campanha, e
    a marca do texto também (`textos_do_contato(ar=)`); os feriados do estado e da cidade são os do dono da campanha
-   (`feriados.da_pessoa`, com as listas da AR dele). Assim a etapa e o texto saem iguais seja quem for que dispare: a
-   fila (sem tela), a pessoa da AR ou o Admin Master de fora (a cadência é buscada pelo id, sem o filtro da AR). Teste:
-   `testes/test_renovacao_ar.py::test_etapa_e_apresentacao_valem_igual_para_todas_as_marcas`.
+   (`feriados.da_pessoa`, com as listas da AR dele). `ajustar_a_etapa` liga sozinha a configuração da marca da campanha
+   (`banco.config_da_ar`), seja qual for a da sessão. Assim a etapa e o texto saem iguais seja quem for que dispare: a
+   fila (sem tela), a pessoa da AR ou o Admin Master de fora (a cadência é buscada pelo id, sem o filtro da AR). Testes:
+   `testes/test_renovacao_ar.py::test_etapa_e_apresentacao_valem_igual_para_todas_as_marcas` e
+   `testes/test_marcas_prazos_e_filas.py` (o "Enviar" da Agenda).
    Começa em `primeiro_dia` (hoje, se o horário de envio de hoje não acabou). Quem só tem e-mail não ocupa vaga.
 5. **Textos** (`textos_do_contato`, editáveis na tela, `renov_mensagens`): `{vencimentos}` vira a frase do certificado
    ("O certificado digital e-CNPJ A1 em nome de X vence no dia dd/mm/aaaa." / "O seu certificado..." no e-CPF do
@@ -124,7 +126,8 @@ base vem da planilha". Código em `app/renovacao.py` (regras), `app/rotas/renova
 9. **Arte do aviso** (pedido de `<responsável>` em 12/11/2026: "pegue o HTML e vá atualizando para cada cliente"): a arte
    é a do site, `https://mscertificados.com.br/interno/aviso-vencimento` (canvas 1080 x 1350). Com `renov_arte` = 1
    (padrão), `arte_do_toque` monta os dados do toque (`tarefa`, `modelo` cnpj/cpf, `tipo` A1/A3, `nome`, `doc`, `data`)
-   só para contato com UM certificado ativo na campanha (com vários, a lista vai no texto). `sdr.enviar_whatsapp_conectado`
+   só para contato com UM certificado ativo na campanha (com vários, a lista vai no texto). A escolha, a página e os dias
+   são os da marca do aviso, seja qual for a configuração em uso (`email_com_arte`, igual). `sdr.enviar_whatsapp_conectado`
    manda em `whatsapp_leads.enviar(arte=...)` → `PonteWhatsApp.arte` (JSON) → a troca da ponte leva `envio["arte"]`. O
    WhatsApp Leads (`app/arte_aviso.py` lá, no servidor) baixa a página do site (de novo a cada 6 h; última cópia boa
    se o site cair), injeta os dados, escreve "FALTAM N DIAS" ao lado de "AVISO DE VENCIMENTO" e exporta o próprio

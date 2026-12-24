@@ -845,7 +845,8 @@ renovação novo antes, para entrarem os clientes de janeiro).
   2 ou 3 dias, o **Faltam poucos dias**). Esse primeiro aviso se apresenta como o 1º ("Olá, Paula! Aqui é Carla,
   do Grupo Certy. Último aviso: ...", com a marca da campanha) e traz a frase do SAIR; depois vêm só os
   seguintes que ainda cabem (nunca em dias seguidos). Aviso que atrasou (número desconectado, fila parada) também sai com o texto dos dias que faltam no
-  dia em que sai, e os avisos repetidos são cancelados sozinhos. Aviso que cairia no sábado ou no domingo vem para a sexta antes;
+  dia em que sai, com os dias e os textos da marca da campanha, seja quem for que clique em **Enviar**. Os avisos
+  repetidos são cancelados sozinhos. Aviso que cairia no sábado ou no domingo vem para a sexta antes;
   quem vence no fim de semana tem o último aviso na sexta (se preciso, o aviso anterior vem um dia antes para caber).
 - **WhatsApp primeiro, e-mail depois:** o e-mail de cada aviso sai **no mesmo dia** do WhatsApp, umas 2 horas depois
   dele. Quando o WhatsApp está marcado no fim da tarde e as 2 horas passariam do horário dos avisos, o e-mail sai logo
@@ -967,7 +968,8 @@ já conversou com ela, ela continua com ele.
 
 Campanhas montadas antes desta regra podem mostrar o aviso **"⚠️ X empresas desta campanha estão com outro
 responsável"**. Clique em **"Passar para ... e corrigir as assinaturas"**: as empresas passam para quem criou a
-campanha e o nome na assinatura das mensagens que ainda vão sair é trocado.
+campanha e o nome na assinatura das mensagens que ainda vão sair é trocado, também nas que a equipe editou, nas dos
+modelos salvos em Templates e no roteiro das ligações ("Apresente-se: ...").
 
 **Cada marca só envia pelo que é dela (desde 23/12/2026).** A campanha fala em nome da marca em que foi feita e só sai
 por um número de WhatsApp e um e-mail **dessa marca**, seja quem for o dono da campanha. O admin master conta como uma
@@ -1237,8 +1239,10 @@ neutra (sem o nome de nenhuma marca); depois de entrar, cada pessoa vê o **nome
 marca**, e as mensagens dela saem em nome da marca. Quem muda: o administrador da marca, em **Configurações > Marca**
 (nome nas mensagens, nome curto nas telas, "a" ou "o" antes do nome, apresentação curta, site, domínio do e-mail da
 equipe, estado e cidade da marca, cor principal, cor dos detalhes, cor do fundo, fonte e logo). O "a" ou "o" faz as
-telas e as mensagens dizerem "da MS" ou "do Grupo Certy". O **estado e a cidade da marca** puxam os feriados de quem
-ainda não informou a própria cidade; ao salvar, os toques que caíam num feriado dela mudam de dia. O logo vai no menu
+telas e as mensagens dizerem "da MS" ou "do Grupo Certy". Nos modelos escritos com "MS", cada marca envia com o nome
+dela; o nome do cliente não muda, nem o que começa por "MS" ("MS Engenharia Ltda"). O **estado e a cidade da marca**
+puxam os feriados de quem ainda não informou a própria cidade; ao salvar, os toques que caíam num feriado dela mudam de
+dia. O logo vai no menu
 colorido: de preferência a versão branca, em PNG com fundo transparente, até 300 KB. Se o logo veio num fundo branco ou
 cinza (JPG) e aparece como um retângulo no menu, marque **"Tirar o fundo liso do logo"** e salve (com o arquivo novo ou,
 sem arquivo, para o logo de agora): o fundo some e o logo fica direto na cor do menu. Logo escuro ou colorido pode sumir
@@ -1270,6 +1274,9 @@ Em **Configurações**, um menu à esquerda separa tudo por assunto (no celular,
 **Empresa** (Geral, Marca, Score dos leads), **Pessoas e acesso** (Usuários, Papéis e permissões, Exceções por pessoa,
 Equipes e, para o admin master, Módulos), **Comunicação** (Contas de e-mail, Domínio do e-mail e WhatsApp), **Dados e IA** (Integrações, LGPD e dados,
 Categorias de parceiros, Base de conhecimento da IA) e **Segurança** (Registro de atividades).
+
+**Score dos leads:** os pesos e as faixas são de cada marca. **Salvar e recalcular** refaz a nota de todos os leads da
+marca; o admin master fora das marcas refaz a de todas, cada lead com os pesos da marca dele.
 
 **Usuários separados por marca:** cada marca tem o seu quadro com as pessoas dela (nome e e-mail, papel, equipe,
 situação). **Editar** abre os campos da pessoa logo abaixo da linha; **+ Nova pessoa** cria a pessoa já na marca do
@@ -1415,7 +1422,7 @@ permissão, a conta para de enviar na hora.
 | Onde envio os WhatsApps da campanha? | Dentro da campanha aprovada, em **WhatsApp de hoje**: um botão por mensagem, sai pelo seu número |
 | "... ainda não conectou um WhatsApp do Grupo Certy" ou "... não tem um e-mail do Grupo Certy" (admin master) | A campanha ou o lead é dessa marca, e o que é de uma marca só sai por um número e um e-mail dela. Na página da campanha, use **Passar esta campanha para uma pessoa do Grupo Certy**. Ou tenha os dois: adicione um número dessa marca em **WhatsApp > Meu WhatsApp** e cadastre um e-mail dentro dela, ou peça para alguém de lá compartilhar os dela com você |
 | "Escolha de quem é a campanha: uma pessoa do Grupo Certy" (admin master) | Você está fazendo uma campanha dessa marca, e ela sai pelo WhatsApp e pelo e-mail de uma pessoa de lá. Escolha a pessoa em **De quem é a campanha** e clique de novo. Lista vazia: cadastre alguém da marca em Configurações > Usuários |
-| "Nada foi mudado: esta tela tinha sido aberta em outra marca" (Empresas novas, Renovação e Configurações > Geral, admin master) | A sua entrada na marca acabou (2 horas) ou foi trocada em outra aba, e a tela ainda era a de antes. Nada foi gravado, importado, buscado nem enviado. Confira de qual marca é a tela agora e faça de novo. Em Configurações > LGPD e dados o aviso é "Nada foi anonimizado", pelo mesmo motivo |
+| "Nada foi mudado: esta tela tinha sido aberta em outra marca" (Empresas novas, Renovação, Configurações > Geral, Marca, Score, Feriados e quadro da Assertiva, e Permissões > Módulos; admin master) | A sua entrada na marca acabou (2 horas) ou foi trocada em outra aba, e a tela ainda era a de antes. Nada foi gravado, importado, buscado nem enviado. Confira de qual marca é a tela agora e faça de novo. Em Configurações > LGPD e dados o aviso é "Nada foi anonimizado", pelo mesmo motivo |
 | "Escolha quem é o dono das campanhas diárias" (Empresas novas) | A busca automática está ligada, mas ninguém da marca foi escolhido para assinar. Escolha a pessoa no passo 4 e clique em **Salvar configuração** |
 | Como testo uma campanha antes de aprovar? | Na campanha, cartão **Testar antes de aprovar**: escolha a campanha e o canal (WhatsApp ou e-mail); as mensagens chegam no SEU e-mail/WhatsApp com "[TESTE]" (o WhatsApp sai pelo número escolhido na campanha ou por um seu, da marca dela). Nenhum lead recebe nada e não conta nos limites |
 | Testei e o e-mail chegou só em texto. O HTML não funciona? | Funciona: o **1º e-mail** sai só em texto (com a arte "do 2º toque em diante" e com o e-mail com a marca). No teste, escolha **Todos os 4 toques**: o 1º chega em texto e os outros com a arte. A tela do teste avisa isso. Se a campanha foi criada com o **Visual** em "Só texto (sem visual)", nenhum e-mail leva a arte (só o e-mail com a marca, se estiver ligado) |
@@ -1510,6 +1517,10 @@ a conta bloqueada), uma rotina dá erro 3 vezes seguidas, o banco chega a 80% do
   dizer "agora": os números podem parar a qualquer hora, e a atualização é urgente.
 - **Caixa de e-mail recusando:** o aviso da caixa de uma pessoa vai para os administradores da marca dela (e para a
   plataforma); o da caixa principal, só para a plataforma.
+- **Erro repetido numa fila de envio** (e-mail, WhatsApp, API oficial ou calendário da Renovação): o aviso diz de qual
+  marca é e vai também para os administradores dela. As outras marcas continuam enviando, e a mensagem que deu erro tenta
+  de novo sozinha, depois das outras. O calendário da Renovação e a confirmação do horário tentam até 3 vezes: se não
+  saírem, fale com o cliente, que já está em **Oportunidades**.
 - **Tamanho máximo do banco:** se a tela mostrar **500** (valor antigo do plano grátis do Supabase, que ficou gravado
   onde a tela já foi salva), troque para **10000** e salve: com 500, o aviso de banco cheio sai cedo demais.
 - **Assinador MS:** também confere o **servidor de licenças do Assinador MS** (desde 26/11/2026): se ele não

@@ -130,3 +130,15 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   voltaram sem QR code novo.
   Antes, cópia de segurança na hora, e o PostgreSQL do servidor analisou, só lendo (`EXPLAIN`), as 1.711 consultas
   diferentes que os testes fizeram: não recusou nenhuma.
+- 24/12/2026, a pedido de `<responsável>` em 23/12/2026: mais cinco acertos entre as marcas (`docs/white-label.md`):
+  - o aviso da Renovação que atrasou sai com os dias, os textos e a arte da marca da campanha também pelo "Enviar" da
+    Agenda;
+  - Configurações > Marca, Score, Feriados e quadro da Assertiva, e Permissões > Módulos, não fazem nada se a tela tinha
+    sido aberta em outra marca, como já era na Renovação e em Configurações > Geral. "Salvar e recalcular" do Score refaz a
+    nota de cada lead com os pesos da marca dele;
+  - nas filas de e-mail, de WhatsApp e do calendário da Renovação, um erro inesperado para só os envios da marca em que
+    aconteceu, também quando é antes do envio. O aviso "Erro repetido" dessas filas diz de qual marca é;
+  - o nome do cliente que começa por "MS" fica como ele é nas mensagens das outras marcas. Nos textos escritos pela
+    equipe que servem a todas (modelos, Categorias, comissão, Empresas novas e Renovação), a marca entra antes dele;
+  - a campanha que muda de dono troca quem assina também nas mensagens editadas na tela, nas dos modelos salvos em
+    Templates e no roteiro das ligações.
