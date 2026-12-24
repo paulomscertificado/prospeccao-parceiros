@@ -629,7 +629,7 @@ async def ponte_retorno(request: Request):
     """O computador devolve o id de cada mensagem na fila de lá e as novidades (respostas, status, quem saiu).
     Revisão de 04/12/2026: os confirmados, os pedidos e o status são gravados primeiro, as conversas à parte, e cada
     resposta é tratada na sua vez (_aplicar_novidades). Antes era tudo uma transação só: um erro numa resposta desfazia
-    também os confirmados (o computador não manda de novo) e voltava a cada troca, travando o retorno de vez."""
+    também os confirmados e voltava a cada troca, travando o retorno de vez."""
     if not _ponte_autorizada(request):
         return JSONResponse({"erro": "token inválido"}, status_code=403)
     try:
@@ -652,7 +652,12 @@ async def ponte_retorno(request: Request):
                 if msg:
                     msg.id_externo = item.id_wl
             if item.arquivo_id:  # arquivo da tela Conversas: vira o anexo da mensagem (ou sai, se não foi)
-                _arquivo_enviado(db, item, c.get("id_wl"), not c.get("erro"))
+                try:
+                    with db.begin_nested():  # à parte: o anexo que não grava fica fora da conversa, mas não segura o
+                        # retorno. O computador manda os mesmos confirmados, com as respostas dos clientes, até dar certo
+                        _arquivo_enviado(db, item, c.get("id_wl"), not c.get("erro"))
+                except Exception:  # noqa: BLE001
+                    log.exception("O arquivo da mensagem %s da ponte não ficou na conversa", item.id)
         for c in dados.get("comandos") or []:
             comando = db.get(ComandoWhatsApp, int(c.get("id") or 0))
             if comando:

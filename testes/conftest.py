@@ -26,10 +26,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import String  # noqa: E402
+from sqlalchemy.ext.compiler import compiles  # noqa: E402
+from sqlalchemy.schema import CreateColumn  # noqa: E402
 
 from app.main import app  # noqa: E402
 
 SENHA = "senhaTeste123"
+
+
+@compiles(CreateColumn, "sqlite")
+def _tamanho_como_no_servidor(criacao, compilador, **k):
+    """O PostgreSQL do servidor recusa o texto maior que o String(n) da coluna, e o SQLite aceita qualquer um: o tipo do
+    Word (71 letras) numa coluna de 40 passava nos testes e travava a ponte no servidor (23/12/2026). Aqui também recusa."""
+    coluna, sql = criacao.element, compilador.visit_create_column(criacao, **k)
+    if isinstance(coluna.type, String) and coluna.type.length:
+        sql += f' CHECK (length("{coluna.name}") <= {coluna.type.length})'
+    return sql
 
 
 def csrf_de(html: str) -> str:

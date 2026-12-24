@@ -222,11 +222,14 @@ class MensagemWhatsApp(DaAR, Base):
 class AnexoWhatsApp(DaAR, Base):
     """A foto, a figurinha ou o áudio de uma mensagem da tela Conversas (pedido da Maria em 24/11/2026: "faça com que
     whatsapp leads também consiga ler imagens e reproduzir áudios"), baixado pelo WhatsApp Leads e mandado pela ponte
-    (/api/ponte/anexo/<id_wl>). Fica o mesmo prazo da conversa (guarda_conversas_meses) e não vai no backup."""
+    (/api/ponte/anexo/<id_wl>), ou o arquivo que a equipe mandou pela tela (arquivos_envio, depois de confirmado). Fica
+    o mesmo prazo da conversa (guarda_conversas_meses) e não vai no backup."""
     __tablename__ = "anexos_whatsapp"
     id: Mapped[int] = mapped_column(primary_key=True)
     id_wl: Mapped[int] = mapped_column(Integer, unique=True, index=True)  # mensagens_whatsapp.id_wl
-    tipo: Mapped[str] = mapped_column(String(40), default="")  # image/jpeg, image/webp, audio/mpeg, audio/ogg...
+    # image/jpeg, audio/ogg... O mesmo tamanho de arquivos_envio: o tipo do Word, do Excel e do PowerPoint passa de 60
+    # letras e não cabia em 40 (23/12/2026)
+    tipo: Mapped[str] = mapped_column(String(120), default="")
     dados: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
     tamanho: Mapped[int] = mapped_column(Integer, default=0)
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora, index=True)

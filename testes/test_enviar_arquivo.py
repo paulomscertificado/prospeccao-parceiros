@@ -11,7 +11,7 @@ from app import conexoes
 from app.banco import sessao
 from app.main import app
 from app.modelos import AnexoWhatsApp, ArquivoEnvio, MensagemWhatsApp, PonteWhatsApp, Usuario
-from app.rotas import conversas
+from app.rotas import api, conversas
 from app.seguranca import resumir_senha
 from conftest import csrf_de
 
@@ -151,3 +151,43 @@ def test_mandar_arquivo_pela_tela(cliente, monkeypatch):
     _confirmar(cliente, item_erro, 0, numero, "", erro="o arquivo chegou diferente (tente de novo)")
     with sessao() as db:
         assert db.get(ArquivoEnvio, arquivo_erro) is None and db.get(PonteWhatsApp, item_erro).status == "erro"
+
+
+def test_todo_tipo_da_tela_cabe_no_banco():
+    """O tipo do Word, do Excel e do PowerPoint não cabia no anexo da mensagem: o PostgreSQL recusava (23/12/2026)."""
+    maior = max(map(len, conversas.TIPOS_DE_ARQUIVO.values()))
+    assert maior <= ArquivoEnvio.tipo.type.length and maior <= AnexoWhatsApp.tipo.type.length
+
+
+def test_anexo_recusado_nao_segura_o_retorno(cliente, monkeypatch):
+    """O computador manda os mesmos confirmados, com as respostas dos clientes junto, até o retorno dar certo. O anexo que
+    o banco recusa fica fora da conversa, e o resto do lote é gravado. Antes, nenhuma resposta entrava mais."""
+    from app import config
+
+    monkeypatch.setattr(config, "WHATSAPP_PONTE", True)
+    monkeypatch.setattr(config, "WHATSAPP_PONTE_TOKEN", TOKEN)
+    numero = f"u{_usuario('paula.arquivo@teste.com.br', 'Paula Arquivo')}"
+    cliente.post("/api/ponte/troca", headers=PONTE, json={"status": {
+        "conectado": True, "conexoes": {numero: {"conectado": True, "estado_codigo": "conectado"}}}})
+    paula, cab = _entrar("paula.arquivo@teste.com.br")
+    itens = []
+    for nome in ("recusado.pdf", "aceito.pdf"):
+        assert _mandar(paula, cab, numero, nome, PDF, "application/pdf").status_code == 200
+        with sessao() as db:
+            itens.append(_ultimo_item(db).id)
+    original = api._arquivo_enviado
+
+    def guardar(db, item, id_wl, deu_certo):
+        if item.id == itens[0]:
+            db.add(AnexoWhatsApp(id_wl=id_wl, tipo="x" * 200, dados=PDF))  # maior que a coluna: o banco recusa
+            db.flush()
+        original(db, item, id_wl, deu_certo)
+
+    monkeypatch.setattr(api, "_arquivo_enviado", guardar)
+    r = cliente.post("/api/ponte/retorno", headers=PONTE, json={"confirmados": [
+        {"id": itens[0], "id_wl": 99_100_011}, {"id": itens[1], "id_wl": 99_100_012}]})
+    assert r.status_code == 200
+    with sessao() as db:
+        assert [db.get(PonteWhatsApp, i).id_wl for i in itens] == ["99100011", "99100012"]
+        assert [a.nome for a in db.execute(select(AnexoWhatsApp).where(
+            AnexoWhatsApp.id_wl.in_([99_100_011, 99_100_012]))).scalars()] == ["aceito.pdf"]
