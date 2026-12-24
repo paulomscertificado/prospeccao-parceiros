@@ -94,3 +94,15 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   balão com uma pessoa de cada marca, os dois processos do site ligando juntos e a volta para a versão anterior. Nos
   2.600 envios seguintes, a versão nova mandaria pelo mesmo número ou e-mail e com o mesmo texto da anterior. Os testes,
   que usam SQLite, rodaram também em PostgreSQL: os 5 que falham lá falham igual na versão anterior.
+- 23/12/2026, a pedido de `<responsável>` ("Corrigir os dois"): dois defeitos antigos que o ensaio desse dia mostrou:
+  - Word, Excel e PowerPoint mandados pela tela Conversas: o cliente recebia, mas o tipo do arquivo não cabia na coluna
+    `anexos_whatsapp.tipo` (40 letras; o maior tem 73) e o retorno do WhatsApp Leads dava erro. Como ele repete o mesmo
+    retorno até dar certo, nenhuma resposta de cliente entrava mais, por até 3 dias. Não chegou a acontecer: até esse
+    dia só tinham saído PDFs. A coluna foi para 120, e um anexo que o banco recusar não segura mais o retorno;
+  - muitas telas abertas no mesmo instante: a partir de 16 juntas, parte ficava 30 segundos parada e dava erro, e a ponte
+    do WhatsApp parava junto. O site passou a ter dois grupos de conexões com o banco e uma fila na entrada dos pedidos
+    (`docs/arquitetura.md`, "Conexões com o banco"). No ensaio, no próprio servidor, 128 telas juntas abriram sem erro em
+    até 10 segundos, e 300 em até 22, com a ponte respondendo em menos de 1 segundo o tempo todo. O maior movimento de
+    verdade até esse dia foi de 11 telas no mesmo segundo;
+  - os testes passaram a recusar o texto maior que a coluna, como o PostgreSQL: foi por aceitarem que o primeiro defeito
+    não aparecia neles.

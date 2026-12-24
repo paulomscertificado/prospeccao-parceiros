@@ -308,7 +308,8 @@ def test_aprovada_depois_conta_as_datas_do_vencimento(cliente):
             db.add(extras[angulo])
         db.flush()
         campanhas.aprovar(db, camp, _admin(db))
-        esperado = renovacao.datas_dos_avisos(cert.data_vencimento, renovacao.primeiro_dia(db))
+        esperado = renovacao.datas_dos_avisos(cert.data_vencimento, renovacao.primeiro_dia(db),
+                                              feriados=renovacao.dias_sem_envio(db))
         pendentes = [t for t in [aviso, *extras.values()] if t.status == "pendente"]
         assert pendentes and all(t.data <= cert.data_vencimento for t in pendentes)
         avisos = [aviso, extras["renov_lembrete"], extras["renov_reforco"], extras["renov_ultimo"]]
