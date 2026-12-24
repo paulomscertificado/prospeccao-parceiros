@@ -124,3 +124,9 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
     dela (de fora das marcas, saíam pelo primeiro de quem testa); o número escolhido numa campanha, desconectado, segura
     só essa campanha (com "WhatsApp Leads" ou "desligado" no nome, parava a fila de todas) e avisa quem dispara; o número
     só é compartilhado com quem é da marca dele; e "Quanto cabe por dia" não conta o número por onde ninguém dispara.
+- 24/12/2026, 11:24: publicada a versão 832912d, com os dois defeitos e o "Adicionar número" logo acima. Junto foi um
+  conserto do WhatsApp Leads (no repositório dele): com o QR code vencido e Conectar de novo, o número ligava e podia
+  parar minutos depois, com a tela ainda em "Conectado". O site ficou uns 3 segundos parado, e os números ligados
+  voltaram sem QR code novo.
+  Antes, cópia de segurança na hora, e o PostgreSQL do servidor analisou, só lendo (`EXPLAIN`), as 1.711 consultas
+  diferentes que os testes fizeram: não recusou nenhuma.
