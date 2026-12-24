@@ -1,5 +1,6 @@
 """Conexão com o banco (SQLite local ou PostgreSQL em produção) e configurações gravadas no banco."""
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -7,7 +8,9 @@ import re
 import threading
 from contextlib import contextmanager
 from datetime import datetime
+from weakref import WeakKeyDictionary
 
+from fastapi import Depends
 from sqlalchemy import create_engine, event, select, update
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -18,31 +21,53 @@ class Base(DeclarativeBase):
     pass
 
 
-_opcoes = {}
-if config.DATABASE_URL.startswith("sqlite"):
-    _opcoes["connect_args"] = {"check_same_thread": False, "timeout": 30}
+def _criar_motor(fixas: int, extras: int):
+    """Um motor com as conexões dele: `fixas` ficam abertas e `extras` abrem e fecham conforme o movimento."""
+    opcoes = {"pool_pre_ping": True, "pool_size": fixas, "max_overflow": extras}
+    if not config.DATABASE_URL.startswith("sqlite"):
+        # Sem "prepared statements": o pooler do Supabase (porta 6543, modo transação) não aceita.
+        return create_engine(config.DATABASE_URL, pool_recycle=300, connect_args={"prepare_threshold": None}, **opcoes)
+    novo = create_engine(config.DATABASE_URL, connect_args={"check_same_thread": False, "timeout": 30}, **opcoes)
 
-else:
-    # Na nuvem cada cópia do sistema abre poucas conexões (use o endereço "pooled" do Neon/Supabase).
-    # Sem "prepared statements": o pooler do Supabase (porta 6543, modo transação) não aceita.
-    _opcoes.update(pool_size=3, max_overflow=5, pool_recycle=300, connect_args={"prepare_threshold": None})
-
-motor = create_engine(config.DATABASE_URL, pool_pre_ping=True, **_opcoes)
-
-if config.DATABASE_URL.startswith("sqlite"):
-    @event.listens_for(motor, "connect")
+    @event.listens_for(novo, "connect")
     def _ajustar_sqlite(conexao, _):
         cur = conexao.cursor()
         cur.execute("PRAGMA journal_mode=WAL")
         cur.execute("PRAGMA foreign_keys=ON")
         cur.close()
 
+    return novo
+
+
+# Dois grupos de conexões (23/12/2026). Cada tela segura a dela até a resposta sair e, no meio, abre outra por pouco
+# tempo (o topo da página em web.tela, um sessao()). Com um grupo só, 8 telas no mesmo instante pegavam as 8 conexões e
+# cada uma ficava esperando a segunda, que só outra tela soltaria: 30 s paradas e erro. A segunda vem agora do outro
+# grupo, e quem está com uma dele nunca espera por uma das telas (docs/arquitetura.md, "Conexões com o banco").
+# O PostgreSQL do servidor aceita 60 (servidor/instalar_servidor.sh): 2 processos x 18, 10 das licenças do Assinador e
+# o resto para as cópias, a manutenção e os roteiros.
+CONEXOES_DAS_TELAS = 4, 6  # fixas e extras
+motor = _criar_motor(3, 5)  # sessao() e FabricaSessao(): rotinas, segundo plano e o topo das telas
+motor_das_telas = _criar_motor(*CONEXOES_DAS_TELAS)  # obter_db: a sessão de cada pedido
 FabricaSessao = sessionmaker(bind=motor, expire_on_commit=False)
+_filas: WeakKeyDictionary = WeakKeyDictionary()  # a fila dos pedidos de cada laço do asyncio (no servidor, um por processo)
 
 
-def obter_db():
-    """Dependência do FastAPI: uma sessão do banco por pedido."""
-    db = FabricaSessao()
+async def _vez_do_pedido():
+    """Entram tantos pedidos quantas são as conexões das telas. Os outros esperam aqui, sem segurar nada: esperando a
+    conexão, eles ocupavam todas as linhas de execução (40 por processo) e, com umas 50 telas juntas, não sobrava
+    nenhuma para quem já tinha a conexão terminar (23/12/2026)."""
+    fila = _filas.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(sum(CONEXOES_DAS_TELAS)))
+    async with asyncio.timeout(30):  # o mesmo tempo que se espera por uma conexão
+        await fila.acquire()
+    try:
+        yield
+    finally:
+        fila.release()
+
+
+def obter_db(_vez: None = Depends(_vez_do_pedido)):
+    """Dependência do FastAPI: uma sessão do banco por pedido, na vez dele."""
+    db = FabricaSessao(bind=motor_das_telas)
     try:
         yield db
     finally:

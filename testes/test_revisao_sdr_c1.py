@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, event, select
 
 from app import metricas, renovacao, util
-from app.banco import motor, sessao
+from app.banco import motor_das_telas, sessao
 from app.main import app
 from app.modelos import (Certificado, Cliente, ExcecaoPermissao, Historico, Lead, Parceiro, Produto, Tarefa, Usuario,
                          Venda)
@@ -173,7 +173,7 @@ def test_lista_de_leads_desempata_pelo_id_em_todas_as_ordens(cliente):
         if "FROM leads" in comando and "OFFSET" in comando:
             comandos.append(comando)
 
-    event.listen(motor, "before_cursor_execute", guardar)
+    event.listen(motor_das_telas, "before_cursor_execute", guardar)
     try:
         for ordem in ("score", "recentes", "nome", "proximo"):
             comandos.clear()
@@ -182,7 +182,7 @@ def test_lista_de_leads_desempata_pelo_id_em_todas_as_ordens(cliente):
             criterios = re.search(r"ORDER BY (.*?) LIMIT", comandos[-1], re.S).group(1)
             assert re.search(r"leads\.id( DESC)?$", criterios.strip()), (ordem, criterios)
     finally:
-        event.remove(motor, "before_cursor_execute", guardar)
+        event.remove(motor_das_telas, "before_cursor_execute", guardar)
 
 
 # ---------------------------------------------------------------- Certificados da Renovação

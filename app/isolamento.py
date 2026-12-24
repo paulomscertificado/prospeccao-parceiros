@@ -40,9 +40,9 @@ _cache_classes: list = []
 
 def _do_sistema(db: Session) -> bool:
     """Só a sessão ligada ao banco do sistema (um banco à parte, como o dos testes da migração, fica de fora)."""
-    from .banco import motor
+    from .banco import motor, motor_das_telas
 
-    return getattr(db, "bind", None) is motor
+    return getattr(db, "bind", None) in (motor, motor_das_telas)
 
 
 def ligar(db: Session, usuario, ar_entrada: int | None = None) -> None:

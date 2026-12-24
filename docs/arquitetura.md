@@ -29,6 +29,27 @@ levar o mesmo tempo e não revelar quais e-mails têm conta (revisão de 04/12/2
 `testes/test_revisao_sdr_c2.py`). A trava continua por IP + e-mail, sem trava por conta: assim um estranho não trava o
 acesso de quem tem conta.
 
+**Conexões com o banco** (23/12/2026): cada processo do site tem dois grupos, em `app/banco.py`. O `motor_das_telas`
+(4 fixas e até 6 extras) dá a sessão de cada pedido (`obter_db`). O `motor` (3 fixas e até 5 extras) atende o resto:
+`sessao()`, `FabricaSessao()`, as rotinas e o topo das telas, que abre a sua sessão com a da tela ainda aberta. Com um
+grupo só, de 8, bastavam 8 telas no mesmo instante: cada uma segurava uma conexão e esperava a segunda, que só outra
+tela parada soltaria, e em 30 segundos davam erro.
+
+Entram 10 pedidos por vez em cada processo, um por conexão das telas (`banco._vez_do_pedido`), e os outros esperam a vez
+sem segurar nada. Sem essa fila, com umas 50 telas juntas num processo, quem esperava a conexão ocupava as 40 linhas de
+execução, e quem já tinha a conexão não terminava. O que mantém isso resolvido (`testes/test_muitas_telas.py`):
+
+- quem está com uma sessão de `sessao()` ou `FabricaSessao()` aberta não abre outra: passe o `db` adiante;
+- cada pedido usa uma sessão de `obter_db` só, e fica com o lugar na fila até a resposta sair. Trabalho demorado vai
+  para segundo plano (`app/trabalhos.py`);
+- quem compara o motor de uma sessão aceita os dois. O filtro por marca (`isolamento._do_sistema`) só funciona assim;
+- o PostgreSQL do servidor aceita 60 conexões: 36 do site (2 processos de 18), 10 da API de licenças do Assinador e o
+  resto para as cópias e a manutenção. Antes de aumentar um grupo, refaça a conta.
+
+**Tamanho das colunas nos testes** (23/12/2026): o SQLite aceita um texto maior que o `String(n)` da coluna, e o
+PostgreSQL recusa. O `testes/conftest.py` põe essa conferência nas tabelas dos testes: o texto que não cabe falha no
+teste, e não só no servidor.
+
 ## Fluxo principal
 
 ```

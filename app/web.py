@@ -198,6 +198,8 @@ def telas_da_equipe(usuario: Usuario) -> list[str]:
 
 def tela(request: Request, nome: str, contexto: dict | None = None, status_code: int = 200):
     usuario = getattr(request.state, "usuario", None)
+    # antes das sessões do topo: na página de erro ainda não foram calculadas, e abrem a delas (banco.motor_das_telas)
+    permissoes = autorizacao.efetivas(usuario) if usuario else {}
     avisos_novos = oportunidades_novas = oficial_nao_lidas = conversas_nao_lidas = 0
     tem_api_oficial = False
     mostrar_vendas = mostrar_agenda = False
@@ -236,7 +238,6 @@ def tela(request: Request, nome: str, contexto: dict | None = None, status_code:
 
     with _Fabrica() as db:  # white label, Fase 5: a marca da AR de quem vê (antes de entrar: a plataforma, neutra)
         marca_tela = marca.da_tela(request, usuario, db)
-    permissoes = autorizacao.efetivas(usuario) if usuario else {}
     menu = MENU_PARCEIRO if usuario and usuario.perfil == "parceiro" else MENU_EQUIPE
     if agente_da_tela:  # com o nome que a marca deu ao agente
         menu = [(link, agente_da_tela["nome"] if link == "/agente" else nome_, icone) for link, nome_, icone in menu]
