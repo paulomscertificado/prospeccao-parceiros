@@ -18,14 +18,15 @@ servidor, no banco, criptografadas (`app/arquivo_env.py`). O estado de cada inte
    "Criar template com IA", personalização de campanhas e perguntas livres na IA Comercial passam a usar o Claude.
 
 Sem chave, tudo continua funcionando com **regras próprias** (templates, score, objeções por palavras-chave).
-A IA recebe só dados empresariais do lead (nome do escritório, cidade, site, especialidade, status, histórico);
-telefones e e-mails não são enviados. O texto do programa de parceria usado pela IA é editado em Configurações > Geral.
+A IA recebe só dados empresariais do lead (nome do escritório, cidade, site, especialidade, status, histórico); o
+telefone e o e-mail do cadastro não são enviados (`docs/lgpd.md`, "Minimização"). O texto do programa de parceria usado
+pela IA é editado em Configurações > Geral.
 
 ### Só o SDR Core, o agente do balão
 
 O balão pode ter uma chave só dele (`AGENTE_API_KEY`), sem ligar a IA do resto do sistema: as mensagens das campanhas e
-a leitura das respostas continuam com as regras. Sem ela, ele usa a `ANTHROPIC_API_KEY`; sem nenhuma, fica só com as
-opções prontas.
+a leitura das respostas continuam com as regras. Sem ela, ele usa a `ANTHROPIC_API_KEY` (é assim em produção); sem
+nenhuma, fica só com as opções prontas.
 
 1. Em <https://platform.claude.com/>, crie a conta e ponha créditos.
 2. Crie um **workspace** só para ele (ex.: SDR Core) e ponha um limite de gasto por mês em

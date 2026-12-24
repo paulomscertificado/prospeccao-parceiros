@@ -85,8 +85,9 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   (`docs/ia-sdr.md`):
   - balão em toda tela da equipe, com o logo, as cores e o nome de cada marca, e a tela Análise > SDR Core;
   - módulo "SDR Core (o agente do balão)" em cada marca (já vem ligado), permissões próprias e o jeito dele por marca;
-  - opções prontas sem IA; perguntas escritas com uma chave da Anthropic só dele, limites por marca e por pessoa e o
-    gasto estimado na tela. A IA do resto do sistema continua desligada em produção;
+  - opções prontas sem IA; perguntas escritas com a chave da Anthropic que já estava no servidor, ou com uma só dele
+    (opcional), limites por marca e por pessoa e o gasto estimado na tela. A IA do resto do sistema não mudou: está ligada
+    em produção desde 28/11/2026 e, por decisão de `<responsável>` em 23/12/2026, continua;
   - no celular, tabela larga passou a rolar dentro do cartão: a página ficava mais larga que a tela.
 - 23/12/2026, 20:13: publicada a versão 5002cd3, com as mudanças de 22 e 23/12 acima (as marcas separadas e o SDR Core).
   Antes, um ensaio no próprio servidor, numa cópia do banco e sem rede: a preparação do banco, as filas, as telas e o

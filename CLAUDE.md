@@ -121,8 +121,10 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - Assinador MS (mesmo servidor): `app/alertas.py` confere o `/ready` da API de licenças; o `servidor/Caddyfile.modelo`
   importa o `assinaturas.caddy` do Assinador; o `servidor/pc/baixar_copias.py` traz também as cópias das licenças.
 - Meta (`app/whatsapp_oficial.py`, webhook em `app/rotas/api.py`), e-mail (`app/integracoes/email_smtp`, `email_imap`,
-  `dns_email`), Anthropic (`app/ia.py`; o balão, `app/agente_ia.py`, com a chave só dele `AGENTE_API_KEY`, colada em
-  Configurações > Integrações: em produção a IA do resto do sistema está desligada) e CNPJá (`app/empresas_novas.py`).
+  `dns_email`), Anthropic (`app/ia.py` e, no balão, `app/agente_ia.py`) e CNPJá (`app/empresas_novas.py`).
+- IA em produção: ligada nas campanhas, na leitura das respostas e no balão, pela `ANTHROPIC_API_KEY` do servidor
+  (`/etc/prospeccao/ambiente.base`). A chave só do balão (`AGENTE_API_KEY`, colada em Configurações > Integrações) é
+  opcional e não desliga a das campanhas.
 
 ## Servidor e rotinas
 - VPS da Hostinger (Ubuntu): PostgreSQL local, Caddy (HTTPS), serviço `prospeccao` (uvicorn). Endereço e detalhes em

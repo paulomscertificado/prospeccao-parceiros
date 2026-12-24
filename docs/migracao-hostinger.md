@@ -35,9 +35,11 @@ o `preparar_migracao.py` monta tudo com o que está no computador da MS, conferi
 criptografia (`dados/chave_criptografia.txt`) abriu os valores criptografados do banco da nuvem e a chave de sessão
 (`dados/chave_sessao.txt`) gerou um link de descadastro que o site aceitou. `CRON_SECRET` e `WHATSAPP_PONTE_TOKEN` vêm do
 `dados/agendador.txt`; `IA_MODELO` e `OSM_CONTATO` do `.env`. E-mail (SMTP/IMAP) e a chave da CNPJá estão no próprio banco
-(`env_criptografado`), então vão junto com a cópia. A chave da Anthropic do `.env` NÃO vai (a IA não está ligada na
-nuvem). A do SDR Core, o agente do balão (`AGENTE_API_KEY`, desde 23/12/2026), é colada na tela e fica no banco, como a
-da CNPJá.
+(`env_criptografado`), então vão junto com a cópia. A chave da Anthropic do `.env` NÃO foi na virada: a IA não estava
+ligada na nuvem. Ela foi ligada em 28/11/2026, já no servidor novo: a `ANTHROPIC_API_KEY` fica no
+`/etc/prospeccao/ambiente.base`, vale para o sistema inteiro, também para o SDR Core (o agente do balão), e vai na cópia
+das chaves (`chaves_AAAA-MM-DD.cripto`). A chave só do balão (`AGENTE_API_KEY`, desde 23/12/2026) é opcional: é colada
+na tela e fica no banco, como a da CNPJá.
 
 O banco do Supabase é PostgreSQL 17.11, 47 tabelas, 140 MB, sem funções, gatilhos, políticas ou tipos de extensões no
 schema public: a cópia por `pg_dump`/`pg_restore` é exata (sequências inclusive). O `pg_dump` usa o modo "Session pooler"

@@ -180,10 +180,12 @@ está usando. O mesmo agente tem uma tela inteira em **Análise > SDR Core**, co
 - **As conversas** ficam guardadas por 90 dias e só você vê as suas. No **≡** do balão: **Nova conversa**, **Abrir em
   página inteira** e **Apagar esta conversa**. A seta **‹** mostra as anteriores.
 
-**Ligar a IA (só o admin master):** em **Configurações > Integrações**, quadro **SDR Core (o agente do balão)**, cole a
-chave da API da Anthropic e clique em **Salvar e testar**. O quadro ensina a criar a chave e a pôr um limite de gasto
-por mês. Essa chave liga a IA **só para o agente**: as mensagens das campanhas e a leitura das respostas dos leads
-continuam como estão.
+**A chave da IA (só o admin master):** a IA já está ligada no sistema da MS, e o balão responde com a mesma chave das
+campanhas, guardada no servidor. Não é preciso colar chave na tela nem criar um agente no site da Anthropic. Para separar
+o gasto do balão, ou pôr um limite só para ele, abra **Configurações > Integrações**, quadro **SDR Core (o agente do
+balão)**, cole outra chave da API da Anthropic e clique em **Salvar e testar**. O quadro ensina a criar a chave e a pôr
+um limite de gasto por mês. Essa chave vale **só para o agente**: as mensagens das campanhas e a leitura das respostas
+dos leads continuam como estão.
 
 **Quanto custa:** cada pergunta escrita é paga à Anthropic (em geral, de 6 a 13 centavos de dólar; as mais longas, até
 uns 50). Cada marca começa com **300 perguntas por mês** e cada pessoa com **30 por dia**. Só o admin master muda esses
