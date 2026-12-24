@@ -453,12 +453,13 @@ def ar_da_marca(db, pessoa: Usuario | None) -> int | None:
     return (isolamento.ar_da_sessao(db) or (pessoa.tenant_id if pessoa is not None else None) or marca.ar_padrao(db))
 
 
-def resumo(db, pessoa: Usuario | None, dias: int = 5, conexao_fixa: str = "", ar: int | None = None) -> dict:
+def resumo(db, pessoa: Usuario | None, dias: int = 5, conexao_fixa: str = "", ar: int | None = None,
+           sem_envio: frozenset | None = None) -> dict:
     """As vagas de WhatsApp do número de `pessoa` na marca `ar` (padrão: ar_da_marca), ou do fixado na campanha, nos
     próximos `dias` dias de envio, para as telas: {"numero", "ar", "dias": [{"dia", "titulo", "cabem", "marcados",
     "livres", "hoje", "desde"}], "por_hora", "por_dia", "livres"}. Hoje: só as horas que faltam ("desde" = a hora em que
     elas começam, para o cartão dizer "a partir das 13:30"; "" = não cabe mais nada hoje), e o que já venceu hoje e
-    ainda não saiu conta como marcado."""
+    ainda não saiu conta como marcado. `sem_envio`: os dias sem envio (None = os feriados de `pessoa`)."""
     from . import feriados
 
     momento = agora()
@@ -469,7 +470,8 @@ def resumo(db, pessoa: Usuario | None, dias: int = 5, conexao_fixa: str = "", ar
     carga = ocupacao(db, hoje, numeros=numeros)
     horas = vagas_por_hora(db)
     pular_fds = ler_config(db, "pular_fim_de_semana") == "1"
-    sem_envio = feriados.dias_sem_envio(db, pessoa) if pessoa else frozenset()
+    if sem_envio is None:
+        sem_envio = feriados.dias_sem_envio(db, pessoa) if pessoa else frozenset()
     agora_min = momento.hour * 60 + momento.minute + FOLGA_AGORA
     lista, dia = [], hoje
     for _ in range(dias + 21):
@@ -498,12 +500,13 @@ def nome_do_numero(db, numero: str) -> str:
     return c.nome if c else numero
 
 
-def para_tela(db, pessoa: Usuario | None, dias: int = 5, conexao_fixa: str = "", ar: int | None = None) -> dict:
+def para_tela(db, pessoa: Usuario | None, dias: int = 5, conexao_fixa: str = "", ar: int | None = None,
+              sem_envio: frozenset | None = None) -> dict:
     """resumo() com o nome do número, o intervalo da fila e "de_fora" ("do Grupo Certy": quem envia não é da marca, e o
     número dele não serve aqui; "" = é da marca), para o quadro _vagas_whatsapp.html."""
     from . import campanhas, conexoes
 
-    r = resumo(db, pessoa, dias, conexao_fixa, ar)
+    r = resumo(db, pessoa, dias, conexao_fixa, ar, sem_envio)
     r["nome"] = nome_do_numero(db, r["numero"])
     r["de_fora"] = conexoes.marca_de_fora(db, pessoa, r["ar"]) if pessoa is not None else ""
     r["intervalo"] = campanhas.texto_do_intervalo(db, "whatsapp")

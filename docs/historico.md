@@ -148,3 +148,9 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   Antes, cópia de segurança na hora e ensaio no próprio servidor, com uma cópia do banco e sem internet: as mensagens
   que esperavam a vez ficaram com o mesmo texto, número e conta de e-mail da versão de antes; um erro provocado em uma
   marca não parou os envios da outra; e a volta para a versão de antes funcionou.
+- 24/12/2026, a pedido de `<responsável>`: o SDR Core, o agente do balão, responde quantas vagas de envio há hoje e nos
+  próximos dias, com os números dos quadros da Nova campanha e sem passar do limite por dia do número de WhatsApp: pela
+  pergunta escrita ou pela opção pronta "Quantas vagas de envio tenho hoje?", sem IA. Quando não cabe mais nada, diz por
+  quê, e avisa o que segura os envios (número desconectado, envio automático desligado). A fila da equipe, no balão, conta
+  todos os atrasados e os dos próximos 7 dias. O balão mostra até 6 opções prontas (eram 5). O manual passou a dizer o
+  limite por dia do WhatsApp que vale desde 17/11/2026: 100 por número.

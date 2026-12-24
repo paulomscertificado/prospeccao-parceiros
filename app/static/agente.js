@@ -210,7 +210,7 @@
     if (!dados.atalhos.length || estado.esperando) return;
     const servem = [...dados.atalhos].sort((a, b) => usadas.indexOf(a.texto) - usadas.indexOf(b.texto));
     const caixa = criar('div', 'ag-pilulas');
-    servem.slice(0, naTela.length > 1 ? 3 : 5).forEach((a) => {
+    (naTela.length > 1 ? servem.slice(0, 3) : servem).forEach((a) => {  // quantas vêm: agente_atalhos.NO_BALAO
       caixa.append(botao('ag-pilula', a.texto, () => perguntar(a.texto, { atalho: a.codigo })));
     });
     corpo.append(caixa);

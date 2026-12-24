@@ -161,7 +161,8 @@ lista de certificados da IA Comercial ("Quais clientes precisam renovar?", que v
 do módulo Vendas com o alcance da tela Vencimentos (`vencimentos.ver`) e os da Renovação só para quem tem
 `renovacao.ver`; sem nenhuma das duas, a resposta diz que a pessoa não tem acesso (até a revisão de 04/12/2026 a lista
 ia inteira para qualquer um com `ia.usar`). O SDR Core, o agente do balão (23/12/2026), segue a tela de cada dado: a
-consulta de leads exige `leads.ver`, a de campanhas `campanhas.ver`, e assim por diante, com o mesmo alcance
+consulta de leads exige `leads.ver`, a de campanhas `campanhas.ver`, a das vagas de envio `campanhas.criar` ou
+`campanhas.configurar` (as telas com os quadros de vagas), e assim por diante, com o mesmo alcance
 (`agente_ferramentas.FERRAMENTAS`; "SDR Core" em `docs/ia-sdr.md`). `agente.usar` só abre o balão e a tela dele, e nasce para
 a equipe toda, também nos papéis que as marcas criaram; `agente.configurar` (nome, saudação e instruções da marca) nasce só do
 Administrador. O quadro "Certificados vencendo" do Dashboard segue a tela Vencimentos. E-mail e

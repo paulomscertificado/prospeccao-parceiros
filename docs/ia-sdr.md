@@ -173,6 +173,16 @@ com "Tentar de novo". A conexão do banco fica solta enquanto a IA pensa. Antes 
 `agente._andamento` anota na resposta o que foi consultado (o balão mostra) e os leads que já entraram: anonimizar um
 deles nesse meio-tempo também apaga a conversa. Sem internet, o balão continua pedindo a resposta por até 10 minutos.
 
+**Vagas de envio (24/12/2026):** `Consultas.vagas_de_envio` (a ferramenta `get_slots`) e a opção pronta
+`agente_atalhos.vagas_hoje` leem os quadros da Nova campanha (`vagas.para_tela` e `vagas_email.para_tela`): a conta é uma
+só no sistema, e a IA não refaz nenhuma. O quadro de WhatsApp conta só o ritmo; a consulta corta no limite por dia do
+número, com os que já saíram (`_ate_o_limite`), porque a fila para nele. Sem vaga hoje, vem o motivo (`por_que`). O que
+segura o envio e a conta não mostra vai em `avisos`: número desconectado ou em teste, limite de contatos frios, envio
+automático desligado. O limite de uma campanha por dia vai em `limite_por_campanha`. O Admin Master dentro de outra marca
+segue os feriados do lugar dela. Se outra pessoa assina as Empresas novas, `onde_ver` diz que as vagas delas são as do
+"Buscar agora". O endereço da conta de e-mail não sai da consulta. A da fila (`get_queue`) conta todos os atrasados e os
+dos próximos 7 dias, e abre só os que mostra.
+
 **Custo:** modelo `claude-opus-5-6` com esforço baixo (`AGENTE_MODELO` troca). As instruções e as ferramentas são iguais
 para todos e ficam no cache da IA: não ponha nelas data, nome nem nada que mude a cada pergunta. O gasto de cada pessoa
 por dia fica em `agente_uso`, também quando a pergunta termina em erro; o preço de tabela está em `agente_ia.PRECOS`.
@@ -184,8 +194,8 @@ pergunta e em até 30 s nas telas. Falha do serviço (chave, crédito, queda) 3 
 (`alertas.py`, `agente_ia`); o "Resolvido" só sai com uma resposta boa ou com a chave nova testada.
 
 **Mudou uma regra comercial, uma tela ou uma cadência?** Mude em `agente_instrucoes.INSTRUCOES` e no
-`.claude/agents/sdr-core.md`. Testes: `testes/test_agente.py` e `testes/test_agente_ia.py` (com uma IA de mentira:
-nenhum teste chama a de verdade).
+`.claude/agents/sdr-core.md`. Testes: `testes/test_agente.py`, `testes/test_agente_vagas.py` e `testes/test_agente_ia.py`
+(com uma IA de mentira: nenhum teste chama a de verdade).
 
 ## 6. Segurança
 

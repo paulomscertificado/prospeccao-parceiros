@@ -268,7 +268,7 @@ def test_cada_consulta_so_traz_a_propria_marca(marcas, quem, minha, outra):
                                                       _entradas(marcas.dados[minha]).get(ferramenta.nome, {}))
             assert not erro, (ferramenta.nome, texto)
             assert alheia not in texto, ferramenta.nome
-            if ferramenta.nome != "get_metrics":  # os números não têm nome de ninguém
+            if ferramenta.nome not in ("get_metrics", "get_slots"):  # os números não têm nome de ninguém
                 assert palavra in texto, (ferramenta.nome, texto[:300])
         # com o id da outra marca, como se a IA tivesse sido enganada
         for nome, entrada in _entradas(marcas.dados[outra]).items():
@@ -337,13 +337,6 @@ def test_cada_pessoa_so_consulta_o_que_ja_ve_nas_telas(marcas):
         consultas.usuario.__dict__["_permissoes"] = {"leads.ver": proprios}
         assert [a["codigo"] for a in agente_atalhos.para_mostrar(consultas.usuario, "/", [])] == [
             "contatar_hoje", "o_que_faz", "leads_parados"]
-
-
-def test_a_fila_avisa_quando_nao_contou_tudo(marcas, monkeypatch):
-    with _Sessao(marcas.ms_admin.id) as consultas:
-        assert "aviso" not in consultas.fila(equipe=True)
-        monkeypatch.setattr(agente_ferramentas, "TOQUES_DA_FILA", 1)
-        assert "Passam de 1" in consultas.fila(equipe=True)["aviso"]
 
 
 def test_sem_permissao_nenhuma_consulta_responde(marcas):
@@ -599,7 +592,8 @@ def test_as_opcoes_prontas_respondem_sem_ia_e_sem_contar(marcas):
     lead, campanha = f"/leads/{marcas.dados['ms'].lead}", f"/campanhas/{marcas.dados['ms'].campanha}"
     for codigo, pagina, deve_ter in (
             ("contatar_hoje", "/", DA_MS), ("quem_respondeu", "/", DA_MS), ("minhas_campanhas", "/", DA_MS),
-            ("vencimentos", "/", DA_MS), ("leads_parados", "/", ""), ("o_que_faz", "/", "Use uma das opções"),
+            ("vencimentos", "/", DA_MS), ("leads_parados", "/", ""), ("vagas", "/", "O quadro completo fica"),
+            ("o_que_faz", "/", "Use uma das opções"),
             ("resumir_lead", lead, DA_MS), ("esta_campanha", campanha, DA_MS)):
         r = _perguntar(c, atalho=codigo, pagina=pagina)
         assert r.status_code == 200, (codigo, r.text)
@@ -633,7 +627,7 @@ def test_as_opcoes_mudam_com_a_tela_e_com_a_ia(marcas, monkeypatch):
     assert "Como vender e-CNPJ?" not in textos  # sem IA, só o que o sistema responde sozinho
     monkeypatch.setattr(config, "AGENTE_API_KEY", "chave-de-teste")
     textos = [a["texto"] for a in _balao(c.get(lead).text)["atalhos"]]
-    assert textos[:2] == ["Resuma este lead", "Escreva uma mensagem para este lead"] and len(textos) == 5
+    assert textos[:2] == ["Resuma este lead", "Escreva uma mensagem para este lead"] and len(textos) == 6
     assert _balao(c.get("/leads").text)["atalhos"][0]["texto"] == "Como vender e-CNPJ?"
 
 

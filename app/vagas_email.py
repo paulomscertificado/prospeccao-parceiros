@@ -478,12 +478,13 @@ def nome_da_conta(conta) -> str:
     return conta.endereco or conta.nome
 
 
-def resumo(db, pessoa: Usuario | None, dias: int = 5, ar: int | None = None) -> dict:
+def resumo(db, pessoa: Usuario | None, dias: int = 5, ar: int | None = None, sem_envio: frozenset | None = None) -> dict:
     """As vagas de e-mail da marca `ar` (padrão: vagas.ar_da_marca) nos próximos `dias` dias de envio, para as telas:
     {"conta" (a da marca por onde saem os e-mails da pessoa; None = sem conta), "ar", "dias": [{"dia", "titulo",
     "cabem", "marcados", "livres", "hoje", "desde"}], "por_hora", "por_dia", "livres"}. Hoje: só o que falta do dia e do
     limite do dia (os que já saíram contam; "desde" = a hora em que começa o que falta, como no WhatsApp:
-    vagas.primeiro_minuto; "" = não cabe mais nada hoje), e os atrasados contam como marcados."""
+    vagas.primeiro_minuto; "" = não cabe mais nada hoje), e os atrasados contam como marcados. `sem_envio`: os dias sem
+    envio (None = os feriados de `pessoa`)."""
     from . import feriados
 
     contas = Contas(db)
@@ -491,7 +492,8 @@ def resumo(db, pessoa: Usuario | None, dias: int = 5, ar: int | None = None) -> 
     chave = chave_da_marca(ar)
     horas = vagas_por_hora(db)
     agenda = _agenda(db, {ar}, set(), contas, horas)
-    sem_envio = feriados.dias_sem_envio(db, pessoa) if pessoa else frozenset()
+    if sem_envio is None:
+        sem_envio = feriados.dias_sem_envio(db, pessoa) if pessoa else frozenset()
     lista, dia = [], agenda.hoje
     for _ in range(dias + 21):
         if len(lista) >= dias:
@@ -510,12 +512,12 @@ def resumo(db, pessoa: Usuario | None, dias: int = 5, ar: int | None = None) -> 
             "por_hora": por_hora(db), "por_dia": agenda.teto, "livres": sum(d["livres"] for d in lista)}
 
 
-def para_tela(db, pessoa: Usuario | None, dias: int = 5, ar: int | None = None) -> dict:
+def para_tela(db, pessoa: Usuario | None, dias: int = 5, ar: int | None = None, sem_envio: frozenset | None = None) -> dict:
     """resumo() com o endereço da conta, o intervalo da fila, os limites e "de_fora" ("do Grupo Certy": quem envia não é
     da marca, e a conta dele não serve aqui; "" = é da marca), para o quadro _vagas_email.html."""
     from . import conexoes
 
-    r = resumo(db, pessoa, dias, ar)
+    r = resumo(db, pessoa, dias, ar, sem_envio)
     r["nome"] = nome_da_conta(r["conta"])
     r["de_fora"] = conexoes.marca_de_fora(db, pessoa, r["ar"]) if pessoa is not None else ""
     r["intervalo"] = texto_do_intervalo(db)

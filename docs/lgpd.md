@@ -27,7 +27,9 @@ pela API, com a IA ligada pelo Admin Master). O que vai junto:
 - o que o agente consultou para responder: nome da empresa e do responsável, cidade, situação e nota do lead, anotações
   da equipe, mensagens dos envios, as 12 últimas da conversa de WhatsApp com o lead (só dos números que a pessoa vê em
   Conversas; foto, áudio e arquivo não vão), números das campanhas, produtos e preços, e os clientes com certificado
-  vencendo. Num e-CPF, o cliente é uma pessoa: o nome dela vai.
+  vencendo. Num e-CPF, o cliente é uma pessoa: o nome dela vai;
+- os nomes da equipe que estão nessas consultas: o responsável pelo lead, o dono da campanha, o número de WhatsApp de quem
+  pergunta (costuma ter o nome da pessoa) e quem assina as campanhas de Empresas novas.
 
 **Não vão** telefone, e-mail nem CPF (`agente_ferramentas.limpo` e `nome_limpo`, `util.tirar_contatos`), nem de dentro
 dos textos livres. O que a própria pessoa escrever na pergunta vai como está.

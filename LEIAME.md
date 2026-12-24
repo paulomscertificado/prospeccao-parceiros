@@ -166,8 +166,14 @@ ajuda com campanhas, mensagens, leads e prioridades do dia, e aparece com o logo
 está usando. O mesmo agente tem uma tela inteira em **Análise > SDR Core**, com as suas conversas ao lado.
 
 - **Opções prontas:** um clique, sem custo e também com a IA desligada. "Quem precisa de mim hoje?", "Quem respondeu?",
-  "Como estão minhas campanhas?", "Quais certificados vencem em 30 dias?" e "Quais leads estão parados?". Com um lead ou
-  uma campanha aberta na tela, aparecem também "Resuma este lead" e "Como está esta campanha?".
+  "Quantas vagas de envio tenho hoje?", "Como estão minhas campanhas?", "Quais certificados vencem em 30 dias?" e "Quais
+  leads estão parados?". Com um lead ou uma campanha aberta na tela, aparecem também "Resuma este lead" e "Como está esta
+  campanha?". O balão mostra até 6 de cada vez.
+- **Vagas de envio:** ele diz quantos WhatsApps e e-mails ainda cabem hoje e nos próximos dias, com os mesmos números do
+  quadro de vagas da Nova campanha. A diferença só aparece quando o número de WhatsApp chega perto do limite por dia: o
+  balão desconta esse limite e avisa, e o quadro conta só o ritmo. Se não cabe mais nada, diz por quê (horário, feriado,
+  fim de semana, dia cheio ou limite do dia), e avisa quando algo segura os envios, como o número desconectado. Aparece
+  para quem pode criar campanhas.
 - **Em Conversas**, ele sabe qual lead está aberto e lê o fim da conversa, também o que a equipe respondeu pelo celular:
   dá para perguntar "O que eu respondo para ele?".
 - **Perguntas escritas** (com a IA ligada): escreva do seu jeito. Exemplos: "Escreva um follow-up para este lead", "O
@@ -212,8 +218,8 @@ cliente.
 - O sistema **nunca dispara mensagens sozinho**. Cada mensagem é enviada por uma pessoa.
 - Há **limites** de mensagens (por hora e, se ligado, por dia) e um **intervalo mínimo** entre mensagens para o mesmo
   lead (Configurações). No WhatsApp, os limites valem para **cada número** conectado. **Desde 17/11/2026 (decisão de
-  `<responsável>`, que aceitou o risco de bloqueio) o WhatsApp não tem limite por dia: só 15 por hora por número**, com as
-  pausas entre uma mensagem e outra; no WhatsApp Leads o limite diário ficou em 300 (Regras de envio).
+  `<responsável>`, que aceitou o risco de bloqueio) o limite do WhatsApp é de 100 por dia por número** (era 40), além do
+  limite por hora e das pausas entre uma mensagem e outra; no WhatsApp Leads o limite diário ficou em 300 (Regras de envio).
 - **Proteção dos números de WhatsApp contra bloqueio:** o teto de **contatos frios por número por dia** (era 20;
   mensagem para quem nunca conversou com a MS) está **desligado desde 17/11/2026** (Configurações > Geral, 0 = sem
   teto; para religar, ponha o número de volta). Quem já conversou ou autorizou não entra nessa conta. Continua valendo:
@@ -414,7 +420,7 @@ preço nem comissão e não fecha parceria.
 4. **Aprovou, entrou na fila.** Os e-mails e os WhatsApps saem sozinhos, cada um no seu horário, também para quem
    nunca conversou com a MS (desde 12/11/2026). O WhatsApp sai pelo celular conectado, uma mensagem a cada 8 a 12 minutos
    em cada número (Configurações > Geral; desde 17/11/2026; números diferentes mandam ao mesmo tempo desde 23/11/2026),
-   só no horário de envio, com o limite por hora (sem limite por dia e sem teto de contatos frios desde 17/11/2026) e
+   só no horário de envio, com os limites por hora e por dia do número (sem teto de contatos frios desde 17/11/2026) e
    pausa com 3 pedidos de SAIR. Ao aprovar, cada WhatsApp entra numa **vaga do número** (veja abaixo) e o que fica de
    um dia para o outro vai sozinho para a próxima vaga, sem acumular atrasados. O toque seguinte
    da mesma empresa espera o anterior sair (o "último contato" nunca chega antes da apresentação). A fila nunca manda
@@ -703,7 +709,7 @@ atraso; nenhum dia é buscado duas vezes e empresa que já entrou em campanha nu
 como leads (origem "Empresas novas (CNPJá)") e monta a campanha **"Empresas novas dd/mm – PE"**, que fica
 **aguardando aprovação**. Depois de aprovada, **tudo sai sozinho, sem clique**: o e-mail e o WhatsApp entram na fila
 e saem cada um no seu horário, um por vez, com as pausas e os limites do número (WhatsApp: 1 a cada 8 a 12 minutos,
-6 por hora por número, sem limite por dia desde 17/11/2026, só no horário de envio; quem pede SAIR não recebe mais). Ao aprovar,
+6 por hora e 100 por dia por número, só no horário de envio; quem pede SAIR não recebe mais). Ao aprovar,
 cada WhatsApp entra numa vaga do número de quem envia, e o que fica de um dia para o outro vai sozinho para a próxima
 vaga (veja "Vagas de WhatsApp de cada número"). São 3 toques: dia 1 (boas-vindas + oferta do e-CNPJ), dia 3 (lembrete)
 e dia 7 (último contato). As mensagens podem ser editadas na própria tela, e **cada marca tem as suas**: mudar as de uma

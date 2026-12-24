@@ -16,8 +16,10 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, or_, select
 
-from . import autorizacao, campanhas, conexoes, config, isolamento, metricas, util
-from .banco import agora
+from . import (autorizacao, campanhas, conexoes, config, contas_email, empresas_novas, feriados, isolamento, marca,
+               mensagens, metricas, util, vagas, vagas_email)
+from .banco import agora, ler_config, ler_config_int
+from .integracoes import whatsapp_leads
 from .leads_servico import filtrar_por_usuario
 from .modelos import (Cadencia, Campanha, Categoria, Certificado, Historico, Lead, Mensagem, MensagemWhatsApp,
                       Oportunidade, Produto, Tarefa, Usuario)
@@ -25,7 +27,7 @@ from .modelos import (Cadencia, Campanha, Categoria, Certificado, Historico, Lea
 log = logging.getLogger(__name__)
 
 LISTA = 15             # itens de uma lista (o total vai junto, e a tela mostra o resto)
-TOQUES_DA_FILA = 600   # envios contados na fila, os atrasados primeiro (o mesmo da tela Minha fila)
+DIAS_DE_VAGAS = 10     # dias de envio na consulta das vagas, contando hoje (os quadros das telas mostram 5)
 MAXIMO_LETRAS = 12000  # resposta de uma ferramenta: mais que isso só encarece a pergunta
 
 TIPOS_CAMPANHA = {"parceiros": "Parceria", "empresas_novas": "Empresas novas (venda)", "renovacao": "Renovação"}
@@ -390,17 +392,18 @@ class Consultas:
                    or_(Tarefa.data <= hoje + timedelta(days=7), Tarefa.atrasado_desde.is_not(None))), Tarefa, Campanha)
         if alvos is not None:
             consulta = consulta.where(or_(Campanha.usuario_id.in_(alvos), Lead.vendedor_id.in_(alvos)))
-        toques = self._linhas(consulta.order_by(Tarefa.atrasado_desde.is_(None), Tarefa.data, Tarefa.hora, Tarefa.id)
-                              .limit(TOQUES_DA_FILA))
+        # conta todos, só com as colunas da conta (a fila de uma equipe passa de mil), e abre só os que mostra
+        toques = self.db.execute(consulta.with_only_columns(Tarefa.id, Tarefa.data, Tarefa.hora, Tarefa.atrasado_desde)
+                                 .order_by(Tarefa.atrasado_desde.is_(None), Tarefa.data, Tarefa.hora, Tarefa.id)).all()
         atrasados = [t for t in toques if campanhas.atrasado_desde(t, momento) is not None]
         no_horario = [t for t in toques if campanhas.atrasado_desde(t, momento) is None]
-        mostrar = (atrasados + no_horario)[:LISTA]
+        primeiros = [t.id for t in (atrasados + no_horario)[:LISTA]]
+        abertos = {t.id: t for t in self._linhas(self._da_marca(select(Tarefa).where(Tarefa.id.in_(primeiros)), Tarefa))}
+        mostrar = [abertos[i] for i in primeiros if i in abertos]
         nomes = dict(self.db.execute(self._da_marca(select(Campanha.id, Campanha.nome).where(
             Campanha.id.in_({t.campanha_id for t in mostrar})), Campanha)).all()) if mostrar else {}
         self.leads.update(t.lead_id for t in mostrar if t.lead_id)
-        cortada = {"aviso": f"Passam de {TOQUES_DA_FILA}: os números contam só os primeiros, e a fila é maior."}
-        return {**(cortada if len(toques) == TOQUES_DA_FILA else {}),
-                "de_quem": "de toda a equipe que a pessoa acompanha" if equipe else "só da pessoa",
+        return {"de_quem": "de toda a equipe que a pessoa acompanha" if equipe else "só da pessoa",
                 "atrasados": len(atrasados), "para_hoje": sum(1 for t in no_horario if t.data <= hoje),
                 "para_amanha": sum(1 for t in no_horario if t.data == hoje + timedelta(days=1)),
                 "nos_dias_seguintes": sum(1 for t in no_horario if t.data > hoje + timedelta(days=1)),
@@ -410,6 +413,153 @@ class Consultas:
                     "atrasado_desde": _quando(campanhas.atrasado_desde(t, momento)),
                     "campanha": limpo(nomes.get(t.campanha_id, ""), 120), "link": self._abre_lead(t.lead)})
                     for t in mostrar]}
+
+    def vagas_de_envio(self) -> dict:
+        """Quantos WhatsApps e e-mails automáticos ainda cabem hoje e nos próximos dias: os números do quadro de vagas da
+        Nova campanha (vagas.para_tela e vagas_email.para_tela), sem passar do limite por dia do número de WhatsApp."""
+        self._exige("campanhas.criar", "campanhas.configurar")
+        hoje, dias = vagas.agora().date(), {}
+        parados = self._feriados_de_quem_envia()
+        canais = {"whatsapp": self._vagas_de_whatsapp(parados), "email": self._vagas_de_email(parados)}
+        for canal, dados in canais.items():
+            for d in dados.pop("dias", []):
+                if d["dia"] > hoje:
+                    dias.setdefault(d["dia"], {})[canal] = {"livres": d["livres"], "cabem": d["cabem"],
+                                                            "ja_marcados": d["marcados"]}
+
+        def nome(dia: date) -> str:
+            curto = f"{vagas.DIAS_DA_SEMANA[dia.weekday()]} {dia:%d/%m}"
+            return f"amanhã, {curto}" if dia == hoje + timedelta(days=1) else curto
+
+        por_campanha = ler_config_int(self.db, "limite_diario_campanha", 0)
+        return sem_vazios({
+            "como_conta": "Vaga = um envio automático que ainda cabe: o menor entre o ritmo da fila no horário de envio e o "
+                          "limite por dia (do número, no WhatsApp; da marca, no e-mail). livres = cabem menos ja_marcados. "
+                          "Hoje conta só o que falta do horário e do limite: os que já saíram já estão descontados, e a vaga "
+                          "que passa sem uso não volta. Cada toque de cada empresa usa uma vaga do canal dele.",
+            "limite_por_campanha": f"Uma campanha sozinha manda no máximo {por_campanha} mensagens por dia, WhatsApp e e-mail "
+                                   "somados: o que passar disso fica para o dia seguinte." if por_campanha > 0 else "",
+            "horario_de_envio": f"{self._horario_de_envio()}, sem o almoço ({vagas.hhmm(vagas.ALMOCO[0])} às "
+                                f"{vagas.hhmm(vagas.ALMOCO[1])}) e os {vagas.FOLGA_FIM} minutos finais",
+            **canais, "proximos_dias_de_envio": [{"dia": nome(dia), **dias[dia]} for dia in sorted(dias)],
+            "onde_ver": self._onde_ver_as_vagas()})
+
+    def _onde_ver_as_vagas(self) -> str:
+        """A tela do quadro com estes números. O do "Buscar agora" conta as vagas de quem assina as Empresas novas: quando é
+        outra pessoa, os números de lá são os do WhatsApp dela."""
+        assina = empresas_novas.dono(self.db) if self.pode("campanhas.configurar") else None
+        outro = limpo(assina.nome, 80) if assina is not None and assina.id != self.usuario.id else ""
+        frases = []
+        if self.pode("campanhas.criar"):
+            frases.append("O quadro completo fica na [Nova campanha](/campanhas/nova), no passo \"Quantas empresas?\".")
+            if conexoes.marca_de_fora(self.db, self.usuario, self.ar):
+                frases.append("Lá você escolhe de quem é a campanha, e as vagas são as dessa pessoa.")
+        elif not outro:
+            frases.append("O quadro completo fica em [Empresas novas](/empresas-novas), em \"Buscar agora\".")
+        if outro:
+            frases.append(f"As campanhas de Empresas novas saem pelo WhatsApp de quem assina ({outro}): as vagas delas estão "
+                          "em [Empresas novas](/empresas-novas), em \"Buscar agora\".")
+        return " ".join(frases)
+
+    def _feriados_de_quem_envia(self) -> dict[date, str]:
+        """{dia: feriado} em que os envios da pessoa não saem. O Admin Master dentro de outra marca: os do lugar dela, porque
+        a campanha que ele cria ali é sempre de uma pessoa da marca (campanhas.pedir_dono)."""
+        if not conexoes.marca_de_fora(self.db, self.usuario, self.ar):
+            return feriados.da_pessoa(self.db, self.usuario)
+        lugar = marca.da_ar(self.db, self.ar)
+        return feriados.dias_de(self.db, self.ar, lugar.get("uf"), lugar.get("cidade"))
+
+    def _vagas_de_whatsapp(self, parados: dict[date, str]) -> dict:
+        """As do número por onde saem os envios da pessoa nesta marca. Sem número, eles esperam: não há vaga a contar."""
+        v = vagas.para_tela(self.db, self.usuario, DIAS_DE_VAGAS, ar=self.ar, sem_envio=frozenset(parados))
+        if not v["nome"]:
+            return {"falta": f"Falta um número de WhatsApp {v['de_fora'] or 'conectado'}, e sem ele os seus WhatsApps "
+                             "esperam. Conecte um em [WhatsApp](/whatsapp) ou peça um compartilhado."}
+        numero, sairam = v["numero"], mensagens.enviadas_hoje(self.db, "whatsapp", v["numero"])
+        limite, frios = mensagens.limite_diario(self.db, "whatsapp"), ler_config_int(self.db, "limite_frios_whatsapp", 0)
+        cortou = self._ate_o_limite(v, limite, sairam)
+        hoje = self._vagas_de_hoje(v, sairam, parados, so_dia_util=ler_config(self.db, "pular_fim_de_semana") == "1",
+                                   no_limite=(f"este número já mandou os {limite} WhatsApps do dia" if 0 < limite <= sairam
+                                              else ""))
+        avisos = [self._numero_parado(numero),
+                  f"O limite de {limite} WhatsApps por dia deste número já está descontado aqui; o quadro da tela conta só o "
+                  "ritmo e pode mostrar mais." if cortou else "",
+                  mensagens.limite_de_frios(self.db, numero) or (
+                      f"No máximo {frios} por dia podem ir para quem ainda não conversou com a marca: o resto fica para o "
+                      "dia seguinte, mesmo com vaga." if 0 < frios < v["por_dia"] else ""),
+                  self._sem_envio_automatico("enviar_whatsapp_automatico", "WhatsApp")]
+        return self._quadro(v, hoje, limite, avisos, numero=limpo(v["nome"], 80),
+                            de_quem="do número por onde saem os envios da pessoa")
+
+    @staticmethod
+    def _ate_o_limite(v: dict, limite: int, sairam: int) -> bool:
+        """O quadro de WhatsApp conta só o ritmo, mas a fila para também no limite por dia do número, com os que já saíram
+        hoje (o de e-mail já vem com o da marca). Corta o que passa dele e diz se cortou."""
+        if limite <= 0:
+            return False
+        cortou = False
+        for d in v["dias"]:
+            cabem = min(d["cabem"], max(0, limite - (sairam if d["hoje"] else 0)))
+            if cabem < d["cabem"]:
+                cortou = True
+                d.update(cabem=cabem, livres=max(0, cabem - d["marcados"]), desde=d["desde"] if cabem else "")
+        v["por_dia"] = min(v["por_dia"], limite)
+        return cortou
+
+    def _vagas_de_email(self, parados: dict[date, str]) -> dict:
+        """As da marca: as contas de e-mail dela dividem os mesmos limites. O endereço da conta não sai daqui."""
+        v = vagas_email.para_tela(self.db, self.usuario, DIAS_DE_VAGAS, ar=self.ar, sem_envio=frozenset(parados))
+        if not v["nome"]:
+            minha = contas_email.minha(self.db, self.usuario, self.ar)
+            if minha is not None and not minha.ativa:  # quem tem e-mail próprio só envia por ele: outra conta não resolve
+                return {"falta": "O seu e-mail está pausado em [Contas de e-mail](/email), e os seus e-mails esperam até você "
+                                 "ligar de novo."}
+            return {"falta": f"Falta uma conta de e-mail {v['de_fora'] or 'ativa'}, e sem ela os seus e-mails esperam. "
+                             "Cadastre uma em [Contas de e-mail](/email) ou peça uma compartilhada."}
+        sairam = vagas_email.enviados_hoje(self.db, {self.ar})[vagas_email.chave_da_marca(self.ar)]
+        limite = v["limite_dia"]
+        hoje = self._vagas_de_hoje(v, sairam, parados, so_dia_util=True, no_limite=(
+            f"os {limite} e-mails por dia da marca já saíram" if 0 < limite <= sairam else ""))
+        return self._quadro(v, hoje, limite, [self._sem_envio_automatico("enviar_email_automatico", "e-mail")],
+                            de_quem="da marca toda: as contas de e-mail dela dividem estas vagas")
+
+    @staticmethod
+    def _quadro(v: dict, hoje: dict, limite: int, avisos: list[str], **quem) -> dict:
+        return sem_vazios({**quem, "hoje": hoje, "num_dia_inteiro": v["por_dia"], "por_hora": v["por_hora"],
+                           "limite_por_dia": limite if limite > 0 else None, "um_a_cada": v["intervalo"],
+                           "avisos": [a for a in avisos if a], "dias": v["dias"]})
+
+    def _vagas_de_hoje(self, v: dict, sairam: int, parados: dict[date, str], so_dia_util: bool, no_limite: str) -> dict:
+        """O cartão "hoje" do quadro (ele some quando não é dia de envio ou não cabe mais nada) e, sem vaga, o motivo."""
+        d = next((d for d in v["dias"] if d["hoje"]), {"livres": 0, "cabem": 0, "marcados": 0, "desde": ""})
+        motivo, momento = "", vagas.agora()
+        if not d["livres"]:
+            feriado = parados.get(momento.date(), "")
+            motivo = ("o que ainda cabia já está marcado" if d["cabem"] else
+                      f"é feriado ({limpo(feriado, 80)})" if feriado else
+                      "o envio automático é de segunda a sexta" if so_dia_util and momento.weekday() >= 5 else
+                      no_limite or f"não cabe mais nada no horário de envio ({self._horario_de_envio()})")
+        return sem_vazios({"livres": d["livres"], "cabem": d["cabem"], "ja_marcados": d["marcados"],
+                           "a_partir_das": d["desde"], "por_que": motivo, "ja_sairam": sairam})
+
+    def _horario_de_envio(self) -> str:
+        inicio, fim = (util.hora_hhmm(ler_config(self.db, chave), padrao) for chave, padrao in (
+            ("horario_envio_inicio", "08:30"), ("horario_envio_fim", "18:00")))
+        return f"{inicio} às {fim}"
+
+    def _sem_envio_automatico(self, chave: str, nome: str) -> str:
+        return "" if ler_config(self.db, chave) == "1" else (
+            f"O envio automático de {nome} está desligado nesta marca: cada um espera o clique em [Minha fila](/fila).")
+
+    @staticmethod
+    def _numero_parado(numero: str) -> str:
+        """Por que o WhatsApp deste número não sai agora, mesmo com vaga ("" = sai)."""
+        estado = conexoes.situacao(numero, whatsapp_leads.status())
+        if not estado["disponivel"]:
+            return "O programa que envia os WhatsApps não está respondendo agora: enquanto isso, eles esperam."
+        if not estado.get("conectado"):
+            return "Este número está desconectado: os WhatsApps esperam até ele voltar. Veja em [WhatsApp](/whatsapp)."
+        return "Este número está em modo teste: a mensagem não chega de verdade." if estado.get("tipo") == "teste" else ""
 
     def oportunidades(self, situacao: str = "novas") -> dict:
         self._exige("oportunidades.ver")
@@ -562,8 +712,8 @@ FERRAMENTAS = (
         "estão esfriando. Use para dizer por onde começar."),
     Ferramenta(
         "get_queue", "fila", ("fila.ver",), "Olhando a fila de envios",
-        "Os envios de campanha que ainda não saíram: quantos estão atrasados, quantos são de hoje e dos próximos dias, e "
-        "os primeiros da lista.",
+        "Os envios de campanha que ainda não saíram: quantos estão atrasados, quantos são de hoje e dos próximos 7 dias, e "
+        "os primeiros da lista. Não diz quantos ainda cabem: isso é o get_slots.",
         {"equipe": {"type": "boolean", "description": "true = os da equipe que a pessoa acompanha; false ou de fora = só "
                                                       "os dela."}}),
     Ferramenta(
@@ -584,6 +734,12 @@ FERRAMENTAS = (
         {"periodo": _texto("Padrão: 30d.", ("7d", "30d", "90d", "12m", "tudo")),
          "equipe": {"type": "boolean", "description": "false = só os números da pessoa; true ou de fora = de todos que "
                                                       "ela acompanha."}}),
+    Ferramenta(
+        "get_slots", "vagas_de_envio", ("campanhas.criar", "campanhas.configurar"), "Contando as vagas de envio",
+        "As vagas de envio: quantos WhatsApps e e-mails automáticos ainda cabem hoje e em cada um dos próximos dias, o que "
+        "já está marcado, quantos já saíram hoje e, se não cabe mais nada, por quê. São os números dos quadros de vagas do "
+        "sistema. Use quando perguntarem quantos disparos ou envios ainda dá para fazer, quantas empresas cabem numa "
+        "campanha ou em que dia ela sai."),
 )
 POR_NOME = {f.nome: f for f in FERRAMENTAS}
 

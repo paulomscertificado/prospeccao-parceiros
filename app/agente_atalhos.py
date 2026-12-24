@@ -13,7 +13,8 @@ from . import agente_ia, autorizacao
 from .agente_ferramentas import Consultas, ErroDaConsulta
 
 MOSTRAR = 8    # itens por resposta: o resto fica no link da tela
-NO_BALAO = 5   # pílulas de cada vez
+NO_BALAO = 6   # pílulas de cada vez
+CANAIS = (("whatsapp", "WhatsApp", "WhatsApps"), ("email", "e\u2011mail", "e\u2011mails"))  # hífen que não quebra a linha
 _LEAD = re.compile(r"/leads/(\d{1,9})(?:/|$)")
 _CAMPANHA = re.compile(r"/campanhas/(\d{1,9})(?:/|$)")
 
@@ -117,6 +118,44 @@ def minhas_campanhas(c: Consultas, _pagina: str) -> str:
                                   "[campanhas](/campanhas)."
 
 
+def _canal_hoje(nome: str, canal: dict) -> str:
+    if canal.get("falta"):
+        return f"- **{nome}:** {canal['falta']}"
+    h = canal["hoje"]
+    if h["livres"]:
+        vagas = f"{_quantos(h['livres'], 'vaga livre', 'vagas livres')} de {h['cabem']}, a partir das {h['a_partir_das']}"
+        if h["ja_marcados"]:
+            vagas += f" ({_quantos(h['ja_marcados'], 'já está marcada', 'já estão marcadas')})"
+    else:
+        vagas = f"nenhuma vaga hoje: {h['por_que']}"
+    saiu = _quantos(h["ja_sairam"], "já saiu hoje", "já saíram hoje") if h["ja_sairam"] else "Nenhum saiu hoje"
+    return f"- **{nome}:** " + " ".join([f"{vagas}.", f"{saiu}.", *canal.get("avisos", [])])
+
+
+def vagas_hoje(c: Consultas, _pagina: str) -> str:
+    """As vagas de envio como nos quadros da Nova campanha: o que falta de hoje e os próximos dias."""
+    d = c.vagas_de_envio()
+    hoje = {canal: d[canal]["hoje"] for canal, *_ in CANAIS if "hoje" in d[canal]}
+    cabem = [_quantos(hoje[canal]["livres"], um, varios) for canal, um, varios in CANAIS
+             if canal in hoje and hoje[canal]["livres"]]
+    if cabem:
+        so_um = sum(h["livres"] for h in hoje.values()) == 1
+        topo = f"**Hoje ainda {'cabe' if so_um else 'cabem'} {' e '.join(cabem)}.**"
+    else:
+        topo = "**Hoje não cabe mais nenhum envio automático.**" if hoje else "**Os seus envios ainda não têm por onde sair:**"
+    numero = _simples(d["whatsapp"].get("numero"))
+    nome = numero if "whatsapp" in numero.lower() else f"WhatsApp ({numero})" if numero else "WhatsApp"
+    email = "E-mail (da marca toda)" if "email" in hoje else "E-mail"
+    partes = ["\n".join([topo, _canal_hoje(nome, d["whatsapp"]), _canal_hoje(email, d["email"])])]
+    dias = [f"- {dia['dia']}: " + " e ".join(_quantos(dia[canal]["livres"], um, varios)
+                                             for canal, um, varios in CANAIS if canal in dia)
+            for dia in d.get("proximos_dias_de_envio", [])[:4]]
+    if dias:
+        partes.append("**Vagas livres nos próximos dias de envio:**\n" + "\n".join(dias))
+    partes.append(("A vaga de hoje que passa sem uso não volta. " if cabem else "") + d["onde_ver"])
+    return "\n\n".join(partes)
+
+
 def vencimentos(c: Consultas, _pagina: str) -> str:
     d = c.vencimentos(30)
     partes = []
@@ -198,6 +237,8 @@ def o_que_faz(c: Consultas, _pagina: str) -> str:
         linhas.append("- **Prioridade:** com quem falar hoje, quem respondeu e quem está parado")
     if pode("campanhas.ver"):
         linhas.append("- **Campanhas:** como cada uma está indo e o que dá para melhorar")
+    if pode("campanhas.criar") or pode("campanhas.configurar"):
+        linhas.append("- **Vagas de envio:** quantos WhatsApps e e-mails ainda cabem hoje e nos próximos dias")
     if pode("renovacao.ver") or pode("vencimentos.ver"):
         linhas.append("- **Renovação:** quais certificados estão para vencer")
     fim = "Use uma das opções abaixo."
@@ -229,6 +270,7 @@ ATALHOS = (
     Atalho("contatar_hoje", "Quem precisa de mim hoje?", ("oportunidades.ver", "leads.ver"), contatar_hoje),
     Atalho("o_que_faz", "No que você me ajuda?", (), o_que_faz),
     Atalho("quem_respondeu", "Quem respondeu?", ("oportunidades.ver",), quem_respondeu),
+    Atalho("vagas", "Quantas vagas de envio tenho hoje?", ("campanhas.criar", "campanhas.configurar"), vagas_hoje),
     Atalho("minhas_campanhas", "Como estão minhas campanhas?", ("campanhas.ver",), minhas_campanhas),
     Atalho("vencimentos", "Quais certificados vencem em 30 dias?", ("renovacao.ver", "vencimentos.ver"), vencimentos),
     Atalho("leads_parados", "Quais leads estão parados?", ("leads.ver",), leads_parados),
