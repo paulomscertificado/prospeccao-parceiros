@@ -19,6 +19,7 @@ import inspect
 import json
 import re
 import threading
+import time
 from collections import Counter
 from contextlib import contextmanager, nullcontext
 from datetime import date, datetime, timedelta
@@ -1904,6 +1905,38 @@ def test_a_campanha_que_muda_de_dono_sai_com_o_nome_de_quem_ficou_com_ela(marcas
     assert agora_.nome.split()[0] in texto and antes.nome.split()[0] not in texto, texto
 
 
+def _com_outro_dono(marcas, sigla: str, textos, de: str | None = "Caio Testa", angulo: str = "",
+                    empresa: str = "") -> tuple[list[str], str]:
+    """Os `textos` de uma campanha de `de` (None = sem dono) depois que ela passa para a vendedora da marca, e o
+    primeiro nome dela. `angulo`: o dos toques (o ritmo humanizado assina com nome e sobrenome). `empresa`: a que `de`
+    representa (Minha conta)."""
+    ar, nova = getattr(marcas, sigla), getattr(marcas, f"{sigla}_vendedora")
+    textos = list(textos)
+    with sessao() as db:
+        saiu = None
+        if de:
+            saiu = Usuario(nome=de, email=f"saiu.{sigla}.prazos@exemplo.com.br", perfil="vendedor", tenant_id=ar,
+                           empresa_nome=empresa, senha_hash=resumir_senha(SENHA))
+            db.add(saiu)
+            db.flush()
+        dono = saiu.id if saiu else None
+        camp = Campanha(nome="Muda de dono", tipo="prospeccao", status="aguardando_aprovacao", canais="whatsapp",
+                        tenant_id=ar, usuario_id=dono)
+        lead = Lead(empresa="Contábil do Outro Dono", tenant_id=ar, vendedor_id=dono)
+        db.add_all([camp, lead])
+        db.flush()
+        toques = [Tarefa(tipo="prospeccao", canal="whatsapp", status="rascunho", data=date.today(), tenant_id=ar,
+                         campanha_id=camp.id, lead_id=lead.id, usuario_id=dono, angulo=angulo, mensagem=texto)
+                  for texto in textos]
+        db.add_all(toques)
+        db.flush()
+        feito = campanhas.passar_para(db, camp, db.get(Usuario, nova.id), None)
+        ficaram = [t.mensagem for t in toques]
+        db.rollback()
+    assert feito["mensagens"] == sum(antes != depois for antes, depois in zip(textos, ficaram))
+    return ficaram, nova.nome.split()[0]
+
+
 def test_o_nome_composto_escrito_a_mao_muda_inteiro_com_a_campanha(marcas):
     """Os textos do sistema usam o primeiro nome; quem edita a mensagem pode escrever mais ("Sou Rosa do Carmo, do Grupo
     Certy"). O nome no meio do texto fica."""
@@ -1921,24 +1954,180 @@ def test_o_nome_composto_escrito_a_mao_muda_inteiro_com_a_campanha(marcas):
               "Prezados, meu nome é Rosa do Carmo e represento o Grupo Certy.":
                   f"Prezados, meu nome é {novo} e represento o Grupo Certy.",
               "A Rosa do Carmo falou com você ontem.": "A Rosa do Carmo falou com você ontem."}
-    with sessao() as db:
-        antes = Usuario(nome="ROSA DO CARMO SOUZA", email="rosa.carmo.prazos@exemplo.com.br", perfil="vendedor",
-                        tenant_id=marcas.certy, senha_hash=resumir_senha(SENHA))
-        db.add(antes)
-        db.flush()
-        camp = Campanha(nome="Nome composto", tipo="prospeccao", status="aguardando_aprovacao", canais="whatsapp",
-                        tenant_id=marcas.certy, usuario_id=antes.id)
-        lead = Lead(empresa="Contábil do Nome Composto", tenant_id=marcas.certy, vendedor_id=antes.id)
-        db.add_all([camp, lead])
-        db.flush()
-        toques = [Tarefa(tipo="prospeccao", canal="whatsapp", status="rascunho", data=date.today(), campanha_id=camp.id,
-                         lead_id=lead.id, usuario_id=antes.id, tenant_id=marcas.certy, mensagem=texto) for texto in textos]
-        db.add_all(toques)
-        db.flush()
-        campanhas.passar_para(db, camp, db.get(Usuario, marcas.certy_vendedora.id), None)
-        ficaram = [t.mensagem for t in toques]
-        db.rollback()
+    ficaram, _ = _com_outro_dono(marcas, "certy", textos, de="ROSA DO CARMO SOUZA")
     assert ficaram == list(textos.values())
+
+
+# Os jeitos como a IA, os modelos e a equipe escrevem o nome de quem envia. {o} = o artigo ("Aqui é o Caio"), que sai na
+# troca: o de quem entra pode ser outro
+SE_APRESENTA = (
+    "Olá, Carla,\n\nAqui é {o}{nome}, {da_marca}.\n\nSei que a rotina do escritório é intensa.",
+    "Oi, Carla, aqui é {o}{nome}, {da_marca}. Imagino que a rotina esteja corrida.",
+    "Oi, Carla, é {o}{nome} {da_marca}. Um ponto da parceria que costuma interessar:",
+    "Olá, tudo bem? É {o}{nome}, {da_marca}.\n\nPosso explicar?",
+    "Oi, Carla! É {o}{nome} de novo, {da_marca}. Conseguiu ver a mensagem?",
+    "Oi, Carla! É {o}{nome}, aqui {da_marca}.",
+    "Oi, Carla! É {o}{nome}, da equipe {da_marca}, tudo bem?",
+    "Oi, Carla! É {o}{nome}, da equipe de parcerias {da_marca}!",
+    "Oi, Carla! Quem fala é {o}{nome}, {da_marca}.",
+    "Oi, Carla! Aqui quem fala é {o}{nome}. Posso explicar?",
+    "Oi, Carla! Quem te escreve é {o}{nome}.",
+    "Oi, Carla! Sou {o}{nome}, {da_marca}.",
+    "Oi, Carla! Sou {o}{nome}, do comercial. Posso explicar?",
+    "Sou {o}{nome}, {da_marca} e queria saber: vocês já têm parceiro?",
+    "Oi, Carla! Aqui é {o}*{nome}*, {da_marca}.",
+    "Oi, Carla! Aqui é {o}{nome}.\n\nPosso explicar?",
+    "Oi, Carla! Aqui é {o}{nome} 😊 Posso explicar?",
+    "Oi, Carla! Aqui é {o}{nome}: vocês já têm parceiro?",
+    "Oi, Carla, aqui é {o}{nome}, tudo bem?",
+    "Oi, Carla, aqui é {o}{nome}, queria saber se vocês já têm parceiro?",
+    "Comece assim: \"Oi, aqui é {o}{nome}\" e pergunte pelos certificados.",
+    "Oi, Carla! Me chamo {nome}. Posso explicar?",
+    "Olá, Carla! {nome}, {da_marca}, por aqui.",
+    "Olá, Carla,\n\n{nome}, {da_marca} por aqui.\n\nComo está a rotina do escritório?",
+    "Olá, Carla,\n\n{nome}, {da_marca}, novamente.\n\nComo vocês atendem empresas o ano todo...",
+    "Olá, Carla,\n\n{nome} aqui, {da_marca}.\n\nNão quero ocupar sua agenda.",
+    "Oi, Carla! {nome} por aqui, {da_marca}.",
+    "*Oi, Carla!* {nome}, {da_marca} (certificado digital). Posso explicar?",
+    "Oi, Carla, {nome} {da_marca} de novo. Um detalhe da parceria:",
+    "Olá, Carla! {nome} {da_marca} passando para lembrar da parceria.",
+    "Olá, Carla,\n\n{nome}, da *{marca}*, por aqui.")
+SAIR = "\n\n(Se não quiser receber mensagens, é só responder SAIR.)"
+ASSINA = (
+    "Vocês já têm parceiro de certificação?\n\nAbraço,\n{nome}\n{marca}\nhttps://exemplo.com.br",
+    "Obrigado pela atenção e sucesso!\n{nome}\n{marca}\nhttps://exemplo.com.br\n",
+    "Obrigado pela atenção e sucesso!\n{nome}\n\u00a0{marca}\nhttps://exemplo.com.br\n(81) 99999-0000",
+    "Obrigado!\n{nome}\nParcerias\n{marca}\nhttps://exemplo.com.br",
+    "Obrigado!\n{nome} | {marca}\n(81) 99999-0000\nhttps://exemplo.com.br",
+    "Obrigado!\n{nome}, {marca}\n(81) 99999-0000\nhttps://exemplo.com.br",
+    "Posso explicar?\n\nAbraço,\n{nome}.",
+    "Posso explicar?\n\nAbraço,\n{nome} | Parcerias\n(81) 99999-0000\nhttps://exemplo.com.br",
+    "Posso explicar?\n\nUm abraço, {nome}\n{marca}\nhttps://exemplo.com.br",
+    "Posso explicar? Um abraço, {nome}, {marca}\nhttps://exemplo.com.br",
+    "Posso explicar?\n\n— {nome}",
+    "Posso explicar?\n\n{nome}" + SAIR,
+    "Posso explicar?\n\nAbraço,\n{nome}" + SAIR,
+    "Se não fizer sentido, é só me avisar. {nome}",
+    "Se não fizer sentido, é só me avisar. {nome}" + SAIR,
+    "Se não fizer sentido, é só me avisar. {nome} - {marca}\nhttps://exemplo.com.br",
+    "Quem costuma cuidar dos certificados por aí? {nome}",
+    "Obrigado pela atenção! {nome}\n",
+    "Posso explicar? 😊 {nome}",
+    "Fico à disposição. Um abraço, {nome}.",
+    *(fim + ",\n{nome}\nParcerias\n(81) 99999-0000\nhttps://exemplo.com.br"
+      for fim in ("Abraços", "Abs", "Att", "Atenciosamente", "Cordialmente", "Grato", "Grata")))
+NOMES_DAS_MARCAS = {"ms": ("MS Certificação Digital", "da MS Certificação Digital"),
+                    "certy": ("Grupo Certy", "do Grupo Certy")}
+
+
+@pytest.mark.parametrize("linha", ("\n", "\r\n"), ids=("do-sistema", "salvo-numa-tela"))
+@pytest.mark.parametrize("sigla", tuple(NOMES_DAS_MARCAS))
+def test_quem_fica_com_a_campanha_se_apresenta_e_assina(marcas, sigla, linha):
+    """A IA varia o jeito de dizer quem escreve, e a equipe também: em nenhum deles a mensagem sai com o nome de quem
+    saiu."""
+    nome_da_marca, da_marca = NOMES_DAS_MARCAS[sigla]
+
+    def escritos(nome, o=""):
+        return [t.format(nome=nome, o=o, marca=nome_da_marca, da_marca=da_marca).replace("\n", linha)
+                for t in (*SE_APRESENTA, *ASSINA)]
+
+    for artigo in ("o ", "a ", ""):
+        ficaram, nova = _com_outro_dono(marcas, sigla, escritos("Caio", artigo))
+        assert ficaram == escritos(nova)
+
+
+@pytest.mark.parametrize("sigla, da_empresa", (
+    ("ms", "da MS"), ("ms", "da MS Certificação"), ("ms", "da MS Certificados"), ("ms", "do Escritório Modelo"),
+    ("certy", "do Grupo Certy"), ("certy", "da Certy"), ("certy", "da MS Certificação Digital"),
+    ("certy", "do Escritório Modelo")))
+def test_a_nossa_empresa_tem_mais_de_um_nome(marcas, monkeypatch, sigla, da_empresa):
+    """O da marca, por extenso e curto, o que a pessoa pôs em Minha conta e os da MS, dos modelos do sistema."""
+    with sessao() as db:
+        certy = {**marca.da_ar(db, marcas.certy), "curto": "Certy"}
+    monkeypatch.setitem(marca._guardadas, marcas.certy, (float("inf"), certy))
+    textos = ("Oi, Carla! É o {}, %s. Tudo bem?" % da_empresa, "Oi, Carla! {}, %s, por aqui." % da_empresa)
+    ficaram, nova = _com_outro_dono(marcas, sigla, [t.format("Caio") for t in textos], empresa="Escritório Modelo")
+    assert ficaram == [textos[0].replace("o {}", nova), textos[1].format(nova)]
+
+
+# O nome é o do cliente (ou não dá para saber): trocar seria pior do que deixar
+DO_CLIENTE = (
+    "Olá, Caio! Tudo bem?", "Olá, Caio, tudo bem?", "Caio, posso explicar em 1 minuto?",
+    "Bom dia! Caio, posso explicar em 1 minuto?", "Obrigado, Caio!",
+    "Obrigado, Caio.", "Conversei com o Caio ontem.", "Falei com o Caio, da MS Certificação Digital, ontem.",
+    "O certificado em nome de Caio vence amanhã.",
+    # com o tratamento
+    "Obrigado pela atenção, Sr. Caio.", "Aguardo seu retorno, Dr. Caio", "Pode ser com o prof. Caio.",
+    "Pode ser com a profa. Caio.",
+    # a empresa do cliente
+    "Olá, Caio, da Contábil Silva! Tudo bem?", "Olá, Caio, da MS Engenharia! Tudo bem?",
+    "Olá, Caio, da MS contabilidade!", "Olá, Caio, da MS e Filhos! Tudo bem?",
+    "Olá, Caio, do Grupo Certy Contábil!", "Olá, Caio, do MS! Tudo bem?",
+    "Quero falar com a equipe da Souza & Caio.",
+    # perguntas
+    "Oi! Aqui é o Caio?", "Oi! Aqui é o *Caio*?", "Oi! Aqui é o Caio, da Contábil Silva?", "Oi! Aqui é o Caio, certo?",
+    "Olá! Quem fala é o Caio, sócio da Contábil Silva?", "Oi! É o Caio, da MS Contabilidade?", "Oi! É o Caio, da MS?",
+    "Quem cuida disso aqui é o Caio.",
+    # listas e dados
+    "Quem já indicou este mês:\n- Carla\n- Caio", "Quem já indicou este mês:\n1. Carla\n2. Caio",
+    "Quem já indicou este mês:\n1) Carla\n2) Caio", "Certificados que vencem:\n• Carla\n• Caio",
+    "Certificados que vencem:\n✅ Carla\n✅ Caio", "Certificados que vencem:\nCaio\nCarla\nJoão",
+    "Contatos por estado:\nCarla - SP\nCaio - MS\nJoão - PR\n\nPosso explicar?",
+    "Posso emitir com estes dados?\n\nCaio\nContábil Silva Ltda\nCNPJ 12.345.678/0001-90",
+    "Fale com\nCaio\n\nou comigo.", "Fale com\nCaio\nou comigo.\nObrigado!")
+
+
+@pytest.mark.parametrize("linha", ("\n", "\r\n"), ids=("do-sistema", "salvo-numa-tela"))
+@pytest.mark.parametrize("sigla", tuple(NOMES_DAS_MARCAS))
+def test_o_cliente_com_o_mesmo_nome_de_quem_saiu_continua_no_texto(marcas, sigla, linha):
+    da_marca = NOMES_DAS_MARCAS[sigla][1]
+    do_cliente = [t.replace("\n", linha) for t in DO_CLIENTE]
+    ficaram, nova = _com_outro_dono(marcas, sigla, [*do_cliente, f"Olá, Caio Lima,\n\nAqui é o Caio, {da_marca}.",
+                                                    f"Oi, Caio! Caio, {da_marca}, por aqui."])
+    assert ficaram == [*do_cliente, f"Olá, Caio Lima,\n\nAqui é {nova}, {da_marca}.",
+                       f"Oi, Caio! {nova}, {da_marca}, por aqui."]
+
+
+def test_o_sobrenome_com_ligacao_sai_inteiro_e_nao_leva_o_resto_da_frase(marcas):
+    textos = ("Sou {}, da MS.", "Aqui é {}, da MS.", "Sou {} e, como combinamos, segue a proposta.")
+    ficaram, nova = _com_outro_dono(marcas, "ms", [
+        textos[0].format("Caio da Graça e Silva"), textos[1].format("Caio Silva"), textos[2].format("Caio")],
+        de="Caio da Graça e Silva")
+    assert ficaram == [t.format(nova) for t in textos]
+
+
+def test_quem_fica_com_o_mesmo_primeiro_nome_nao_leva_o_sobrenome_de_quem_saiu(marcas):
+    iguais = ["Aqui é a Vendedora, da MS.", "Abraço,\nVendedora", "Olá, Vendedora Testa!"]
+    ficaram, _ = _com_outro_dono(marcas, "ms", ["Sou Vendedora Testa, da MS.", "Abraço,\nVendedora Testa", *iguais],
+                                 de="Vendedora Testa")
+    assert ficaram == ["Sou Vendedora, da MS.", "Abraço,\nVendedora", *iguais]
+
+
+def test_a_equipe_da_marca_no_meio_do_texto_nao_vira_o_nome_de_ninguem(marcas):
+    """Sem dono, quem escreve é "a equipe": só a apresentação e a assinatura ganham o nome de quem fica com a
+    campanha."""
+    texto = ("Aqui é {quem}, da MS Certificação Digital. Vocês indicam, e a equipe da MS Certificação Digital cuida do "
+             "resto: a equipe da MS Certificação Digital, por aqui, emite.\n\n{quem}\nMS Certificação Digital · "
+             "mscertificados.com.br")
+    ficaram, nova = _com_outro_dono(marcas, "ms", [texto.format(quem="a equipe")], de=None)
+    assert ficaram == [texto.format(quem=nova)]
+
+
+def test_o_ritmo_humanizado_que_a_equipe_encurtou_tambem_troca(marcas):
+    """Ele se apresenta com nome e sobrenome; quem edita a mensagem pode deixar só o primeiro nome."""
+    textos = ("Olá, boa tarde!\n\nMeu nome é {}, sou do Grupo Certy.", "Olá, boa tarde! Aqui é {}, do Grupo Certy.")
+    ficaram, _ = _com_outro_dono(marcas, "certy", [textos[0].format("Caio Testa"), textos[1].format("o Caio")],
+                                 angulo="humano_abordagem")
+    assert ficaram == [t.format("Vendedora Prazos") for t in textos]
+
+
+def test_texto_com_milhares_de_espacos_nao_segura_a_troca(marcas):
+    """O texto colado de uma planilha ou de um e-mail pode ter muitos espaços e linhas em branco depois do nome."""
+    textos = [f"Abraço,\nCaio{vazio * 40000}x" for vazio in (" ", "\n", "\r\n", "\u00a0")]
+    inicio = time.perf_counter()
+    ficaram, nova = _com_outro_dono(marcas, "ms", textos)
+    assert time.perf_counter() - inicio < 10
+    assert ficaram == [textos[0], *(t.replace("Caio", nova) for t in textos[1:3]), textos[3]]
 
 
 @pytest.mark.parametrize("nome, curto, artigo, certo", (

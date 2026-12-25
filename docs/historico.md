@@ -159,3 +159,7 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   mudou: ele só reiniciou.
   Antes, cópia de segurança na hora e ensaio no próprio servidor, com uma cópia do banco e sem internet: em horários e
   limites por dia diferentes, os números do balão bateram com os dos quadros de vagas de cada marca.
+- 24/12/2026, a pedido de `<responsável>` ("Pode corrigir"): quando a campanha ou a empresa passa para outra pessoa, o
+  nome de quem se apresenta e assina muda também nas mensagens escritas pela IA e nos jeitos de escrever da equipe. O do
+  cliente fica como está e, na dúvida, o nome não muda (`docs/ia-sdr.md`, "Quem assina e envia a campanha"). Conferido,
+  sem internet e numa cópia do banco, com as 8.068 mensagens que esperavam a vez nas campanhas em andamento.

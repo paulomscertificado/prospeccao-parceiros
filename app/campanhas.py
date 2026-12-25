@@ -2177,21 +2177,82 @@ def responsaveis_diferentes(db, camp: Campanha) -> list[dict]:
     return itens
 
 
-def _trocar_assinatura(texto: str, velho: str, novo: str, completo: str = "") -> str:
-    """O nome de quem escreve nos textos prontos do sistema e nos da equipe: a assinatura do e-mail (o nome sozinho na
-    última linha ou na de antes dela) e as frases "Sou Ana, da...", "Pergunto porque sou Ana, da...", "Aqui é Ana, da...",
-    "Meu nome é Ana, ..." (ou "... e represento a...") e, no roteiro da ligação, "Apresente-se: Ana, da...", com a vírgula
-    ou sem ela ("Sou Ana do Grupo Certy"). O nome em outro lugar do texto fica. A quebra de linha pode ser a do
-    navegador (CRLF), do texto salvo numa tela: a mensagem editada, o modelo em Templates. `completo`: o nome do cadastro
-    de quem sai, para o texto escrito à mão com mais de um nome ("Sou Rosa do Carmo, do Grupo Certy")."""
-    if not texto or not velho or velho == novo:
-        return texto
-    partes = completo.split()
-    maiores = [re.escape(" ".join(partes[:n])) for n in range(len(partes), 1, -1)]  # do nome inteiro para o mais curto
-    nome = f"(?:{''.join(f'(?i:{n})|' for n in maiores)}{re.escape(velho)})"
-    texto = re.sub(rf"(?<=\n){nome}(?=[ \t]*\r?\n[^\n]+\s*$|\s*$)", lambda m: novo, texto)
-    return re.sub(rf"\b([Mm]eu nome é|[Aa]qui é|[Ss]ou|Apresente-se:) {nome}(?=,| d[ao]\b| e\b)",
-                  lambda m: f"{m.group(1)} {novo}", texto)
+def _nomes_da_empresa(db, antigo: Usuario | None, ar: int | None) -> tuple[str, ...]:
+    """Como os textos de `antigo` na marca `ar` chamam a empresa de quem escreve: o nome da marca, por extenso e curto,
+    o da empresa que a pessoa representa (Minha conta) e os da MS, dos modelos do sistema."""
+    from . import marca
+
+    m = marca.da_ar(db, ar)
+    nomes = {marca.MS["nome"], "MS Certificação", "MS Certificados", m["nome"], m["curto"],
+             marca.da_pessoa(antigo, ar, db)["nome"]}
+    return tuple(sorted(filter(None, nomes), key=len, reverse=True))
+
+
+_EMOJI = "\u2600-\u27bf\ufe0f\u200d\U0001f000-\U0001faff"
+_DE_NOVO = "(?:de novo|novamente|mais uma vez|outra vez)"
+_DESPEDIDA = "(?i:abraços?|abs|abçs?|att|atenciosamente|cordialmente|grat[oa])"
+
+
+def _sinais_de_quem_escreve(empresas: tuple[str, ...], pessoa: bool) -> list[tuple[str, str, str]]:
+    """O que mostra, em volta do nome, que ele é o de quem escreve: (o que vem antes, o artigo, o que vem depois), em
+    expressões para `_trocar_assinatura`. `empresas`: as de `_nomes_da_empresa`. `pessoa`: False quando quem escrevia
+    era "a equipe" ("a equipe da MS" no meio do texto não é a assinatura)."""
+    espaco, realce = r"[^\S\r\n]*+", "[*_~]*"  # realce: o negrito e o itálico do WhatsApp
+    inicio = rf"(?:(?<![^\n])|[^\w\s*~]{realce}){espaco}"  # o começo da linha ou depois de um sinal
+    fim = rf'[.!…;:)"”]|{espaco}(?:[{_EMOJI}]|\r?\n|$)'  # da frase ou da linha
+    acaba = r"\s*(?:\([^()\n]*SAIR[^()\n]*\)\s*)?$"  # o texto, com a frase do SAIR ou sem ela
+
+    def nossa(depois: str, sigla: bool = True) -> str:
+        """O nome da nossa empresa e o que vem a seguir: com mais nome, é a de um cliente ("da MS Engenharia")."""
+        nomes = "|".join(re.escape(n) for n in empresas if sigla or len(n) > 2) or "(?!)"
+        return rf"{realce}(?:{nomes})(?={realce}(?:{depois}))"
+
+    embaixo = nossa(rf"{espaco}[·|,()–—-]|\.?{espaco}(?:\r?\n|$)", sigla=False)  # "Ana - MS" pode ser o estado
+    ao_lado = rf"{espaco}[·|/,(–—-]{espaco}{embaixo}"
+    da_equipe = r"(?:d[ao] (?:equipe|time|área) (?:(?:de )?\w+ )?)?"  # "da equipe de parcerias da MS"
+    da_empresa = (rf"(?:,? (?:(?:por )?aqui|{_DE_NOVO}))?,? {da_equipe}(?!do MS\b)d[ao] "  # "do MS": o estado
+                  + nossa(rf",|{fim}| [(–—-]| (?:(?:por )?aqui|{_DE_NOVO}|[a-z]+ndo|e(?! [A-ZÀ-Ý]))\b"))
+    segue = rf",| d[ao]\b| e\b| {_DE_NOVO}\b|{fim}|{ao_lado}"
+    quem_fala = r"(?:(?:[Aa]qui )?[Qq]uem (?:te )?(?:fala|escreve)(?: aqui)?|[Aa]qui) é "
+    # ao cliente: "Aqui é a Ana, da Contábil Silva?"; "..., tudo bem?" e "..., queria saber...?" são de quem escreve
+    pergunta = rf"(?:(?! (?:tudo|como|quer\w+|gostaria|posso) )[^.:!…\n{_EMOJI}]){{0,120}}\?"
+    apresentacao = [
+        (rf"\b(?:{quem_fala}|(?:[Mm]eu nome é|[Ss]ou|[Mm]e chamo|Apresente-se:) )", "(?:(?<=[Ss]ou )[oa] )?", segue),
+        (inicio + quem_fala, "[oa] ", rf"(?!{pergunta})(?:{segue})")]
+    com_a_empresa = [(r"\b(?:[Éé]|[Ss]ou) ", "(?:[oa] )?", da_empresa), (inicio, "", da_empresa)]
+    assinatura = [
+        (rf"\n{espaco}", "",
+         rf"{espaco}(?:\r?\n[^\n]++)?{acaba}|{ao_lado}|{espaco}\r?\n(?:[^\n]*+\n)?{espaco}{embaixo}"),
+        (rf"\b{_DESPEDIDA}[.,!]*\s+(?:[–—]{espaco})?", "", rf"\.?{espaco}(?:[(|/·–—-]|\r?\n|$)|{ao_lado}"),
+        (rf"(?:[!?…]|\b(?!profa\b)[a-zà-ÿ]{{5,}}\.)(?:[ \t]*[{_EMOJI}]+)?(?:[ \t]+|\s+[–—]{espaco})", "",
+         rf"\.?{acaba}|{ao_lado}")]
+    return apresentacao + (com_a_empresa if pessoa else []) + assinatura
+
+
+def _trocar_assinatura(texto: str, velho: str, novo: str, completo: str = "", empresas: tuple[str, ...] = ()) -> str:
+    """O nome de quem escreve passa de `velho` para `novo` nos textos do sistema, nos da IA e nos da equipe:
+    - quem se apresenta: "Sou Ana, da...", "Aqui é a Ana, da...", "Meu nome é Ana e represento a...", "Me chamo Ana." e,
+      no roteiro da ligação, "Apresente-se: Ana, da...". O artigo sai junto: o de quem entra pode ser outro;
+    - o nome com a nossa empresa (`empresas`): "É a Ana, da MS...", "Oi, Carla! Ana, do Grupo Certy, por aqui.";
+    - a assinatura: o nome sozinho numa das duas últimas linhas, com a empresa ao lado ou embaixo, depois de uma
+      despedida ("Um abraço, Ana") ou da última frase ("... é só me avisar. Ana").
+    O nome em outro lugar fica, porque pode ser o do cliente: "Olá, Ana!", "Aqui é a Ana, da Contábil Silva?",
+    "Obrigado, Sra. Ana.". A quebra de linha pode ser a do navegador (CRLF), do texto salvo numa tela: a mensagem
+    editada, o modelo em Templates. `completo`: o nome do cadastro de quem sai, para o texto escrito à mão com mais
+    de um nome ("Sou Rosa do Carmo, ..."), que muda também quando quem entra tem o mesmo primeiro nome; vazio quando
+    quem escrevia era "a equipe"."""
+    primeiro, *outros = completo.split() or [""]
+    nomes = [] if velho == novo else [re.escape(n) for n in (velho, util.primeiro_nome(completo)) if n]
+    sobrenomes = "|".join(re.escape(n) for n in dict.fromkeys(outros) if not re.fullmatch("(?i:d[aeo]s?|e)", n))
+    if sobrenomes:  # antes do primeiro nome sozinho: "Rosa do Carmo", "Rosa Souza"
+        nomes.insert(0, rf"(?i:{re.escape(primeiro)}(?:[ \t]+(?:d[aeo]s?|e|{sobrenomes}))*[ \t]+(?:{sobrenomes}))")
+    nome = "|".join(nomes)
+    for antes, artigo, depois in _sinais_de_quem_escreve(empresas, pessoa=bool(completo)) if velho and nomes else ():
+        if not re.search(nome, texto or ""):
+            break
+        texto = re.sub(rf"({antes}){artigo}([*_~]*)(?:{nome})(?=[*_~]*(?:{depois}))",
+                       lambda m: f"{m[1]}{m[2]}{novo}", texto)
+    return texto
 
 
 def _passar_toques(db, toques: list[Tarefa], lead: Lead, antigo: Usuario | None, novo: Usuario) -> int:
@@ -2200,16 +2261,16 @@ def _passar_toques(db, toques: list[Tarefa], lead: Lead, antigo: Usuario | None,
     mudaram = 0
     de_antes, de_agora = (util.primeiro_nome(p.nome) if p and p.perfil != "parceiro" else "a equipe"
                           for p in (antigo, novo))
+    completo = antigo.nome if antigo and antigo.perfil != "parceiro" else ""
+    empresas = _nomes_da_empresa(db, antigo, lead.tenant_id)
     for t in toques:
         antes = (t.mensagem, t.mensagem_email, t.mensagem_whatsapp)
         de, para = de_antes, de_agora
         if textos_prontos.do_ritmo(t):  # ritmo humanizado: nome e sobrenome ("Meu nome é ..." e a assinatura)
             para = textos_prontos.quem_se_apresenta(db, lead, novo)
             de = textos_prontos.quem_se_apresenta(db, lead, antigo) if antigo and para else ""  # sem nome: fica
-        completo = antigo.nome if antigo and antigo.perfil != "parceiro" else ""
-        t.mensagem = _trocar_assinatura(t.mensagem, de, para, completo)
-        t.mensagem_email = _trocar_assinatura(t.mensagem_email, de, para, completo)
-        t.mensagem_whatsapp = _trocar_assinatura(t.mensagem_whatsapp, de, para, completo)
+        t.mensagem, t.mensagem_email, t.mensagem_whatsapp = (
+            _trocar_assinatura(texto, de, para, completo, empresas) for texto in antes)
         if antigo is None or t.usuario_id in (None, antigo.id):
             t.usuario_id = novo.id
         mudaram += (t.mensagem, t.mensagem_email, t.mensagem_whatsapp) != antes

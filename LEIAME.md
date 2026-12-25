@@ -974,8 +974,14 @@ já conversou com ela, ela continua com ele.
 
 Campanhas montadas antes desta regra podem mostrar o aviso **"⚠️ X empresas desta campanha estão com outro
 responsável"**. Clique em **"Passar para ... e corrigir as assinaturas"**: as empresas passam para quem criou a
-campanha e o nome na assinatura das mensagens que ainda vão sair é trocado, também nas que a equipe editou, nas dos
-modelos salvos em Templates e no roteiro das ligações ("Apresente-se: ...").
+campanha, que passa a assinar as mensagens que ainda vão sair.
+
+Quando uma campanha ou uma empresa passa para outra pessoa, o nome muda nas mensagens que ainda vão sair: nas do
+sistema, nas escritas pela IA, nas que a equipe editou, nas dos modelos salvos em Templates e no roteiro das ligações.
+Muda onde a pessoa se apresenta ("Aqui é o Carlos, da MS" vira "Aqui é Ana, da MS", sem o "o" ou o "a") e onde ela
+assina ("Um abraço, Carlos"). O cliente que também se chama Carlos continua Carlos. Na dúvida, o nome fica como está, e
+palavras como "Obrigado" e "Obrigada" também: se a equipe escreveu a mensagem de um jeito diferente, confira na página
+da campanha.
 
 **Cada marca só envia pelo que é dela (desde 23/12/2026).** A campanha fala em nome da marca em que foi feita e só sai
 por um número de WhatsApp e um e-mail **dessa marca**, seja quem for o dono da campanha. O admin master conta como uma

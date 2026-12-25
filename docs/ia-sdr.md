@@ -313,7 +313,7 @@ mas não são usados: `<responsável>` pediu para tirar.)
 - A IA SDR escreve como SDR da empresa do usuário. Empresas novas: placeholder `{minha_empresa}`, com o artigo da marca
   ("da MS Certificação Digital", "do Grupo Certy"), e assinatura `marca.assinatura`; as mensagens de venda não têm preço
   nem local de validação.
-- `campanhas._trocar_assinatura` não depende mais do nome da MS.
+- `campanhas._trocar_assinatura` conhece os nomes da marca de cada campanha, não só os da MS (`_nomes_da_empresa`).
 - Correção (caso "Grupo Certy - Teste 02"): a troca de artigo ignora maiúscula ("A MS faz" → "O Grupo Certy faz",
   com concordância a/o, da/do, na/no, pela/pelo, com a/com o, à/ao, para a/para o); "Parceria/equipe/time MS" também
   troca, mas "MS" dentro do nome do lead não, também o nome que começa por ele ("da MS Engenharia Ltda", "MS e Filhos":
@@ -609,11 +609,23 @@ e-mail cadastrado no nosso sistema". `app/capacidade.py` faz a conta com as mesm
   olha `lead.vendedor_id`) envia pelo WhatsApp/e-mail do dono.
 - Campanhas antigas: `responsaveis_diferentes` mostra o aviso na campanha e `assumir_empresas`
   (`POST /campanhas/{id}/assumir-empresas`) passa as empresas livres para o dono e troca a assinatura nos toques
-  rascunho/pendentes (`_trocar_assinatura`: o nome sozinho na última linha ou na de antes dela, as frases "Sou <Nome>",
-  "Aqui é <Nome>" e "Meu nome é <Nome>" e o "Apresente-se: <Nome>" do roteiro de ligação, com ou sem vírgula antes de "da"
-  ou "do", e também o nome composto escrito à mão). Alcança os textos prontos da IA SDR, das Empresas novas e da
-  Renovação, os da cadência "Prospecção de escritórios (10 dias)", a mensagem editada numa tela e a montada com um modelo
-  salvo em Templates, que têm a quebra de linha do navegador (CRLF).
+  rascunho/pendentes.
+- Troca de quem assina (`_trocar_assinatura`, em `assumir_empresas`, `passar_para` e `passar_empresa`): vale para os
+  textos prontos (IA SDR, Empresas novas, Renovação e a cadência "Prospecção de escritórios (10 dias)"), os que a IA
+  escreve, a mensagem editada numa tela e a montada com um modelo salvo em Templates, com a quebra de linha do sistema
+  ou a do navegador (CRLF). Muda, também com o nome composto escrito à mão:
+  - quem se apresenta: "Sou", "Aqui é", "Meu nome é", "Quem fala é", "Me chamo" e o "Apresente-se:" do roteiro de
+    ligação. O artigo sai junto ("Aqui é o Caio" vira "Aqui é Ana"): o de quem entra pode ser outro. "Aqui é o Caio, da
+    Contábil Silva?" é uma pergunta ao cliente;
+  - o nome com a empresa: "É o Caio, da MS...", "Caio, do Grupo Certy, por aqui", "Caio aqui, da MS...". Os nomes da
+    empresa são os de `_nomes_da_empresa`: a marca (por extenso e curto), a empresa que a pessoa representa e a MS. Com
+    mais nome depois ("da MS Engenharia"), a empresa é do cliente;
+  - a assinatura: o nome sozinho numa das duas últimas linhas, com a empresa ao lado ou embaixo, depois de uma despedida
+    ("Um abraço, Caio") ou da última frase ("... é só me avisar. Caio").
+
+  Sem um desses sinais (`_sinais_de_quem_escreve`), o nome fica, porque pode ser o do cliente: "Olá, Caio!", "Obrigado,
+  Sr. Caio.", uma lista de contatos. Um jeito novo de se apresentar ou de assinar entra ali, com um exemplo em
+  `SE_APRESENTA` ou `ASSINA`; o que tem de ficar, em `DO_CLIENTE` (`testes/test_marcas_prazos_e_filas.py`).
 - **Dono da marca da campanha** (23/12/2026): quem não é da marca (o Admin Master, que faz campanhas dentro delas) escolhe
   ao criar de qual pessoa de lá é a campanha (`campanhas.pedir_dono` e `dono_escolhido`; `docs/white-label.md`, "A
   campanha já nasce no nome de uma pessoa da marca"). A Nova campanha abre com os números, as vagas e as escolhas dessa
