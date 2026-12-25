@@ -269,8 +269,8 @@ deu?** também conta: venda sobe, **Não quis** desce. Os pesos ficam em Configu
 abre, o resumo dela não aparece para você, e a tela avisa.
 
 **Quanto custa:** cada conversa lida é paga à Anthropic (uns 4 centavos de dólar). Cada marca lê até **40 conversas por
-dia**. Só o admin master muda o limite, dentro da marca, em **Análise > SDR Core > Configurar o agente**; **0** desliga a
-leitura, e o que já foi guardado continua.
+dia**; as paradas há mais de 2 dias usam no máximo metade, para não atrasar as novas. Só o admin master muda o limite, dentro
+da marca, em **Análise > SDR Core > Configurar o agente**; **0** desliga a leitura, e o que já foi guardado continua.
 
 ### O que o sistema aprende
 

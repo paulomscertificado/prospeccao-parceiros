@@ -213,8 +213,8 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   processos que preparavam o banco ao mesmo tempo). O site ficou uns 2 segundos parado, num feriado e sem envios até 28/12,
   e os três números de WhatsApp voltaram sem QR code novo. O código do WhatsApp Leads não mudou: ele só reiniciou. Antes,
   cópia de segurança na hora e, na madrugada, ensaio no próprio servidor com uma cópia do banco e sem internet. Nos primeiros
-  7 minutos a IA leu 15 conversas, sem erro, a uns 4 centavos de dólar cada. As dos últimos 90 dias são lidas aos poucos, até
-  40 por dia em cada marca.
+  7 minutos a IA leu 15 conversas, sem erro, a uns 4 centavos de dólar cada. As antigas, dos últimos 90 dias, são lidas aos
+  poucos: até 20 por dia em cada marca, porque a outra metade do limite do dia fica para as conversas novas.
 - 25/12/2026, depois da publicação: teste com a IA de verdade, no servidor, com um banco inventado e sem acesso ao do sistema:
   12 conversas lidas e 10 perguntas ao balão (menos de 1 dólar). Ela não inventou preço, não obedeceu à mensagem que tentava
   dar ordens a ela, acertou os retornos ("em março", "segunda às 10h", "depois do carnaval") e não guardou senha nem CPF. O
