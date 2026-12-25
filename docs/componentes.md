@@ -27,6 +27,9 @@ prospeccao-parceiros/
 │   ├── agente_atalhos.py  as opções prontas do balão, respondidas por regras, sem IA
 │   ├── agente_instrucoes.py o que a IA dele sabe: regras globais, a marca e o contexto da pergunta
 │   ├── agente_ia.py       a conversa dele com a Anthropic: consultas, tempo, custo e erros
+│   ├── memoria.py         memória dos leads: a IA lê as conversas; fatos, objeções, retorno pedido, etapa e próxima ação
+│   ├── aprendizado.py     o que cada marca aprende: guardar, decidir, medir e usar; o que o sistema recomenda a todas
+│   ├── aprendizado_contas.py as contas dele, sem IA: o que saiu contra o que voltou, com a confiança
 │   ├── planilhas.py       leitura CSV/Excel, validação, geração de CSV/Excel/PDF
 │   ├── web.py             renderização das telas, filtros de formatação, menu, avisos
 │   ├── seed.py            dados FICTÍCIOS de demonstração e remoção
@@ -54,7 +57,9 @@ prospeccao-parceiros/
 │   │   ├── portal.py      portal do parceiro
 │   │   └── api.py         saúde e webhook do WhatsApp
 │   ├── templates/         telas HTML (base.html + _menu_cima.html = menu na barra de cima; _marca_menu.html = logo/nome no menu;
-│   │                      _agente_balao.html = o balão do SDR Core, no fim de toda tela da equipe; _agente.html = a conversa dele)
+│   │                      _agente_balao.html = o balão do SDR Core, no fim de toda tela da equipe; _agente.html = a conversa dele;
+│   │                      _memoria*.html = a memória do lead na ficha, nas Oportunidades e nas Conversas; _aprendizados.html =
+│   │                      o quadro da Inteligência; _aprendeu.html = o que foi aprovado, no alto da tela de cada campanha)
 │   └── static/            estilo.css (design system), app.js (copiar mensagem, avisos, botão que desliga no envio) e
 │                          agente.css / agente.js (o balão e a tela do SDR Core)
 ├── testes/                testes automáticos (pytest)
@@ -77,6 +82,11 @@ prospeccao-parceiros/
 | `processar_vencimentos(db)` | vendas_servico | Tarefas de renovação nas faixas da marca do certificado (padrão 90/60/30/15/7 dias), para quem `responsavel_padrao` escolher; a pendente com quem saiu ou é de outra marca também passa para essa pessoa |
 | `responsavel_padrao(db, parceiro, ar)` | vendas_servico | Dono da tarefa do certificado que vai vencer ou do cliente indicado: vendedor do parceiro; sem ele, administrador da marca, gestor dela ou o Admin Master |
 | `aberta_em_outra_marca(request, db, da_tela, ar)` | web | A tela ficou aberta e a marca mudou: avisa, e a rota volta sem fazer nada. `da_tela` = o campo `marca` do formulário |
+| `memoria.visoes(db, usuario, leads)` | memoria | A memória de cada lead como esta pessoa pode ver: é o único lugar que decide isso |
+| `memoria.para_ler(db, ar)` / `ler(lead_id)` | memoria | As próximas conversas que a IA lê na marca / ler uma e guardar o que ela mostrou |
+| `aprendizado.recalcular(db, ar)` | aprendizado | As contas do dia da marca: registra o que apareceu, mede o aprovado e tira de uso o que os números desmentem |
+| `aprendizado.para_a_ia / para_as_conversas / para_a_campanha` | aprendizado | O que foi aprovado, para o agente, para responder aos leads e para a Nova campanha |
+| `pedaco(request, nome, contexto)` | web | Um pedaço de tela que o navegador põe numa página já aberta |
 | `executar_busca(busca_id)` | prospeccao | Fontes → dedup → enriquecimento → score |
 | `ia.gerar_abordagem / proximo_passo / analisar_resposta` | ia | IA com esquema JSON, ou regras sem chave |
 | `metricas.indicadores(db, usuario, periodo)` | metricas | Todos os números do dashboard e relatórios |

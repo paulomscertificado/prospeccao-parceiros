@@ -5,7 +5,8 @@ com os mesmos textos. Aqui cada tom tem a própria primeira mensagem e um jeito 
 (registro: neutro, informal, curto ou formal).
 
 Base da escolha (pesquisa de nov/2026 + dados da auditoria da MS):
-- a 1ª mensagem curta, com UMA pergunta fácil de responder, é a que mais abre conversa;
+- a 1ª mensagem curta, com UMA pergunta fácil de responder, pede pouco de quem lê (se rende mais em cada marca, quem diz
+  é a tela Inteligência);
 - falar como parceiro/colega de mercado (os dois lados ganham), não como vendedor;
 - um sinal de credibilidade concreto (Autoridade de Registro, validação presencial ou por vídeo, aviso de
   vencimento) vale mais que adjetivos;

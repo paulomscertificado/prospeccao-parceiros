@@ -445,9 +445,6 @@ def resumo_para_ia(db: Session, usuario: Usuario) -> str:
 
 # ---------------------------------------------------------------- Inteligência de Prospecção (IA SDR)
 
-MINIMO_AMOSTRA = 15  # comparações só com pelo menos 15 contatos (evita conclusões com poucos dados)
-
-
 def inteligencia(db: Session, usuario: Usuario, p: Periodo) -> dict:
     from .modelos import Campanha, Categoria, Mensagem, Oportunidade
 
@@ -533,56 +530,19 @@ def inteligencia(db: Session, usuario: Usuario, p: Periodo) -> dict:
 
     nomes_camp = {c.id: c.nome for c in db.execute(select(Campanha)).scalars()}
     por_canal = agrupar_msgs("canal", config.CANAIS)
-    from . import textos_prontos
+    from . import empresas_novas, renovacao, textos_prontos
 
-    por_angulo = agrupar_msgs("angulo", {**config.ANGULOS, **textos_prontos.ANGULOS})  # e os do ritmo humanizado
+    por_angulo = agrupar_msgs("angulo", {**config.ANGULOS, **textos_prontos.ANGULOS, **empresas_novas.ANGULOS,
+                                         **renovacao.ANGULOS})  # e os do ritmo humanizado, das vendas e dos avisos
     por_campanha = agrupar_msgs("campanha_id", nomes_camp)
 
-    com_amostra = [s for s in segmentos if s["contatados"] >= MINIMO_AMOSTRA]
-    rankings = {}
-    melhor = max(com_amostra, key=lambda s: s["taxa_resposta"], default=None)
-    if melhor:
-        rankings["resposta"] = melhor
+    rankings = {}  # o segmento que mais responde é comparado com cuidado nos aprendizados (aprendizado_contas.py)
     for chave in ("reunioes", "parceiros", "receita"):
         melhor = max(segmentos, key=lambda s: s[chave], default=None)
         if melhor and melhor[chave]:
             rankings[chave] = melhor
     return {"ind": ind, "segmentos": segmentos, "por_canal": por_canal, "por_angulo": por_angulo,
-            "por_campanha": por_campanha, "rankings": rankings,
-            "sugestoes": sugestoes(segmentos, por_canal, por_angulo)}
-
-
-def sugestoes(segmentos: list[dict], por_canal: list[dict], por_angulo: list[dict]) -> list[str]:
-    """Descoberta de segmentos e estratégias, com base só nos números (mínimo de amostra)."""
-    dicas = []
-    validos = [s for s in segmentos if s["contatados"] >= MINIMO_AMOSTRA]
-    if len(validos) >= 2:
-        melhor = max(validos, key=lambda s: s["taxa_resposta"])
-        pior = min(validos, key=lambda s: s["taxa_resposta"])
-        if pior["taxa_resposta"] and melhor["taxa_resposta"] > pior["taxa_resposta"] * 1.2:
-            dif = round(100 * (melhor["taxa_resposta"] / pior["taxa_resposta"] - 1))
-            dicas.append(f"{melhor['nome']} têm taxa de resposta {dif}% maior que {pior['nome']} "
-                         f"({util.porcentagem(melhor['taxa_resposta'])} x {util.porcentagem(pior['taxa_resposta'])}). "
-                         f"Sugestão: priorizar {melhor['nome']}.")
-        media = sum(s["taxa_resposta"] for s in validos) / len(validos)
-        canal = next((c for c in por_canal if c["enviadas"] >= MINIMO_AMOSTRA), None)
-        for s in validos:
-            if (s["score_medio"] >= 61 or s["aderencia"] >= 20) and s["taxa_resposta"] < media * 0.6:
-                dicas.append(f"{s['nome']} têm alto potencial, mas baixa taxa de resposta "
-                             f"({util.porcentagem(s['taxa_resposta'])}). Sugestão: mudar a estratégia"
-                             + (f" — testar o canal {canal['nome']}, que responde melhor" if canal else "")
-                             + " e um CTA pedindo o responsável por parcerias.")
-    canais = [c for c in por_canal if c["enviadas"] >= MINIMO_AMOSTRA]
-    if len(canais) >= 2:
-        dicas.append(f"Canal com melhor resposta: {canais[0]['nome']} ({util.porcentagem(canais[0]['taxa_resposta'])}).")
-    angulos = [a for a in por_angulo if a["enviadas"] >= MINIMO_AMOSTRA]
-    if len(angulos) >= 2:
-        dicas.append(f"Abordagem que mais gera resposta: {angulos[0]['nome']} "
-                     f"({util.porcentagem(angulos[0]['taxa_resposta'])}).")
-    if not dicas:
-        dicas.append(f"Ainda não há dados suficientes para comparar (mínimo de {MINIMO_AMOSTRA} contatos por grupo). "
-                     "As sugestões aparecem sozinhas conforme as campanhas rodarem.")
-    return dicas
+            "por_campanha": por_campanha, "rankings": rankings}
 
 
 def oportunidades_de_parceria(db: Session, uf: str = "", cidade: str = "") -> list[dict]:

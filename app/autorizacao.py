@@ -59,6 +59,8 @@ CATALOGO = [
     Permissao("relatorios.ver", "Painel", "Ver relatórios", True, padrao="E"),
     Permissao("relatorios.exportar", "Painel", "Exportar relatórios (planilha/PDF)", True, padrao="E"),
     Permissao("inteligencia.ver", "Painel", "Ver a Inteligência de prospecção", True, padrao="E"),
+    # 23/12/2026: o que os resultados da marca mostram só passa a valer (agente e Nova campanha) depois que alguém aprova
+    Permissao("inteligencia.aprovar", "Painel", "Aprovar ou recusar os aprendizados da marca (Inteligência)", padrao="G"),
 
     Permissao("leads.ver", "Leads", "Ver leads e o pipeline", True, padrao="E"),
     Permissao("leads.criar", "Leads", "Cadastrar leads", padrao="E"),

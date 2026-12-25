@@ -30,9 +30,13 @@ from sqlalchemy import String  # noqa: E402
 from sqlalchemy.ext.compiler import compiles  # noqa: E402
 from sqlalchemy.schema import CreateColumn  # noqa: E402
 
+from app import memoria  # noqa: E402
 from app.main import app  # noqa: E402
 
 SENHA = "senhaTeste123"
+# o relógio do sistema roda também durante os testes: sem isto, a cada 2 minutos ele leria as conversas do teste que estivesse
+# com uma chave da IA de mentira
+memoria.em_segundo_plano = lambda funcao: None
 
 
 @compiles(CreateColumn, "sqlite")

@@ -66,7 +66,7 @@ FALHAS_SEGUIDAS = 3
 BURACO_DO_AGENDADOR = timedelta(minutes=30)
 BACKUP_ATRASADO = timedelta(hours=84)  # 3 dias e meio (o fim de semana sem backup não avisa)
 # avisa uma vez só: o que já passou e a IA do SDR Core, que só é tentada quando alguém pergunta
-SEM_LEMBRETE = ("evento:", "rotina:agente_ia")
+SEM_LEMBRETE = ("evento:", "rotina:agente_ia", "rotina:memoria_ia")
 SEM_RESOLVIDO = ("pausado:", "evento:")  # some sem e-mail de "resolvido" (vale para o dia / já passou)
 MANUTENCAO_SEM_SEMANAL = timedelta(days=8)        # a semanal roda todo domingo às 03:00 (servidor/ms_manutencao.py)
 MANUTENCAO_SEM_CONFERENCIA = timedelta(hours=50)  # a conferência roda todo dia às 07:15 e 3 min depois de ligar
@@ -84,7 +84,10 @@ NOMES_ROTINAS = {"fila_email": "fila de e-mails", "fila_whatsapp": "fila do What
                  "empresas_novas": "busca diária de Empresas novas", "renovacao": "campanha diária de Renovação", "rotina_hora": "rotina de hora em hora",
                  "fotos_whatsapp_oficial": "download das fotos que chegam no número oficial",
                  "agenda_whatsapp_oficial": "agenda da Renovação pela API oficial do WhatsApp",
-                 "agente_ia": "IA do SDR Core (o agente do balão)"}
+                 "agente_ia": "IA do SDR Core (o agente do balão)",
+                 "memoria_ia": "leitura das conversas dos leads pela IA do SDR Core",
+                 "memoria_dos_leads": "fila da leitura das conversas dos leads",
+                 "aprendizados": "contas do que cada marca aprendeu (Inteligência)"}
 
 
 def ligado() -> bool:
@@ -451,7 +454,7 @@ def problemas_agora(db) -> dict[str, dict]:
                 nome += f" {marca.frase(marca.da_ar(db, ar), 'de', nome=True)}"
             fazer, link = ("avisar quem cuida do sistema (o erro completo fica no registro do serviço prospeccao no "
                            "servidor: journalctl -u prospeccao)."), "/envios"
-            if rotina == "agente_ia":
+            if rotina in ("agente_ia", "memoria_ia"):
                 fazer, link = ("conferir os créditos, o limite de gasto e a chave em platform.claude.com. Enquanto isso, o "
                                "agente continua com as opções prontas."), "/configuracoes?aba=integracoes#chave-agente"
             achados[f"rotina:{rotina}"] = {

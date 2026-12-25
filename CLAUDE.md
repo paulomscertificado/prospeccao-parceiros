@@ -38,6 +38,10 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   plano), `app/agente_ferramentas.py` (o que ele consulta), `app/agente_atalhos.py` (opções prontas, sem IA),
   `app/agente_instrucoes.py` (o que a IA sabe), `app/agente_ia.py` (Anthropic), `templates/_agente*.html`,
   `static/agente.js` e `agente.css`. Detalhes em `docs/ia-sdr.md`, "SDR Core".
+- `app/memoria.py`: a memória de cada lead (a IA lê a conversa depois que ela para: fatos, objeções, retorno pedido, etapa e
+  próxima ação). `app/aprendizado.py` (guardar, aprovar, usar) e `app/aprendizado_contas.py` (as contas, sem IA): o que os
+  resultados de cada marca mostram, na tela Inteligência. Detalhes em `docs/ia-sdr.md`, "Memória dos leads" e "O que a marca
+  aprende".
 - `app/empresas_novas.py` (busca na CNPJá), `app/renovacao.py`, `app/feriados.py`, `app/whatsapp_oficial.py` (Meta),
   `app/conexoes.py` (números de WhatsApp), `app/alertas.py` (avisos por e-mail).
 - `app/ars.py`, `app/isolamento.py`, `app/marca.py`: white label (marcas = AR). `app/autorizacao.py`: permissões.
@@ -46,7 +50,7 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   e-mail do "Outro provedor"): só os da internet, conferidos no DNS (`rede.host_publico`; `event_hooks=rede.SO_INTERNET`
   nos `httpx`, que confere também cada redirecionamento).
 - `app/templates/` e `app/static/`: telas Jinja2, CSS e JS.
-- `testes/`: pytest (cerca de 140 arquivos); `conftest.py` cria um banco SQLite temporário.
+- `testes/`: pytest (cerca de 150 arquivos); `conftest.py` cria um banco SQLite temporário.
 - `servidor/`: instalação e rotinas do servidor (`instalar_servidor.sh`, `instalar_sistema.sh`, unidades systemd,
   `Caddyfile.modelo`, `ms_manutencao.py`, `aviso_google.gs`) e os roteiros que o computador chama por `ssh -t`
   (`redefinir_senha.sh`, `restaurar_backup.sh`, `dados_da_marca.sh`; os dois últimos pelo `com_configuracoes.py`);
@@ -57,8 +61,8 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   `white-label.md`, `ia-sdr.md`, `renovacao.md`, `whatsapp-oficial.md`, `permissoes.md`, `historico.md`.
 - `.claude/agents/sdr-core.md`: o SDR Core, agente comercial do Claude Code (só lê): escreve campanhas, mensagens e
   respostas para uma marca por vez ("use o sdr-core para o Grupo Certy..."). Não é a IA SDR do sistema (`app/sdr.py`). O
-  mesmo agente dentro do sistema é o do balão. Mudou uma tela, regra ou cadência que a seção 12 dele cita? Mude nele e
-  em `INSTRUCOES` (`app/agente_instrucoes.py`) junto.
+  mesmo agente dentro do sistema é o do balão. Mudou uma tela, regra ou cadência que a seção 12 dele cita, ou a regra do
+  aprendizado (seção 13)? Mude nele e em `INSTRUCOES` (`app/agente_instrucoes.py`) junto.
 - Raiz: `.bat`/`.py` de uso no computador (instalar, iniciar, testar, backup, importar...); `api/index.py` e
   `vercel.json` (a Vercel só redireciona o endereço antigo); `.github/workflows/vigia.yml`; `docker-compose.yml` (forma
   alternativa de instalar, que a produção não usa).
@@ -69,8 +73,8 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   `pendente`, colocados nas vagas do número) → toque enviado vira `feita`. Com a configuração `aprovacao_obrigatoria`
   em "0", a campanha é aprovada ao ficar pronta. Cadência padrão da IA SDR: 4 toques (D1, D3, D7, D12).
 - Relógio: o servidor chama `/api/cron` a cada minuto; `rotinas.rodada` roda as filas (e-mail, WhatsApp, API oficial),
-  lê e-mails (5 min), Empresas novas e Renovação (15 min), avisos (5 min) e a rotina de hora (feriados, replanejar
-  vagas, limpezas).
+  lê e-mails (5 min), Empresas novas e Renovação (15 min), avisos (5 min), a memória dos leads (2 min, numa thread), as
+  contas do aprendizado (1 vez por dia em cada marca) e a rotina de hora (feriados, replanejar vagas, limpezas).
 - Fila de e-mail: um por vez (3 a 4 min), limites por hora, dia, domínio e campanha. Fila de WhatsApp: um por número a
   cada 8 a 12 min, limites por número (dia, hora, contatos frios) e 20 h entre dois envios do mesmo canal para a mesma
   empresa. WhatsApp com mais de 2 dias de atraso não sai sozinho.
@@ -87,7 +91,10 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - Balão do SDR Core (`base.html`, em toda tela da equipe; tela `/agente`): a opção pronta é respondida por regras; a
   pergunta escrita volta "pensando", uma thread conversa com a IA e o balão pergunta até ficar pronta. Marca da sessão,
   permissão e alcance conferidos em cada consulta. Módulo `modulo_agente` (Painel master), permissões `agente.usar` e
-  `agente.configurar`, limites `agente_limite_mes` e `agente_limite_dia` por marca.
+  `agente.configurar`, limites `agente_limite_mes`, `agente_limite_dia` e `agente_limite_memoria` por marca.
+- Memória e aprendizado: nada envia nem muda sozinho. A próxima mensagem e o retorno pedido ("me chama em março", uma `Tarefa`
+  com `angulo="retorno"`) esperam uma pessoa; o que os resultados mostram só vale depois que alguém com
+  `inteligencia.aprovar` aprova.
 - White label: cada marca (AR, tabela `tenants`) tem configurações próprias (`configuracoes_ar`) e visual
   (`marcas_ar`); o filtro por marca nas consultas é automático (`isolamento.py`).
 
@@ -103,8 +110,11 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - `parceiros`, `clientes`, `produtos`, `vendas` (`certificado_anterior_id` = o certificado que a venda de renovação
   renovou), `certificados` (Renovação), `cadencias`/`passos_cadencia`, `logs` (auditoria), `notificacoes`,
   `base_conhecimento` (respostas da IA).
-- `agente_conversas`/`agente_mensagens` (conversas de cada pessoa com o SDR Core, 90 dias) e `agente_uso` (perguntas e
-  gasto por pessoa e dia).
+- `memorias_lead` (uma por lead), `memoria_uso` (conversas lidas e gasto por marca e dia) e `aprendizados` (o que cada marca
+  aprendeu, só contas e códigos). `oportunidades.motivo` guarda também no que deu o atendimento, e `motivo_em`, até que hora
+  da conversa ele vale.
+- `agente_conversas`/`agente_mensagens` (conversas de cada pessoa com o SDR Core, 90 dias), `agente_notas` (os polegares da
+  equipe, só códigos) e `agente_uso` (perguntas e gasto por pessoa e dia).
 
 ## Integrações
 - WhatsApp Leads (mesmo servidor), pela ponte: `app/integracoes/whatsapp_leads.py` e as rotas `/api/ponte/*` de
@@ -124,7 +134,8 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   importa o `assinaturas.caddy` do Assinador; o `servidor/pc/baixar_copias.py` traz também as cópias das licenças.
 - Meta (`app/whatsapp_oficial.py`, webhook em `app/rotas/api.py`), e-mail (`app/integracoes/email_smtp`, `email_imap`,
   `dns_email`), Anthropic (`app/ia.py` e, no balão, `app/agente_ia.py`) e CNPJá (`app/empresas_novas.py`).
-- IA em produção: ligada nas campanhas, na leitura das respostas e no balão, pela `ANTHROPIC_API_KEY` do servidor
+- IA em produção: ligada nas campanhas, na leitura das respostas, no balão e na memória dos leads, pela
+  `ANTHROPIC_API_KEY` do servidor
   (`/etc/prospeccao/ambiente.base`). A chave só do balão (`AGENTE_API_KEY`, colada em Configurações > Integrações) é
   opcional e não desliga a das campanhas.
 
@@ -192,6 +203,10 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - Consulta nova para o SDR Core: em `agente_ferramentas.py`, com a permissão da tela que mostra o dado, `_da_marca` em
   toda consulta e `limpo` em todo texto livre (telefone, e-mail e CPF não vão para a IA). Nada de data ou nome em
   `INSTRUCOES`: o que muda a cada pergunta desfaz o cache e encarece.
+- Tela nova que mostre a memória de um lead: sempre por `memoria.visoes` (ou `visao`, `ficha`), que esconde o que passou só
+  por um número de WhatsApp que a pessoa não abre. Nada lento (IA) dentro de um pedido nem da rodada do relógio.
+- Aprendizado: o que é de uma marca só chega a outra pela frase de `aprendizado_contas.geral`. Mudou uma conta de
+  `aprendizado_contas.py`? Confira a proporção de enganos ("O que a marca aprende", em `docs/ia-sdr.md`).
 - Mudou a ponte com o WhatsApp Leads? Mude o lado de lá junto (`../whatsapp-leads/app/ponte_nuvem.py` e
   `app/integracao.py`).
 - Commits em português: título "Área: resumo", depois o pedido com a data e a lista do que mudou.

@@ -34,8 +34,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
   {% if marca.fonte_url %}<link rel="stylesheet" href="{{ marca.fonte_url }}">{% endif %}
-  <link rel="stylesheet" href="/static/estilo.css?v=22">
-  {% if agente %}<link rel="stylesheet" href="/static/agente.css?v=1">{% endif %}
+  <link rel="stylesheet" href="/static/estilo.css?v=23">
+  {% if agente %}<link rel="stylesheet" href="/static/agente.css?v=2">{% endif %}
   {# white label, Fase 5: cores e fonte da marca da AR (app/marca.py, tema; só #RRGGBB e fontes da lista) #}
   {% if marca.css %}<style>:root { {{ marca.css|safe }} }</style>{% endif %}
   {# largo vira um risquinho na aba; o logo da plataforma só depois de entrar (a tela de entrada fica como era) #}
@@ -58,8 +58,8 @@
 {% else %}
   {% block publico %}{% endblock %}
 {% endif %}
-<script src="/static/app.js?v=5"></script>
-{% if usuario and usuario.perfil != 'parceiro' %}<script src="/static/notificacoes.js?v=2"></script>{% endif %}
+<script src="/static/app.js?v=6"></script>
+{% if usuario and usuario.perfil != 'parceiro' %}<script src="/static/notificacoes.js?v=3"></script>{% endif %}
 {% if agente %}{% include "_agente_balao.html" %}{% endif %}
 {% block scripts %}{% endblock %}
 </body>

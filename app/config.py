@@ -165,8 +165,14 @@ MOTIVOS_PERDA = ["Sem interesse", "Sem resposta", "Já possui parceiro", "Contat
                  "CNPJ inativo", "Opt-out", "Outro"]
 # Por que uma resposta (oportunidade) foi descartada: obrigatório (auditoria de 11/11/2026: sem motivo não se aprende)
 MOTIVO_JA_RENOVOU = "Já renovou"  # pedido da Maria em 16/11/2026: o certificado do cliente vira Renovado
-MOTIVOS_DESCARTE = ["Sem interesse", MOTIVO_JA_RENOVOU, "Já tem parceiro ou fornecedor", "Resposta automática (robô)",
+MOTIVO_ROBO = "Resposta automática (robô)"
+MOTIVOS_DESCARTE = ["Sem interesse", MOTIVO_JA_RENOVOU, "Já tem parceiro ou fornecedor", MOTIVO_ROBO,
                     "Não é a pessoa certa / contato errado", "Pediu para não receber", "Fora do perfil", "Outro"]
+# No que deu uma resposta atendida (aba Atendidas das Oportunidades, 23/12/2026): opcional, um clique. Sem nenhum, a
+# conversa continua. Só anota: o parceiro, a venda e o certificado renovado continuam nas telas deles
+RESULTADOS_FECHADOS = ["Vendeu", "Virou parceiro", "Renovou"]
+RESULTADO_NAO_QUIS = "Não quis"
+RESULTADOS_ATENDIMENTO = [*RESULTADOS_FECHADOS, "Combinou retorno", RESULTADO_NAO_QUIS]
 
 # Status antigos (versão 1) → novos. Aplicado sozinho ao abrir o sistema.
 MIGRACAO_STATUS = {
@@ -192,8 +198,10 @@ COLUNAS_PIPELINE = [(s.lower().replace(" ", "-"), s, [s]) for s in STATUS_LEAD]
 CLASSES_RESPOSTA = [
     "INTERESSADO", "MUITO INTERESSADO", "QUER SABER MAIS", "QUER REUNIÃO", "QUER LIGAÇÃO", "QUER PROPOSTA",
     "QUER PREÇO", "JÁ POSSUI PARCEIRO", "SEM INTERESSE", "NÃO É RESPONSÁVEL", "PEDIU PARA ENVIAR E-MAIL",
-    "PEDIU PARA ENVIAR WHATSAPP", "OBJEÇÃO", "OPT-OUT", "RESPOSTA INDEFINIDA", "RESPOSTA AUTOMÁTICA",
+    "PEDIU PARA ENVIAR WHATSAPP", "PEDIU PARA CHAMAR DEPOIS", "OBJEÇÃO", "OPT-OUT", "RESPOSTA INDEFINIDA",
+    "RESPOSTA AUTOMÁTICA",
 ]
+CLASSE_CHAMAR_DEPOIS = "PEDIU PARA CHAMAR DEPOIS"  # "me chama mês que vem": não é recusa; o retorno sai da app/memoria.py
 # Mensagem de robô/chatbot/ausência do lado do lead: não é resposta de gente. A SDR não responde (evita conversa
 # de robô com robô), não vira oportunidade e a sequência continua.
 CLASSE_AUTOMATICA = "RESPOSTA AUTOMÁTICA"
@@ -202,7 +210,7 @@ CLASSES_QUENTES = ["INTERESSADO", "MUITO INTERESSADO", "QUER SABER MAIS", "QUER 
                    "QUER PROPOSTA", "QUER PREÇO",
                    "QUER RENOVAR"]  # botão "Quero renovar" do aviso pela API oficial (whatsapp_oficial.tratar_botao)
 # Estas também vão para o humano, mas como oportunidade "morna" (decidir se insiste).
-CLASSES_MORNAS = ["JÁ POSSUI PARCEIRO", "OBJEÇÃO", "NÃO É RESPONSÁVEL", "RESPOSTA INDEFINIDA",
+CLASSES_MORNAS = ["JÁ POSSUI PARCEIRO", CLASSE_CHAMAR_DEPOIS, "OBJEÇÃO", "NÃO É RESPONSÁVEL", "RESPOSTA INDEFINIDA",
                   "JÁ RENOVOU"]  # botão "Já renovei" de quem tem vários certificados (a equipe confere qual)
 
 FITS = ["Muito alto potencial", "Alto potencial", "Médio potencial", "Baixo potencial", "Sem fit"]
@@ -255,7 +263,7 @@ TONS = {"consultivo": "Consultivo e cordial", "pergunta": "Pergunta curta", "par
 TONS_INFO = {
     "consultivo": ("O padrão: apresenta a MS, explica a parceria e faz uma pergunta.",
                    "Olá, Ana! Tudo bem? Conheci o escritório... Sou Paulo, da MS Certificação Digital, e..."),
-    "pergunta": ("Começa só com uma pergunta fácil de responder. É o que mais abre conversa no WhatsApp.",
+    "pergunta": ("Começa só com uma pergunta fácil de responder. Pede pouco de quem lê.",
                  "Oi, Ana! Uma pergunta rápida: quando os clientes precisam de certificado, vocês indicam alguém?"),
     "parceiro": ("Fala como colega de mercado: os dois lados ganham. Bom para contadores e consultorias.",
                  "Olá, Ana! Trabalhamos lado a lado com escritórios contábeis: vocês... e nós cuidamos do certificado."),
@@ -351,6 +359,11 @@ CONFIG_PADRAO = {
     # paga, cabem na marca por mês e em cada pessoa por dia. As respostas rápidas não contam. Só o Admin Master muda
     "agente_limite_mes": "300",
     "agente_limite_dia": "30",
+    # Quantas conversas de leads a IA lê por dia em cada marca para a memória deles (app/memoria.py). Também é paga e só o
+    # Admin Master muda; 0 = não lê
+    "agente_limite_memoria": "40",
+    # Cada marca escolhe se o que ela aprendeu pode virar recomendação para as outras (app/aprendizado.py): começa desligado
+    "aprendizado_compartilhar": "0",
     # Módulo "E-mail em HTML com a marca" (autorizacao.MODULOS): o 2º e-mail em diante da IA SDR e das Empresas novas em
     # HTML leve com a marca da AR (o 1º continua só em texto). Desligado até o Admin Master liberar para a marca
     # (Painel master > Módulos de cada AR; pedidos de 16 e 17/11/2026)

@@ -12,6 +12,7 @@ quando ela termina em erro.
 """
 from __future__ import annotations
 
+import json
 import logging
 import time
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ POR_CHAMADA = 60       # cada resposta da IA
 FOLGA = 30             # faltando menos que isso, a IA responde com o que já tem
 ESPERA = 2             # antes de repetir uma chamada que falhou por um momento
 MAXIMO_TOKENS = 6000   # da resposta, contando o que a IA pensa antes de escrever
+MAXIMO_DA_LEITURA = 8000  # no formato fixo, a IA pode refazer um pedaço, e ele conta: o dobro da maior leitura esperada
 # Quando a trava de segurança de um modelo recusa um pedido, a própria Anthropic tenta em outro modelo dela
 RESERVA = "server-side-fallback-2026-07-01"
 
@@ -45,6 +47,7 @@ CHEIA = "A IA está recebendo pedidos demais agora. Tente de novo em um minuto."
 DEMOROU = "A IA demorou demais para responder. Tente de novo ou faça uma pergunta mais curta."
 RECUSOU = "A IA preferiu não responder a esse pedido. Tente escrever de outro jeito."
 SEM_TEXTO = "A IA terminou sem escrever a resposta. Tente de novo."
+PEDIDO_RECUSADO = "a IA recusou o pedido"  # o `motivo`: não é a chave, o crédito nem a conexão, é o que foi neste pedido
 CORTADA = "\n\n(A resposta ficou longa e parou aqui. Peça para continuar.)"
 PASSAGEIROS = (429, 500, 502, 503, 504, 529)
 
@@ -123,7 +126,7 @@ def _explicar(erro) -> tuple[str, str]:
         return INDISPONIVEL, f"o modelo {config.AGENTE_MODELO} não existe: {detalhe}"
     if codigo in PASSAGEIROS:
         return CHEIA, f"a IA está cheia ou com problema: {detalhe}"
-    return INDISPONIVEL, f"a IA recusou o pedido: {detalhe}"
+    return INDISPONIVEL, f"{PEDIDO_RECUSADO}: {detalhe}"
 
 
 def _chamar(cliente, fim: float, pedido: dict):
@@ -154,6 +157,23 @@ def _texto(resposta) -> str:
         return texto
     aberto = "\n```" if texto.count("```") % 2 else ""  # cortada dentro do texto a copiar: o aviso fica fora dele
     return texto + aberto + CORTADA
+
+
+def ler_em_json(instrucoes: str, pedido: str, esquema: dict, uso: Uso) -> dict:
+    """Uma leitura só, sem consultas: a resposta da IA no formato de `esquema`. SemResposta sem `motivo` = ela respondeu,
+    mas não dá para aproveitar (recusou, foi cortada ou saiu do formato)."""
+    resposta = _chamar(criar_cliente(), time.monotonic() + SEGUNDOS, {
+        "model": config.AGENTE_MODELO, "max_tokens": MAXIMO_DA_LEITURA, "betas": [RESERVA], "fallbacks": "default",
+        "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": esquema}},
+        "system": instrucoes, "messages": [{"role": "user", "content": pedido}]})
+    uso.somar(resposta)
+    if resposta.stop_reason != "end_turn":
+        raise SemResposta(f"A leitura parou no meio ({resposta.stop_reason}).")
+    textos = [b.text for b in resposta.content if b.type == "text"]
+    try:
+        return json.loads(textos[-1])  # se o modelo reserva assumiu no meio, a leitura inteira é a última
+    except (IndexError, ValueError) as erro:
+        raise SemResposta("A IA respondeu fora do formato.") from erro
 
 
 def conversar(consultas: Consultas, sistema: list, mensagens: list, uso: Uso, andamento) -> str:

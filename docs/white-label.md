@@ -124,7 +124,17 @@ das marcas, o Admin Master mexe na configuração da MS (`rotas/empresas_novas._
 
 O SDR Core, o agente do balão (23/12/2026), só usa o valor da própria marca no nome, na saudação, nas perguntas prontas
 e nas instruções (`agente.ajustes_da_marca`, com `config_propria_da_ar`): o que fosse escrito fora das marcas não passa
-para nenhuma. Os limites de perguntas também são de cada marca, mas só o Admin Master muda.
+para nenhuma. Os limites de perguntas e de conversas lidas também são de cada marca, mas só o Admin Master muda.
+
+**O que cada marca aprende** (24/12/2026; `app/aprendizado.py`, `docs/ia-sdr.md`, "O que a marca aprende") é só dela: as
+contas, os aprovados e as notas da equipe têm `tenant_id`, e a rotina diz a marca em toda consulta. A única leitura que passa
+de uma marca para outra é `aprendizado._que_sustentam` (Painel master e relógio), e só olha as marcas que ligaram "Dividir com
+as outras marcas" (`aprendizado_compartilhar`, em `CHAVES_SO_DA_AR`: começa desligado e nunca vem da plataforma). O que o
+Admin Master recomenda fica em `aprendizados_gerais`, da plataforma. Para as outras vai a frase de `aprendizado_contas.geral`,
+sem números e sem a origem; segmento, cadência, toque, teste A/B, preço, notas e o que a marca escreveu nunca vão. Cada
+marca decide se usa. Recomendar uma opção tira a oposta da lista (as duas diriam o contrário uma da outra). A recomendação cai
+quando nenhuma marca que divide a sustenta mais, e as que a usavam sem números próprios param de usar, a não ser que alguém
+delas clique em "Usar mesmo assim". Testes: `testes/test_aprendizado*.py`.
 
 **Leitura e gravação** (`banco.ler_config`/`gravar_config`): numa tela de pessoa de uma AR, as chaves da AR leem e
 gravam o valor dela (os valores próprios da AR são lidos uma vez por sessão, `_valores_da_ar`); o Admin Master muda o
@@ -432,8 +442,8 @@ nelas, quem procura ou cria um registro diz a marca.
   muda só as campanhas em andamento dela (`renovacao.aplicar_envio_oficial`, `aplicar_email_html`,
   `remarcar_feriados(ar=)`); "Aplicar retenção agora" (`leads_servico.aplicar_retencao`), só os leads dela, com o prazo
   dela (0 = sem prazo).
-- Tela que ficou aberta: os formulários das Empresas novas, da Renovação, de Configurações (Geral, Marca, Score, Feriados,
-  Assertiva e a retenção) e de Permissões > Módulos levam a marca em que a tela foi aberta (campo `marca`; 0 = a
+- Tela que ficou aberta: os formulários da Nova campanha, das Empresas novas, da Renovação, de Configurações (Geral, Marca,
+  Score, Feriados, Assertiva e a retenção) e de Permissões > Módulos levam a marca em que a tela foi aberta (campo `marca`; 0 = a
   plataforma). Se mudou (a entrada do Admin Master venceu ou foi trocada em outra aba), nada é feito e a tela avisa
   (`web.aberta_em_outra_marca`). Formulário novo que muda o que é de cada marca: ponha o campo e chame essa função antes
   de tudo.

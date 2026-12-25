@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import autorizacao, cadencias, config, ia, leads_servico, marca, mensagens, util
+from .. import autorizacao, cadencias, config, ia, leads_servico, marca, memoria, mensagens, util
 from ..banco import agora, ler_config, obter_db, sessao
 from ..leads_servico import historico
 from ..modelos import Cadencia, Campanha, Lead, PassoCadencia, Tarefa, Template, Usuario
@@ -203,6 +203,15 @@ def _tarefa(db: Session, tarefa_id: int, usuario: Usuario) -> Tarefa:
     return t
 
 
+def _respondeu_por_fora(db: Session, t: Tarefa) -> bool:
+    """O toque saiu ou foi cancelado com a Agenda aberta, e o lead falou por outro meio: "Respondeu" sem texto vale se ele ainda
+    não tinha respondido ou se há toque para parar. No segundo clique, ou depois de ele recusar, não há o que mudar."""
+    if t.lead is None or t.lead.perdido or t.lead.opt_out:
+        return False
+    return 0 <= t.lead.etapa < 2 or db.execute(select(Tarefa.id).where(
+        Tarefa.lead_id == t.lead_id, Tarefa.status == "pendente", Tarefa.tipo == "prospeccao").limit(1)).first() is not None
+
+
 @rotas.post("/agenda/{tarefa_id:int}/{acao}", dependencies=[Depends(verificar_csrf)])
 def acao_tarefa(request: Request, tarefa_id: int, acao: str, resultado: str = Form(""), data: str = Form(""),
                 hora: str = Form(""), voltar_para: str = Form("/agenda"), usuario: Usuario = Depends(exige("tarefas.editar")),
@@ -213,6 +222,11 @@ def acao_tarefa(request: Request, tarefa_id: int, acao: str, resultado: str = Fo
         voltar_para = "/agenda"
     if voltar_para.startswith("/agenda") and not autorizacao.pode(usuario, "agenda.ver"):
         voltar_para = "/fila"  # Agenda desligada: volta para a Minha fila
+    fechada = t.status not in ("pendente", "rascunho")  # outra pessoa ou a rotina já fechou, com esta tela aberta
+    if fechada and (acao in ("feita", "remarcar", "enviar-whatsapp", "pular")
+                    or acao == "respondeu" and not resultado.strip() and not _respondeu_por_fora(db, t)):
+        avisar(request, "Esta tarefa já tinha sido fechada. Nada mudou.", "alerta")
+        return voltar(voltar_para)
     if acao == "feita":
         t.status, t.concluida_em, t.resultado = "feita", agora(), resultado
         if lead:
@@ -228,7 +242,8 @@ def acao_tarefa(request: Request, tarefa_id: int, acao: str, resultado: str = Fo
             t.parceiro.ultimo_contato = agora()
         avisar(request, "Tarefa concluída.")
     elif acao == "respondeu" and lead:
-        t.status, t.concluida_em, t.resultado = "feita", agora(), "O lead respondeu"
+        if not fechada:  # com a tarefa já fechada, a resposta que a pessoa colou não se perde
+            t.status, t.concluida_em, t.resultado = "feita", agora(), "O lead respondeu"
         if resultado.strip():
             from .. import sdr
 
@@ -267,15 +282,19 @@ def acao_tarefa(request: Request, tarefa_id: int, acao: str, resultado: str = Fo
             t.atrasado_desde = None  # a pessoa escolheu o novo dia: deixa de aparecer como atrasado remarcado
             avisar(request, f"Remarcada para {nova:%d/%m/%Y}.")
     elif acao == "invalido" and lead:
-        t.status, t.concluida_em, t.resultado = "feita", agora(), "Contato inválido"
+        if not fechada:
+            t.status, t.concluida_em, t.resultado = "feita", agora(), "Contato inválido"
         leads_servico.mudar_status(db, lead, "Perdido", usuario, "Contato inválido")
     elif acao == "opt-out" and lead:
-        t.status, t.concluida_em = "cancelada", agora()
+        if not fechada:
+            t.status, t.concluida_em = "cancelada", agora()
         leads_servico.registrar_opt_out(db, lead, usuario, "pedido do contato registrado na agenda")
         avisar(request, "Opt-out registrado.")
     else:
         raise HTTPException(400)
-    if lead:
+    if lead and t.angulo == memoria.RETORNO and acao != "remarcar":
+        memoria.acertar_proximo_contato(db, lead)  # a data que uma pessoa escreveu na ficha fica
+    elif lead:
         cadencias.atualizar_proximo_contato(db, lead)
     db.commit()
     return voltar(voltar_para)

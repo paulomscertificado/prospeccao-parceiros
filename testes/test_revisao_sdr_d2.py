@@ -435,7 +435,7 @@ def test_buscar_agora_nao_trava_as_outras_telas(cliente, monkeypatch):
 def test_buscar_agora_desliga_o_botao_depois_do_clique(cliente):
     pagina = cliente.get("/empresas-novas").text
     assert 'action="/empresas-novas/buscar" data-enviando="Buscando na CNPJá..."' in pagina
-    assert "/static/app.js?v=5" in pagina  # o navegador pega o app.js novo
+    assert "/static/app.js?v=6" in pagina  # o navegador pega o app.js novo
     js = cliente.get("/static/app.js").text
     assert "form.dataset.enviando" in js and "b.disabled = true" in js and "form.dataset.enviado" in js
 

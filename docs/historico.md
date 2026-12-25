@@ -174,3 +174,38 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   até 28/12, e os números ligados voltaram sem QR code novo. O código do WhatsApp Leads não mudou: ele só reiniciou.
   Antes, cópia de segurança na hora e ensaio no próprio servidor, com uma cópia do banco e sem internet: os números das
   duas telas bateram com o banco e com a lista que cada um abre, e as páginas abriram no mesmo tempo da versão de antes.
+- 23 a 25/12/2026, a pedido de `<responsável>` (as especificações "Módulo de inteligência avançada" e "Learning Engine", esta
+  recebida até o segundo dos quatro níveis de memória e completada com o que a primeira já dizia):
+  - memória dos leads (`app/memoria.py`): a IA do SDR Core lê a conversa depois que ela para, com as últimas anotações da
+    ficha, e guarda o que o lead contou, as objeções, o retorno pedido, a próxima ação e uma sugestão de mensagem. Aparece na
+    ficha, nas Conversas, nas Oportunidades, no Dashboard e no balão; nada é enviado sozinho. Limite de 40 leituras por dia e
+    por marca (0 desliga);
+  - aprendizado (`app/aprendizado.py`, `app/aprendizado_contas.py`): uma vez por dia, contas sem IA comparam o que saiu com o
+    que voltou e mostram na Inteligência o que deu mais resultado, com a confiança. Só vale depois de aprovado por uma
+    pessoa, e aí aparece também na tela de cada campanha. No lugar das "Sugestões" de antes, que comparavam porcentagens sem
+    dizer se era sorte;
+  - teste A/B da pergunta final na Nova campanha, "No que deu?" nas Oportunidades (com o filtro "Falta anotar"), retornos
+    combinados e quem escreveu de novo no Dashboard, notas da equipe às respostas do SDR Core e o critério "Comportamento na
+    conversa" na nota do lead;
+  - o que uma marca aprende é dela. O Admin Master só pode recomendar às outras uma frase pronta do sistema, de quem ligou a
+    divisão, sem números nem origem;
+  - nas Conversas, o texto e o arquivo de um contato são só dele: antes, ao abrir outro com a mensagem começada, ela podia sair
+    para o contato errado. Voltam quando a pessoa volta, e dois Enter seguidos não mandam a mensagem duas vezes. Sair da tela
+    com algo escrito pergunta antes, e o clique no aviso do canto abre a conversa sem recarregar;
+  - "Marcar como atendido" e "Descartar" numa tela aberta desde cedo não engolem a mensagem que chegou depois: a tela mostra a
+    nova, e nada muda até clicar de novo;
+  - os botões que mandam WhatsApp na Agenda, na campanha, na ficha do lead e na Minha fila, e o "Registrar resposta", travam no
+    primeiro clique: o segundo mandava ou anotava de novo;
+  - do lead que já conversa com a equipe, a frase automática que se repete igual fica anotada como de robô (`sdr.so_robo`) e
+    não conta como ele escrevendo de novo;
+  - nas regras que leem a resposta sem a IA, "não estamos interessados" e "não me interessa" contavam como interesse e agora
+    ficam para uma pessoa ler; "não tenho interesse, não me liga mais" contava como pedido de ligação e agora é recusa;
+  - o SDR Core lê as 40 respostas mais novas da Base de conhecimento (lia as 40 mais antigas);
+  - a Nova campanha aberta dentro de uma marca e enviada depois que o Admin Master saiu dela não cria nada (nascia na outra);
+  - no ensaio, numa cópia do banco de verdade e sem rede, só um padrão era firme; os outros eram indícios ou nem apareceram,
+    por falta de volume. O que mais falta para o sistema aprender é a equipe anotar no que deu cada atendimento.
+- 24/12/2026, achado nesse ensaio: depois de uma publicação que muda o banco, os dois processos do site preparavam as tabelas
+  ao mesmo tempo e podiam travar um ao outro. Em 2 de 14 partidas ensaiadas o site ficou sem responder até ser ligado de
+  novo, e na maioria as primeiras telas deram erro. Valia também para a versão que já estava no ar. Agora um prepara e o outro
+  espera a vez (`banco._um_processo_por_vez`; `docs/arquitetura.md`, "Conexões com o banco"). A volta para uma versão de antes
+  desse dia prepara o banco com o site parado (`docs/migracao-hostinger.md`, "Voltar").

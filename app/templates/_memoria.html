@@ -1,0 +1,61 @@
+{# A memória do lead (app/memoria.py, `visao`), igual na ficha, nas Oportunidades e nas Conversas. O que a pessoa não pode
+   ver já chega vazio: aqui não há regra de acesso. #}
+
+{% macro interesse(v) %}<span class="selo {{ {'Alto': 'selo-ok', 'Médio': 'selo-alerta'}.get(v.interesse, 'selo-baixo') }}">Interesse {{ v.interesse|lower }}</span>{% endmacro %}
+
+{% macro tags(v) %}{% for tag in v.tags %}<span class="selo {{ 'selo-erro' if tag == 'Urgente' }}">{{ tag }}</span>
+{% endfor %}{% endmacro %}
+
+{% macro selos(v) %}<span class="selo selo-azul" title="Em que ponto a conversa está">{{ v.etapa.nome }}</span>
+{% if v.interesse %}{{ interesse(v) }}{% endif %}
+{{ tags(v) }}{% endmacro %}
+
+{# um dado que ele contou, com a frase dele ao passar o mouse; "×" apaga o que estiver errado #}
+{% macro fato(f, lead, pode_editar, csrf, sem_nome=false) %}<span title="{{ '"' ~ f.frase ~ '" · ' if f.frase }}{{ f.quando|datahora }}">{% if sem_nome %}{{ f.valor }}{% else %}{{ f.nome }}: <b>{{ f.valor }}</b>{% endif %}</span>{% if f.de == 'equipe' %} <span class="suave pequeno">(anotado pela equipe)</span>{% endif %}
+{% if pode_editar %}<form class="inline" method="post" action="/leads/{{ lead.id }}/memoria"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="campo" value="{{ f.campo }}"><input type="hidden" name="valor" value=""><button class="mem-x" title="Está errado: apagar este dado" aria-label="Apagar: {{ f.nome }}">×</button></form>{% endif %}{% endmacro %}
+
+{% macro objecoes(v) %}{% for o in v.objecoes %}<div><b>{{ o.nome }}</b>{% if o.frase %}: "{{ o.frase }}"{% endif %} <span class="suave">· {{ o.situacao }}{% if o.abordagem %} · respondemos com: {{ o.abordagem }}{% endif %}</span></div>{% endfor %}{% endmacro %}
+
+{# A mensagem que a IA sugere. `registra`: "Copiar" e "Abrir no WhatsApp" anotam no histórico do lead (só para quem pode
+   mexer nele); sem isso, só copia. Quem manda é sempre a pessoa. #}
+{% macro sugestao(texto, alvo, lead, registra, rotulo='Mensagem sugerida') %}
+<div class="rotulo">{{ rotulo }}</div>
+<div class="mensagem" id="{{ alvo }}">{{ texto }}</div>
+<div class="grupo-btn" style="margin-top:6px">
+  {% if registra %}<button type="button" class="btn btn-pequeno" data-copiar="1" data-alvo="{{ alvo }}" data-lead="{{ lead.id }}" data-canal="whatsapp">Copiar</button>
+  {% if lead.whatsapp %}<button type="button" class="btn btn-pequeno btn-verde" data-whatsapp="{{ lead.whatsapp|whats }}" data-alvo="{{ alvo }}" data-lead="{{ lead.id }}" data-canal="whatsapp">Abrir no WhatsApp</button>{% endif %}
+  {% else %}<button type="button" class="btn btn-pequeno" data-so-copiar="{{ alvo }}">Copiar</button>{% endif %}
+  <span class="pequeno suave">Confira antes de mandar: nada sai sozinho.</span>
+</div>
+{% endmacro %}
+
+{# O dia marcado: o retorno que o lead pediu, ou a tarefa que a equipe criou #}
+{% macro dia_marcado(r) %}<b>{{ 'Retorno combinado' if r.da_memoria else ('Reunião' if r.tipo == 'reuniao' else 'Follow-up') }}</b> em {{ r.dia|data }}{{ ' às ' ~ r.hora if r.hora }}{% if r.periodo %} <span class="suave">· ele disse "{{ r.periodo }}"</span>{% endif %}{% if r.motivo %} <span class="suave">· {{ r.motivo }}</span>{% endif %}{% endmacro %}
+
+{% macro ja_falei_ou_adiar(tarefa_id, dia, hoje, csrf, voltar) %}
+<form class="inline" method="post" action="/agenda/{{ tarefa_id }}/feita"{% if dia > hoje %} data-confirmar="O dia marcado ({{ dia|data }}) ainda não chegou. Já falou com ele e quer encerrar este dia?"{% endif %}><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar_para" value="{{ voltar }}"><button class="btn btn-pequeno" title="Você já falou com ele: tira da lista e anota no histórico">Já falei</button></form>
+<details class="mem-adiar"><summary class="btn btn-pequeno">Adiar</summary>
+  <form method="post" action="/agenda/{{ tarefa_id }}/remarcar"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar_para" value="{{ voltar }}">
+    <input type="date" name="data" required min="{{ hoje.isoformat() }}" value="{{ (dia if dia > hoje else hoje).isoformat() }}" aria-label="Novo dia"><button class="btn btn-pequeno btn-primario">Mudar o dia</button></form></details>
+{% endmacro %}
+
+{# no que deram as empresas do mesmo segmento nas campanhas de parceria (aprendizado.parecidas): para quem já respondeu, a
+   conta é só entre as que responderam #}
+{% macro parecidas(p, respondeu) %}{% if respondeu and p.responderam[0] %}das {{ p.responderam[0] }} do segmento {{ p.segmento }} que responderam, {{ p.interessadas[0] }} {{ 'mostrou' if p.interessadas[0] == 1 else 'mostraram' }} interesse e {{ p.fecharam[0] }} {{ 'fechou' if p.fecharam[0] == 1 else 'fecharam' }}{% else %}{{ p.responderam[0] }} de {{ p.empresas }} do segmento {{ p.segmento }} responderam ({{ p.responderam[1] }}) e {{ p.fecharam[0] }} {{ 'fechou' if p.fecharam[0] == 1 else 'fecharam' }}{% endif %}, nas campanhas de parceria dos últimos 180 dias.{% endmacro %}
+
+{% macro escondida() %}<p class="pequeno suave" style="margin:6px 0">Parte da conversa passou por um número de WhatsApp que você não abre: o resumo dela não aparece aqui.</p>{% endmacro %}
+
+{# Conversas: a faixa em cima das mensagens #}
+{% macro faixa(lead, v, abre_ficha, pode_escrever) %}
+<details class="mem-faixa"><summary>{{ selos(v) }}{% if v.acao %} <b>{{ v.acao.nome }}:</b> {{ v.acao.texto or v.acao.motivo }}{% endif %} <span class="mem-mais">Ver a memória</span></summary>
+  <div class="mem-faixa-corpo">
+    {% if v.resumo %}<p>{{ v.resumo }}</p>{% elif not v.inteira %}{{ escondida() }}{% elif not v.lida %}<p class="suave">A IA ainda não leu esta conversa.</p>{% endif %}
+    {% if v.acao and v.acao.motivo and v.acao.texto %}<p><b>Por quê:</b> {{ v.acao.motivo }}</p>{% endif %}
+    {% if v.retorno %}<p>📅 {{ dia_marcado(v.retorno) }}</p>{% endif %}
+    {% if v.fatos %}<p><b>Ele já contou:</b> {% for f in v.fatos %}{{ f.nome }}: {{ f.valor }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+    {% if v.objecoes %}{{ objecoes(v) }}{% endif %}
+    {% if abre_ficha %}<p style="margin-top:6px"><a href="/leads/{{ lead.id }}#handoff">Abrir a memória na ficha do lead</a></p>{% endif %}
+  </div></details>
+{% set pronta = v.mensagem or (v.retorno.mensagem if v.retorno and v.acao and v.acao.codigo == 'fazer_followup' else '') %}
+{% if pronta and pode_escrever %}<div class="mem-usar"><span class="suave">Sugestão:</span> <span id="mem-sugestao">{{ pronta }}</span> <button type="button" class="btn btn-pequeno" data-usar="mem-sugestao" title="Põe o texto na caixa de escrever: você confere, muda e envia">Usar</button></div>{% endif %}
+{% endmacro %}

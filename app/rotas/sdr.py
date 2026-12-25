@@ -2,6 +2,7 @@
 Categorias de parceiros, Base de conhecimento e avisos."""
 
 import json
+import logging
 import re
 from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
@@ -11,17 +12,18 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
 
-from .. import (agenda_horarios, autorizacao, cadencias, campanhas, config, hoje as fila_hoje, ia, metricas, sdr,
-               textos_prontos, util, vagas, vagas_email, visual)
-from ..banco import agora, ler_config, obter_db
+from .. import (agenda_horarios, aprendizado, aprendizado_contas, autorizacao, cadencias, campanhas, config, hoje as fila_hoje, ia, marca,
+               memoria, metricas, sdr, textos_prontos, util, vagas, vagas_email, visual)
+from ..banco import agora, gravar_config_da_ar, ler_config, obter_db
 from ..leads_servico import historico, limpar_campos
 from ..modelos import (Cadencia, Campanha, Categoria, Conhecimento, Lead, Mensagem, Notificacao, Oportunidade, Tarefa,
                        Tenant, Usuario)
 from ..seguranca import diferencas, exige, registrar_log, ve_tudo, verificar_csrf
-from ..web import avisar, tela, voltar
+from ..web import aberta_em_outra_marca, avisar, tela, voltar
 from .fila import DIAS_SEMANA
 
 rotas = APIRouter()
+log = logging.getLogger(__name__)
 
 
 def _lead(db: Session, lead_id: int, usuario: Usuario, permissao: str = "leads.editar") -> Lead:
@@ -47,6 +49,8 @@ CANAIS_OP = [("whatsapp", "💬 WhatsApp", ""), ("email", "✉️ E-mail", ""), 
 CLASSES_OP = [("interesse", "Com interesse", "selo-ok"), ("analisar", "Para analisar", "selo-alerta"),
               ("sem_interesse", "Sem interesse", "selo-erro"), ("saiu", "Pediu para sair", "selo-erro"),
               ("robo", "Resposta automática (robô)", "selo-baixo"), ("outras", "Outras", "selo-azul")]
+# Atendidas: no que deu (config.RESULTADOS_ATENDIMENTO); "falta" = ninguém anotou ainda
+RESULTADOS_OP = [("falta", "Falta anotar", "selo-alerta"), *((r, r, "") for r in config.RESULTADOS_ATENDIMENTO)]
 LIMITE_CARTOES = 50    # cartões completos na aba Novas (cada um junta campanha, canal e a conversa)
 LIMITE_LINHAS = 200    # linhas nas outras abas (a página não pode ficar pesada; os filtros acham o resto)
 LIMITE_OLHADOS = 3000  # registros olhados para os filtros e as contagens (os mais recentes)
@@ -113,9 +117,9 @@ def _grupos_por_dia(itens: list[dict], hoje: date) -> list[dict]:
 
 @rotas.get("/oportunidades")
 def oportunidades(request: Request, ver: str = "novas", periodo: str = "tudo", temperatura: str = "", canal: str = "",
-                  classe: str = "", busca: str = "", usuario: Usuario = Depends(exige("oportunidades.ver")),
-                  db: Session = Depends(obter_db)):
-    hoje, momento = date.today(), agora()
+                  classe: str = "", resultado: str = "", busca: str = "",
+                  usuario: Usuario = Depends(exige("oportunidades.ver")), db: Session = Depends(obter_db)):
+    hoje, momento, ate = date.today(), agora(), memoria.ultima_mensagem(db)
     ve_respostas = autorizacao.pode(usuario, "oportunidades.respostas")
     ver = ABAS_ANTIGAS.get(ver, ver)
     if ver not in ABAS_OPORTUNIDADES or (ver == "respostas" and not ve_respostas):
@@ -124,6 +128,7 @@ def oportunidades(request: Request, ver: str = "novas", periodo: str = "tudo", t
     temperatura = temperatura if temperatura in {c for c, *_ in TEMPERATURAS_OP} else ""
     canal = canal if canal in {c for c, *_ in CANAIS_OP} else ""
     classe = classe if classe in {c for c, *_ in CLASSES_OP} else ""
+    resultado = resultado if ver == "atendidas" and resultado in {c for c, *_ in RESULTADOS_OP} else ""
     busca = busca.strip()[:100]
     termo = util.chave_texto(busca)
 
@@ -168,10 +173,10 @@ def oportunidades(request: Request, ver: str = "novas", periodo: str = "tudo", t
         if ve_respostas else 0,
     }
 
-    contexto = {"ver": ver, "periodo": periodo, "temperatura": temperatura, "canal": canal, "classe": classe,
-                "busca": busca, "abas": abas, "resumo": resumo, "ve_tudo": ve_respostas,
+    contexto = {"ate": ate, "ver": ver, "periodo": periodo, "temperatura": temperatura, "canal": canal, "classe": classe,
+                "resultado": resultado, "busca": busca, "abas": abas, "resumo": resumo, "ve_tudo": ve_respostas,
                 "cor_classe": {c: cor for c, _, cor in CLASSES_OP},
-                "filtrando": bool(periodo != "tudo" or temperatura or canal or classe or termo)}
+                "filtrando": bool(periodo != "tudo" or temperatura or canal or classe or resultado or termo)}
     filtros = {"periodo": lambda i: _no_periodo_op(i["quando"], periodo, hoje),
                "canal": lambda i: not canal or i["canal"] == canal}
 
@@ -185,16 +190,19 @@ def oportunidades(request: Request, ver: str = "novas", periodo: str = "tudo", t
         limite = LIMITE_LINHAS
     else:
         linhas = db.execute(visiveis(Oportunidade.id, Oportunidade.temperatura, Oportunidade.canal,
-                                     Oportunidade.criado_em, Oportunidade.assumida_em, Lead.empresa)
+                                     Oportunidade.criado_em, Oportunidade.assumida_em, Oportunidade.motivo, Lead.empresa)
                             .where(Oportunidade.status == STATUS_DA_ABA[ver])
                             .order_by((Oportunidade.criado_em if ver == "novas" else
                                        func.coalesce(Oportunidade.assumida_em, Oportunidade.criado_em)).desc())
                             .limit(LIMITE_OLHADOS)).all()
         # Novas: pela data da resposta. Atendidas e descartadas: pela data em que alguém atendeu ou descartou
-        itens = [{"id": oid, "temperatura": temp, "canal": _canal_op(c), "criado": criado,
+        itens = [{"id": oid, "temperatura": temp, "canal": _canal_op(c), "criado": criado, "resultado": motivo or "falta",
                   "quando": criado if ver == "novas" else (assumida or criado)}
-                 for oid, temp, c, criado, assumida, empresa in linhas if not termo or termo in util.chave_texto(empresa)]
+                 for oid, temp, c, criado, assumida, motivo, empresa in linhas
+                 if not termo or termo in util.chave_texto(empresa)]
         filtros["temperatura"] = lambda i: not temperatura or i["temperatura"] == temperatura
+        if ver == "atendidas":
+            filtros["resultado"] = lambda i: not resultado or i["resultado"] == resultado
         limite = LIMITE_CARTOES if ver == "novas" else LIMITE_LINHAS
         # Em cada dia, as quentes primeiro; depois da mais nova para a mais antiga
         itens.sort(key=lambda i: (i["quando"].date(), ver == "novas" and i["temperatura"] == "quente", i["quando"]),
@@ -208,7 +216,7 @@ def oportunidades(request: Request, ver: str = "novas", periodo: str = "tudo", t
     chips = {"periodo": [(c, nome, quantos("periodo", lambda i, c=c: _no_periodo_op(i["quando"], c, hoje)), "")
                          for c, nome in PERIODOS_OP]}
     for chave, opcoes, escolhida in (("canal", CANAIS_OP, canal), ("temperatura", TEMPERATURAS_OP, temperatura),
-                                     ("classe", CLASSES_OP, classe)):
+                                     ("classe", CLASSES_OP, classe), ("resultado", RESULTADOS_OP, resultado)):
         if chave in filtros:
             chips[chave] = [(c, nome, n, ponto) for c, nome, ponto in opcoes
                             for n in [quantos(chave, lambda i, c=c, k=chave: i[k] == c)]
@@ -250,6 +258,11 @@ def oportunidades(request: Request, ver: str = "novas", periodo: str = "tudo", t
             i["levou"] = _tempo_curto(o.assumida_em - o.criado_em) if o.assumida_em else ""
         # Resumo completo (campanha, dono, canal, o que enviamos) só nos cartões da aba Novas
         contexto["resumos"] = {i["o"].id: sdr.resumo_handoff(db, i["o"].lead) for i in mostrados} if ver == "novas" else {}
+        # o que a IA guardou da conversa inteira (app/memoria.py): a equipe toda vê, como a resposta
+        contexto["memorias"] = memoria.visoes(db, usuario, [i["o"].lead for i in mostrados]) if ver == "novas" else {}
+        contexto["esperam"] = memoria.esperam(db, [i["o"].lead for i in mostrados]) if ver == "atendidas" else {}
+        # o que a marca aprovou sobre responder aos leads (Inteligência, 24/12/2026)
+        contexto["dicas"] = aprendizado.para_as_conversas(db, marca.ar_da_tela(request, usuario)) if ver == "novas" else []
         # A equipe toda vê as respostas, mas a ficha do lead segue o alcance de leads.ver: o nome da empresa só vira
         # link para quem pode abrir a ficha (senão daria "não encontrada")
         contexto["abre_lead"] = {i["o"].lead_id for i in mostrados
@@ -262,7 +275,7 @@ def oportunidades(request: Request, ver: str = "novas", periodo: str = "tudo", t
         db, {m.lead_id for m in mensagens_por_id.values()} if ver == "respostas" else {i["o"].lead_id for i in mostrados})
 
     atuais = {"ver": ver, "periodo": periodo, "temperatura": temperatura, "canal": canal, "classe": classe,
-              "busca": busca}
+              "resultado": resultado, "busca": busca}
 
     def url_op(**mudancas) -> str:
         """Endereço desta tela com os filtros atuais e as mudanças pedidas (valor padrão fica fora do endereço)."""
@@ -292,7 +305,22 @@ def _descartar(db: Session, op: Oportunidade, usuario: Usuario, motivo: str) -> 
         ids.append(o.id)
     op.status, op.responsavel_id, op.assumida_em, op.motivo = "descartada", usuario.id, agora(), motivo
     sdr.avisos_resolvidos(db, ids)
+    memoria.descartaram(db, op, motivo)
     historico(db, op.lead_id, "sistema", f"Oportunidade descartada por {usuario.nome} ({motivo}).", usuario)
+
+
+def _tela_velha(request: Request, db: Session, op: Oportunidade, voltar_para: str, ate: str):
+    """A tela ficou aberta e outra pessoa já tirou a resposta das Novas, ou o lead escreveu depois (`ate`: a última mensagem que
+    a tela mostrava): avisa e não muda nada. None = pode tirar."""
+    if op.status == "nova":
+        if aviso := memoria.escreveu_depois(db, op.lead, ate) if op.lead is not None else "":
+            avisar(request, aviso, "alerta")
+            return voltar(_destino_seguro(voltar_para))
+        return None
+    quem = op.responsavel.nome if op.responsavel else "alguém da equipe"
+    avisar(request, f"{op.lead.empresa if op.lead else 'Lead'}: {quem} já tinha "
+                    f"{'atendido' if op.status == 'assumida' else 'descartado'} esta resposta.", "alerta")
+    return voltar(_destino_seguro(voltar_para))
 
 
 SEM_MOTIVO = "Escolha o motivo do descarte (ele ensina o que ajustar nas campanhas). Nada foi descartado."
@@ -325,13 +353,15 @@ def _ja_renovou(request: Request, db: Session, op: Oportunidade, usuario: Usuari
 
 @rotas.post("/oportunidades/{oid:int}/descartar", dependencies=[Depends(verificar_csrf)])
 def descartar(request: Request, oid: int, voltar_para: str = Form("/oportunidades"), motivo: str = Form(""),
-              usuario: Usuario = Depends(exige("oportunidades.ver")), db: Session = Depends(obter_db)):
+              ate: str = Form(""), usuario: Usuario = Depends(exige("oportunidades.ver")), db: Session = Depends(obter_db)):
     op = db.get(Oportunidade, oid)  # a equipe toda vê e trata as oportunidades da AR (16/11/2026)
     if not op:
         raise HTTPException(404)
     if motivo not in config.MOTIVOS_DESCARTE:
         avisar(request, SEM_MOTIVO, "erro")
         return voltar(_destino_seguro(voltar_para))
+    if velha := _tela_velha(request, db, op, voltar_para, ate):
+        return velha
     _descartar(db, op, usuario, motivo)
     extra = _ja_renovou(request, db, op, usuario) if motivo == config.MOTIVO_JA_RENOVOU else ""
     db.commit()
@@ -340,47 +370,97 @@ def descartar(request: Request, oid: int, voltar_para: str = Form("/oportunidade
     return voltar(_destino_seguro(voltar_para))
 
 
+# o que o resultado não faz sozinho, e onde se faz
+FALTA_FAZER = {"Virou parceiro": " Para criar o parceiro, use \"Converter em parceiro\" na ficha do lead.",
+               "Renovou": " Para parar os avisos, marque o certificado como Renovado na tela Renovação.",
+               "Combinou retorno": " Marque o dia na ficha do lead."}
+
+
+def _falta_fazer(db: Session, op: Oportunidade, usuario: Usuario) -> str:
+    """O próximo passo, na tela que a pessoa abre; se ela não abre, quem faz."""
+    if op.motivo == config.RESULTADO_NAO_QUIS:
+        dele = memoria.esperam(db, [op.lead]).get(op.lead_id)
+        return (" A última mensagem dele ainda espera resposta." if dele and (op.motivo_em is None or dele > op.motivo_em)
+                else "") + (" O dia que ele pediu para chamar continua marcado." if memoria.retorno_marcado(db, op.lead_id)
+                            else "")
+    if op.motivo == "Combinou retorno" and memoria.retorno_marcado(db, op.lead_id):
+        return " O dia que ele pediu já está marcado."
+    if op.motivo == "Renovou" and not autorizacao.pode(usuario, "renovacao.ver"):
+        return " Peça a quem cuida da Renovação para marcar o certificado como Renovado: aí os avisos param."
+    if op.motivo == "Vendeu" and autorizacao.pode(usuario, "vendas.criar"):  # a tela só existe com o módulo ligado
+        return " Para entrar na comissão, lance a venda em Vendas."
+    if op.motivo in ("Virou parceiro", "Combinou retorno") and not autorizacao.pode(usuario, "leads.editar", op.lead):
+        return " Avise o responsável pelo lead: é ele quem " + (
+            "cria o parceiro." if op.motivo == "Virou parceiro" else "marca o dia.")
+    return FALTA_FAZER.get(op.motivo, "")
+
+
+@rotas.post("/oportunidades/{oid:int}/resultado", dependencies=[Depends(verificar_csrf)])
+def resultado_do_atendimento(request: Request, oid: int, resultado: str = Form(""), viu: str = Form(""),
+                             voltar_para: str = Form("/oportunidades?ver=atendidas"),
+                             usuario: Usuario = Depends(exige("oportunidades.ver")), db: Session = Depends(obter_db)):
+    """Aba Atendidas: no que deu a conversa, com um clique. É com isso que o sistema aprende o que funciona."""
+    op = db.get(Oportunidade, oid)
+    if not op or op.lead is None or resultado and resultado not in config.RESULTADOS_ATENDIMENTO:
+        raise HTTPException(404)
+    if op.status != "assumida":
+        avisar(request, "Só dá para anotar o resultado de uma resposta atendida.", "alerta")
+        return voltar(_destino_seguro(voltar_para))
+    sdr.anotar_resultado(db, op, resultado, usuario, viu)
+    registrar_log(db, usuario, "resultado_oportunidade", "oportunidade", op.id,
+                  f"{op.lead.empresa}: {resultado or 'ainda conversando'}", request)
+    db.commit()
+    avisar(request, f"{op.lead.empresa}: anotado como \"{resultado or 'Ainda conversando'}\"."
+                    + _falta_fazer(db, op, usuario))
+    return voltar(_destino_seguro(voltar_para))
+
+
 @rotas.post("/oportunidades/{oid:int}/atendida", dependencies=[Depends(verificar_csrf)])
-def atendida(request: Request, oid: int, voltar_para: str = Form("/oportunidades"),
-             usuario: Usuario = Depends(exige("oportunidades.ver")), db: Session = Depends(obter_db)):
+def atendida(request: Request, oid: int, voltar_para: str = Form("/oportunidades"), resultado: str = Form(""),
+             ate: str = Form(""), usuario: Usuario = Depends(exige("oportunidades.ver")), db: Session = Depends(obter_db)):
     """Botão "Marcar como atendido": qualquer pessoa da equipe tira a resposta das Novas, sem virar dona do lead
-    (pedido da Maria em 16/11/2026)."""
+    (pedido da Maria em 16/11/2026). `resultado`: no que deu, se a pessoa já souber."""
     op = db.get(Oportunidade, oid)
     if not op or op.lead is None:
         raise HTTPException(404)
     empresa = op.lead.empresa
-    if op.status != "nova":
-        quem = op.responsavel.nome if op.responsavel else "alguém da equipe"
-        avisar(request, f"{empresa}: {quem} já tinha {'atendido' if op.status == 'assumida' else 'descartado'} "
-                        "esta resposta.", "alerta")
-        return voltar(_destino_seguro(voltar_para))
+    if velha := _tela_velha(request, db, op, voltar_para, ate):
+        return velha
     sdr.marcar_atendida(db, op.lead, usuario)
+    if resultado in config.RESULTADOS_ATENDIMENTO:
+        sdr.anotar_resultado(db, op, resultado, usuario)
     registrar_log(db, usuario, "atendeu_oportunidade", "oportunidade", op.id, empresa, request)
     db.commit()
-    avisar(request, f"{empresa}: marcada como atendida por você (está na aba Atendidas). A automação deste lead parou.")
+    avisar(request, f"{empresa}: marcada como atendida por você (está na aba Atendidas). A automação deste lead parou."
+                    + (f" Resultado anotado: {op.motivo}." if op.motivo else "") + _falta_fazer(db, op, usuario))
     return voltar(_destino_seguro(voltar_para))
 
 
 @rotas.post("/oportunidades/descartar-varias", dependencies=[Depends(verificar_csrf)])
 def descartar_varias(request: Request, ids: str = Form(""), voltar_para: str = Form("/oportunidades"),
-                     motivo: str = Form(""), usuario: Usuario = Depends(exige("oportunidades.ver")),
-                     db: Session = Depends(obter_db)):
+                     motivo: str = Form(""), ate: str = Form(""),
+                     usuario: Usuario = Depends(exige("oportunidades.ver")), db: Session = Depends(obter_db)):
     """Botão "Descartar as N mostradas" (aba Novas, só com algum filtro escolhido), com um motivo para todas."""
     if motivo not in config.MOTIVOS_DESCARTE:
         avisar(request, SEM_MOTIVO, "erro")
         return voltar(_destino_seguro(voltar_para))
     escolhidas = [i for i in (util.para_int(x) for x in ids.split(",")) if i][:LIMITE_CARTOES]
-    total = 0
+    total = escreveram = 0
     for op in db.execute(select(Oportunidade).where(Oportunidade.id.in_(escolhidas))).scalars().all() if escolhidas else []:
-        if op.status == "nova":
+        if op.status == "nova" and op.lead is not None and memoria.escreveu_depois(db, op.lead, ate):
+            escreveram += 1
+        elif op.status == "nova":
             _descartar(db, op, usuario, motivo)
             total += 1
+    ficou = (f" {escreveram} {'continua' if escreveram == 1 else 'continuam'} em Novas: o lead escreveu depois que esta tela "
+             "abriu.") if escreveram else ""
     if total:
         registrar_log(db, usuario, "descartou_oportunidades", "oportunidade", None,
                       f"{total} oportunidades descartadas de uma vez", request)
-        avisar(request, f"{total} oportunidade(s) descartada(s). Estão na aba Descartadas, se precisar voltar com alguma.")
+        avisar(request, f"{total} oportunidade(s) descartada(s). Estão na aba Descartadas, se precisar voltar com alguma."
+                        + ficou)
     else:
-        avisar(request, "Nenhuma oportunidade para descartar (já foram atendidas ou descartadas).", "alerta")
+        avisar(request, ficou.strip() or "Nenhuma oportunidade para descartar (já foram atendidas ou descartadas).", "alerta")
     db.commit()
     return voltar(_destino_seguro(voltar_para))
 
@@ -396,6 +476,7 @@ def reabrir(request: Request, oid: int, voltar_para: str = Form("/oportunidades?
         avisar(request, "Só dá para voltar com uma oportunidade descartada.", "alerta")
     else:
         renovou = op.motivo == config.MOTIVO_JA_RENOVOU
+        memoria.desfizeram(db, op)
         op.status, op.responsavel_id, op.assumida_em, op.motivo = "nova", None, None, ""
         historico(db, op.lead_id, "sistema", f"Oportunidade voltou para Novas ({usuario.nome} desfez o descarte).",
                   usuario)
@@ -605,8 +686,9 @@ def _contexto_da_tela_nova(db: Session, usuario: Usuario, dono: Usuario, base: s
     lista = _cadencias_da_ia(db, dono, corrigindo)
     prontas = [c for c in lista if textos_prontos.e_de_textos_prontos(c)]  # ritmo humanizado (15/12/2026)
     ar = cadencias.marca_da_campanha(db, dono, corrigindo)
+    aprendeu = aprendizado.para_a_campanha(db, ar)  # o que alguém aprovou na Inteligência (23/12/2026)
     return {
-        "entendido": entendido, "base": base, "bases": bases_importadas.opcoes(db),
+        "aprendeu": aprendeu, "entendido": entendido, "base": base, "bases": bases_importadas.opcoes(db),
         "contagem": bases_importadas.contar(db, base, uf, "" if cidade == TODAS_AS_CIDADES else cidade),
         "numeros_admin": _numeros_para_admin(db, usuario, dono, ar),
         "ultima_cidade": ultima.cidade if ultima else "", "ultima_uf": ultima.estado if ultima else "",
@@ -619,7 +701,7 @@ def _contexto_da_tela_nova(db: Session, usuario: Usuario, dono: Usuario, base: s
         "whatsapp_sozinho_padrao": ler_config(db, "whatsapp_sozinho_padrao") != "0",
         "vagas": vagas.para_tela(db, dono, ar=ar),  # as vagas de WhatsApp do número de quem é a campanha (23/11/2026)
         "vagas_email": vagas_email.para_tela(db, dono, ar=ar),  # e as de e-mail da marca, com a conta dele (25/11/2026)
-        "corrigir": None, "cta_marcada": "", "cta_livre": "", "trocar_dono": "",
+        "corrigir": None, "trocar_dono": "", **_cta_da_tela(aprendeu["pergunta"]), **_cta_da_tela("", "cta_b"),
         "dono_id": dono.id, "dono_nome": dono.nome if dono.id != usuario.id else "",
         # as mesmas regras de sdr.pergunta_segura (porcentagem pode desde 14/12/2026), para a tela avisar antes de
         # enviar (sem perder o que foi preenchido)
@@ -670,12 +752,24 @@ def nova_campanha(request: Request, pedido: str = "", base: str = "", dono: str 
         "trocar_dono": trocar})
 
 
-def _cta_da_tela(cta: str) -> dict:
-    """Que opção da "Pergunta final" vem marcada na tela (e o texto da "Escrever a minha")."""
+def _cta_da_tela(cta: str | None, campo: str = "cta") -> dict:
+    """Que opção da "Pergunta final" vem marcada na tela (e o texto da "Escrever a minha"). `campo` "cta_b" = a segunda, do
+    teste A/B."""
     cta = (cta or "").strip()
     if not cta or cta == config.CTA_VARIAR or cta in config.CTAS:
-        return {"cta_marcada": cta, "cta_livre": ""}
-    return {"cta_marcada": "__minha__", "cta_livre": cta}
+        return {f"{campo}_marcada": cta, f"{campo}_livre": ""}
+    return {f"{campo}_marcada": "__minha__", f"{campo}_livre": cta}
+
+
+def _cta_do_formulario(form, campo: str = "cta") -> str:
+    """A pergunta final escolhida: a opção marcada ou a que a pessoa escreveu. A caixa manda cada quebra de linha como
+    \\r\\n (2 caracteres, e a tela conta 1): sem trocar por \\n, um texto no limite e com várias linhas perdia o fim no
+    corte de CTA_MAXIMO (07/12/2026)."""
+    escolha = str(form.get(campo) or "")
+    livre = str(form.get(f"{campo}_livre") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if escolha in ("", "__minha__") and livre:
+        return livre
+    return "" if escolha == "__minha__" else escolha.strip()
 
 
 @rotas.get("/campanhas/{cid:int}/corrigir")
@@ -704,7 +798,7 @@ def corrigir_campanha(request: Request, cid: int, dono: str = "", usuario: Usuar
     return tela(request, "campanha_nova.html", {
         **_contexto_da_tela_nova(db, usuario, pessoa, base, entendido, None, camp, corrigindo=camp),
         "pedido": camp.pedido or "", "trocar_dono": f"/campanhas/{cid}/corrigir" if pessoa.id != antigo.id else "",
-        **_cta_da_tela(camp.cta),
+        **_cta_da_tela(camp.cta), **_cta_da_tela(camp.cta_b, "cta_b"),
         "corrigir": {"id": camp.id, "nome": camp.nome, "erro": camp.erro or camp.etapa, "tom": camp.tom,
                      "cadencia_id": camp.cadencia_id, "canais": [c for c in (camp.canais or "").split(",") if c],
                      "inicio": max(camp.inicio or hoje_, hoje_), "conexao_id": camp.conexao_id or "",
@@ -739,6 +833,8 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         if not campanhas.pode_corrigir(corrigida):  # outra aba já mandou montar de novo, por exemplo
             avisar(request, "Esta campanha não está mais com erro: confira a situação dela aqui.", "alerta")
             return voltar(f"/campanhas/{corrigida.id}")
+    elif aberta_em_outra_marca(request, db, form.get("marca"), marca.ar_da_tela(request, usuario), nada="Nada foi criado"):
+        return voltar("/campanhas/nova")
     endereco = f"/campanhas/{corrigida.id}/corrigir" if corrigida else "/campanhas/nova"
     pedido = "" if corrigida else util.chave_texto(str(form.get("pedido", "")))[:200]
     quem = (db.get(Usuario, corrigida.usuario_id) if corrigida and corrigida.usuario_id else None) or usuario
@@ -763,13 +859,15 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         avisar(request, "Escolha de novo o ritmo dos contatos (cadência).", "erro")
         return voltar(de_volta)
     prontos = textos_prontos.e_de_textos_prontos(escolhida)  # ritmo humanizado: textos prontos, sem a pergunta final
-    # a caixa manda cada quebra de linha como \r\n (2 caracteres, e a tela conta 1): sem trocar por \n, um texto no
-    # limite e com várias linhas perdia o fim no corte de CTA_MAXIMO (07/12/2026)
-    escolha_cta = str(form.get("cta") or "")
-    cta_livre = str(form.get("cta_livre") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
-    cta = cta_livre if escolha_cta in ("", "__minha__") and cta_livre else ("" if escolha_cta == "__minha__" else escolha_cta)
-    cta = "" if prontos else cta.strip()  # o 1º texto pronto já termina na pergunta dele
-    if cta and cta != config.CTA_VARIAR and not sdr.pergunta_segura(cta):  # porcentagem pode (14/12/2026)
+    cta = "" if prontos else _cta_do_formulario(form)  # o 1º texto pronto já termina na pergunta dele
+    teste = bool(form.get("teste_ab")) and not prontos  # teste A/B: a segunda pergunta vai para metade das empresas
+    cta_b = _cta_do_formulario(form, "cta_b") if teste else ""
+    if teste and (cta in ("", config.CTA_VARIAR) or cta_b in ("", config.CTA_VARIAR)
+                  or " ".join(cta.split()) == " ".join(cta_b.split())):
+        avisar(request, "Para o teste A/B, escolha duas perguntas finais diferentes. A primeira não pode ser a "
+                        "\"Automática\" nem a \"Variar\".", "erro")
+        return voltar(de_volta)
+    if any(p and p != config.CTA_VARIAR and not sdr.pergunta_segura(p) for p in (cta, cta_b)):  # porcentagem pode (14/12/2026)
         avisar(request, "A pergunta final não pode ter valores em R$, desconto, exclusividade, contrato nem frase "
                         "de propaganda. Escreva de outro jeito.", "erro")
         return voltar(de_volta)
@@ -788,7 +886,7 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         "quantidade": max(1, min(util.para_int(form.get("quantidade")) or util.para_int(form.get("quantidade_outra")) or 20, 500)),
         "canais": ",".join(canais), "objetivo": str(form.get("objetivo") or "Encontrar parceiros")[:200],
         "tom": str(form.get("tom")) if str(form.get("tom")) in config.TONS else "consultivo",
-        "cta": cta[:config.CTA_MAXIMO], "cadencia_id": cadencia_id,
+        "cta": cta[:config.CTA_MAXIMO], "cta_b": cta_b[:config.CTA_MAXIMO] or None, "cadencia_id": cadencia_id,
         # só um número do dono (regra de 13/11/2026), da marca da campanha
         "conexao_id": _numero_escolhido(db, usuario, form, dono, ar),
         "inicio": util.para_data(form.get("inicio")) or date.today(),
@@ -909,6 +1007,7 @@ def ver_campanha(request: Request, cid: int, usuario: Usuario = Depends(exige("c
     pode_gerenciar = autorizacao.pode(usuario, "campanhas.gerenciar", camp)
     passar_para = _pessoas_para_passar(db, camp) if pode_gerenciar else []
     resumo = campanhas.resumo_aprovacao(db, camp)
+    sozinha = _o_que_ja_mostrou(db, camp)
     return tela(request, "campanha.html", {
         "nome_base": bases_importadas.nome(db, camp.base or "receita"),
         # área de mensagens: se o e-mail de cada toque vai em texto ou em HTML, com a prévia (23/11/2026)
@@ -935,7 +1034,8 @@ def ver_campanha(request: Request, cid: int, usuario: Usuario = Depends(exige("c
         "pode_corrigir": (pode_gerenciar and campanhas.pode_corrigir(camp)
                           and autorizacao.pode(usuario, "campanhas.criar")),
         "dono": db.get(Usuario, camp.usuario_id) if camp.usuario_id else None,
-        "c": camp, "resumo": resumo, "nomes_categorias": nomes,
+        "c": camp, "resumo": resumo, "nomes_categorias": nomes, "sozinha": sozinha,
+        "teste_ab": sozinha["teste"] if sozinha else aprendizado_contas.resultado_do_teste([], camp),
         "rodando": camp.status == "gerando", "pode_aprovar": pode_gerenciar,
         "aprovador": db.get(Usuario, camp.aprovado_por_id) if camp.aprovado_por_id else None,
         "caminho": area[0] if area else request.url.path,
@@ -1097,8 +1197,8 @@ def _acao_campanha(request: Request, cid: int, acao: str, usuario: Usuario, db: 
             # a marca do texto é a de quem era responsável pelo lead na montagem: o do toque, o vendedor do lead ou o dono
             ids = {camp.usuario_id, t.usuario_id, t.lead.vendedor_id if t.lead else None} - {None}
             pessoas = [p for p in (db.get(Usuario, i) for i in ids) if p]
-            perguntas = sdr.perguntas_do_toque(camp.cta, pessoas, t.mensagem, t.mensagem_whatsapp, t.mensagem_email,
-                                               ar=camp.tenant_id)
+            perguntas = tuple(p for cta in (camp.cta, camp.cta_b or "") for p in sdr.perguntas_do_toque(
+                cta, pessoas, t.mensagem, t.mensagem_whatsapp, t.mensagem_email, ar=camp.tenant_id))
             # o texto pronto do ritmo humanizado (15/12/2026) é da equipe e tem a comissão de 30%: só sem spam
             regra = (sdr.texto_sem_spam if camp.tipo in ("empresas_novas", "renovacao") or textos_prontos.do_ritmo(t)
                      else lambda texto: sdr.texto_seguro(texto, perguntas))
@@ -1276,15 +1376,95 @@ def _acao_campanha(request: Request, cid: int, acao: str, usuario: Usuario, db: 
 
 # ---------------------------------------------------------------- Inteligência de Prospecção
 
+DOS_APRENDIZADOS = "/inteligencia#sugestoes"
+
+
+def _o_que_ja_mostrou(db: Session, camp: Campanha) -> dict:
+    """A memória da campanha (24/12/2026): o funil dela, os horários, os segmentos e o teste A/B. Um erro nas contas não
+    impede de abrir a campanha."""
+    if camp.status not in ("ativa", "pausada", "concluida", "cancelada"):
+        return {}
+    try:
+        with db.begin_nested():
+            return aprendizado_contas.da_campanha(db, camp)
+    except Exception:  # noqa: BLE001
+        log.exception("As contas da campanha %s", camp.id)
+        return {}
+
+
 @rotas.get("/inteligencia")
 def inteligencia(request: Request, periodo: str = "90d", uf: str = "", cidade: str = "",
                  usuario: Usuario = Depends(exige("inteligencia.ver")), db: Session = Depends(obter_db)):
     p = metricas.periodo(periodo)
+    ar = marca.ar_da_tela(request, usuario)
+    # os números são de uma marca só: fora das marcas, o Admin Master não vê nenhum
+    aprendizados = aprendizado.para_a_tela(db, ar) if ar else None
+    if aprendizados:  # "Ver a campanha" só para quem abre a campanha
+        ids = {a["campanha_id"] for g in ("novos", "indicios", "aprovados", "recusados") for a in aprendizados[g]} - {None}
+        aprendizados["abre_campanha"] = autorizacao.ids_que_pode(usuario, "campanhas.ver", db.execute(
+            select(Campanha).where(Campanha.id.in_(ids))).scalars().all()) if ids else set()
     return tela(request, "inteligencia.html", {
+        "aprendizados": aprendizados, "ar_da_tela": ar or 0,
         "p": p, "periodo": periodo, "uf": uf, "cidade": cidade, **metricas.inteligencia(db, usuario, p),
         "oportunidades": metricas.oportunidades_de_parceria(db, uf, cidade),
         "ia_ligada": ia.disponivel(), "sugestoes_ia": request.session.pop("sugestoes_categorias", None),
     })
+
+
+@rotas.post("/inteligencia/aprendizados/{aid:int}/{situacao}", dependencies=[Depends(verificar_csrf)])
+def decidir_aprendizado(request: Request, aid: int, situacao: str, da_tela: str = Form("?", alias="marca"),
+                        usuario: Usuario = Depends(exige("inteligencia.aprovar")), db: Session = Depends(obter_db)):
+    """Aprovar, recusar ou voltar atrás: só o aprovado vale para o SDR Core da marca, as conversas e a Nova campanha."""
+    ar = marca.ar_da_tela(request, usuario)
+    if aberta_em_outra_marca(request, db, da_tela, ar):
+        return voltar(DOS_APRENDIZADOS)
+    feito = aprendizado.decidir(db, usuario, ar, aid, {"aprovar": aprendizado.APROVADO, "recusar": aprendizado.RECUSADO}.get(
+        situacao, "")) if ar else None
+    return _decidiu(request, db, usuario, feito, "Este aprendizado não existe mais: os números mudaram. Confira a lista de hoje.")
+
+
+def _decidiu(request: Request, db: Session, usuario: Usuario, feito: tuple | None, sumiu: str):
+    if feito is None:
+        avisar(request, sumiu, "alerta")
+        return voltar(DOS_APRENDIZADOS)
+    a, trocado = feito
+    aprovou = a.status == aprendizado.APROVADO
+    registrar_log(db, usuario, "aprovou_aprendizado" if aprovou else "recusou_aprendizado", "aprendizado", a.id, a.titulo,
+                  request)
+    db.commit()
+    avisar(request, " ".join(x for x in ("Aprovado.", aprendizado.efeito(a.chave),
+                                         f'Ele entra no lugar de "{trocado}".' if trocado else "") if x) if aprovou
+           else "Certo: não vale para o agente, as conversas nem as campanhas. Está em Recusados, se mudar de ideia.")
+    return voltar(DOS_APRENDIZADOS)
+
+
+@rotas.post("/inteligencia/recomendacoes", dependencies=[Depends(verificar_csrf)])
+def decidir_recomendacao(request: Request, chave: str = Form(...), sim: str = Form(...), da_tela: str = Form("?", alias="marca"),
+                         usuario: Usuario = Depends(exige("inteligencia.aprovar")), db: Session = Depends(obter_db)):
+    """O que o sistema recomenda a todas as marcas só vale nesta depois que alguém dela aceita (24/12/2026)."""
+    ar = marca.ar_da_tela(request, usuario)
+    if aberta_em_outra_marca(request, db, da_tela, ar):
+        return voltar(DOS_APRENDIZADOS)
+    feito = aprendizado.decidir_recomendacao(db, usuario, ar, chave, sim == "1") if ar else None
+    return _decidiu(request, db, usuario, feito, "Esta recomendação não vale mais.")
+
+
+@rotas.post("/inteligencia/compartilhar", dependencies=[Depends(verificar_csrf)])
+def compartilhar_aprendizados(request: Request, sim: str = Form(...), da_tela: str = Form("?", alias="marca"),
+                              usuario: Usuario = Depends(exige("configuracoes.alterar")), db: Session = Depends(obter_db)):
+    """Deixar (ou não) o Admin Master recomendar às outras marcas o que esta aprendeu: só a frase pronta do sistema, sem os
+    números e sem dizer de quem veio. Começa desligado."""
+    ar, ligar = marca.ar_da_tela(request, usuario), sim == "1"
+    if aberta_em_outra_marca(request, db, da_tela, ar) or not ar:
+        return voltar(DOS_APRENDIZADOS)
+    gravar_config_da_ar(db, ar, aprendizado.COMPARTILHAR, "1" if ligar else "0")
+    db.flush()
+    aprendizado.conferir_recomendacoes(db)  # desligou: o que só esta marca sustentava deixa de ser recomendado
+    registrar_log(db, usuario, "aprendizados_no_sistema", "tenant", ar, "ligou" if ligar else "desligou", request)
+    db.commit()
+    avisar(request, "Ligado: o que for aprovado aqui pode virar recomendação para as outras marcas, sem os números e sem dizer "
+                    "de quem veio." if ligar else "Desligado: o que esta marca aprende fica só com ela.")
+    return voltar(DOS_APRENDIZADOS)
 
 
 ESQUEMA_CATEGORIAS = {

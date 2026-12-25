@@ -82,6 +82,16 @@ def test_regras_de_categoria():
     ("SAIR", "OPT-OUT"),
     ("Manda por e-mail que eu vejo", "PEDIU PARA ENVIAR E-MAIL"),
     ("assim que der eu vejo", "RESPOSTA INDEFINIDA"),  # "sim" dentro de "assim" não conta
+    # 23/12/2026: quem pede para falar em outra época não recusou. Quem entende a data é a IA; sem ela, uma pessoa lê
+    ("Agora não consigo, me chama mês que vem", "OBJEÇÃO"),
+    ("Me procura em março, por favor", "RESPOSTA INDEFINIDA"),
+    ("Não precisamos agora, em março me chama", "RESPOSTA INDEFINIDA"),
+    ("Não me liga mais", "RESPOSTA INDEFINIDA"),
+    ("Me liga amanhã de manhã", "QUER LIGAÇÃO"),
+    ("me liga depois do almoço", "QUER LIGAÇÃO"),
+    ("Quanto custa? Me chama mês que vem", "QUER PREÇO"),
+    ("Não me mande mais nada, me chama em março", "OPT-OUT"),
+    ("Estamos procurando certificado para março", "RESPOSTA INDEFINIDA"),
 ])
 def test_classificacao_de_respostas_por_regras(texto, classe):
     assert sdr.classificar_por_regras(texto)["classe"] == classe

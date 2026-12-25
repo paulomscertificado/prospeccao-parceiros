@@ -6,6 +6,8 @@ E só entram tantos pedidos quantas são as conexões das telas (banco._vez_do_p
 import threading
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from types import SimpleNamespace
 from weakref import WeakKeyDictionary
 
 import anyio
@@ -88,3 +90,55 @@ def test_mais_pedidos_que_linhas_de_execucao(cliente, monkeypatch):
         cliente.portal.call(linhas, antes)
         banco.motor_das_telas.dispose()
     assert respostas == [200] * 12
+
+
+# ---------------------------------------------------------------- o preparo do banco depois de uma publicação
+@pytest.fixture()
+def publicacao(monkeypatch):
+    """O site acabou de ligar numa versão nova. Devolve o que foi feito no banco."""
+    feito, versao = [], "versao-de-teste"
+    monkeypatch.setattr(banco, "_banco_pronto", False)
+    monkeypatch.setattr(banco, "_versao_do_esquema", lambda: versao)
+    monkeypatch.setattr(banco, "criar_tabelas", lambda: feito.append("tabelas"))
+    monkeypatch.setattr(banco, "proteger_tabelas", lambda: feito.append("proteção"))
+    with banco.sessao() as db:
+        antes = banco.ler_config(db, "versao_esquema")
+    yield SimpleNamespace(feito=feito, versao=versao)
+    with banco.sessao() as db:
+        banco.gravar_config(db, "versao_esquema", antes)
+
+
+def test_o_banco_e_preparado_uma_vez_por_versao(publicacao, monkeypatch):
+    banco.preparar_banco_na_nuvem()
+    assert publicacao.feito == ["tabelas", "proteção"]
+    monkeypatch.setattr(banco, "_banco_pronto", False)  # outro processo, ou o mesmo ligado de novo
+    banco.preparar_banco_na_nuvem()
+    assert publicacao.feito == ["tabelas", "proteção"]
+
+
+def test_quem_esperou_a_vez_nao_prepara_o_banco_de_novo(publicacao, monkeypatch):
+    """Os dois processos chegam juntos. Se o segundo mexesse nas tabelas com o primeiro já atendendo, as telas e ele ficariam
+    esperando um pelo outro para sempre (24/12/2026)."""
+    @contextmanager
+    def depois_do_outro():
+        with banco.sessao() as db:
+            banco.gravar_config(db, "versao_esquema", publicacao.versao)
+        yield
+
+    monkeypatch.setattr(banco, "_um_processo_por_vez", depois_do_outro)
+    banco.preparar_banco_na_nuvem()
+    assert publicacao.feito == [] and banco._banco_pronto
+
+
+def test_no_servidor_a_vez_dura_o_preparo_inteiro(monkeypatch):
+    passos = []
+
+    @contextmanager
+    def transacao():
+        yield SimpleNamespace(exec_driver_sql=passos.append)
+        passos.append("solta")
+
+    monkeypatch.setattr(banco, "motor", SimpleNamespace(dialect=SimpleNamespace(name="postgresql"), begin=transacao))
+    with banco._um_processo_por_vez():
+        passos.append("prepara")
+    assert passos == ["SELECT pg_advisory_xact_lock(724504)", "prepara", "solta"]

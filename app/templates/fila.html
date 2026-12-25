@@ -167,7 +167,7 @@
       <button type="button" class="selo selo-botao {{ 'selo-azul' if c == m.canal else '' }}" onclick="document.getElementById('hist-{{ m.id }}-{{ c }}').showModal()"
               title="Ver, editar e reenviar a mensagem de {{ CANAIS.get(c) }}">{{ '✉️ E-mail' if c == 'email' else '💬 WhatsApp' }}</button>
       <dialog class="popup-msg" id="hist-{{ m.id }}-{{ c }}">
-        <form method="post" action="/fila/enviar/{{ t.id }}">
+        <form method="post" action="/fila/enviar/{{ t.id }}" data-enviando="Enviando…">
           <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="canal" value="{{ c }}">
           <input type="hidden" name="voltar_para" value="/fila{{ '?' ~ request.url.query if request.url.query }}">
           <h3>{{ '✉️ E-mail' if c == 'email' else '💬 WhatsApp' }} · {{ l.empresa if l else '' }}</h3>

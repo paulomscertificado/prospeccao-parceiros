@@ -1,0 +1,91 @@
+{# O que os resultados da marca mostram (app/aprendizado.py; pedidos da Maria em 23 e 24/12/2026): nada muda sozinho, só o
+   que for aprovado aqui vale para o agente do balão e as conversas, e aparece na tela de cada campanha. #}
+{% macro botao(caminho, texto, classe='', campos={}) %}<form class="inline" method="post" action="/inteligencia/{{ caminho }}" data-enviando="Salvando…"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ ar_da_tela }}">{% for nome, valor in campos.items() %}<input type="hidden" name="{{ nome }}" value="{{ valor }}">{% endfor %}<button class="btn btn-pequeno {{ classe }}">{{ texto }}</button></form>{% endmacro %}
+{% macro decidir(a, situacao, texto, classe='') %}{{ botao('aprendizados/' ~ a.id ~ '/' ~ situacao, texto, classe) }}{% endmacro %}
+{% macro cartao_do(a, classe='') %}<div class="aprendizado {{ classe }}">
+  <div class="aprendizado-topo"><b>{{ a.titulo }}</b>
+    {% if a.do_sistema %}<span class="selo selo-azul">recomendação do sistema</span>{% endif %}
+    {% if classe == 'em-uso' and not a.vale %}<span class="selo selo-alerta">fora de uso</span>{% endif %}</div>
+  {% if a.confianca %}<div class="pequeno aprendizado-medida"><span class="selo {{ 'selo-ok' if a.firme }}" title="A chance de essa diferença não ser só sorte, já descontadas as outras comparações">{{ 'Provável' if a.firme else 'Sem diferença hoje' if a.sumiu else 'Pode ser sorte' }} · confiança {{ a.confianca }}%</span> {{ a.casos }} {{ a.unidade }}{% if a.taxa %} comparadas · {{ a.taxa }}{% endif %} · conferido em {{ a.conferido|data }}</div>{% endif %}
+  {% if a.texto %}<div class="pequeno">{{ a.texto }}{% if a.campanha_id in x.abre_campanha %} <a href="/campanhas/{{ a.campanha_id }}#teste-ab">Ver a campanha</a>{% endif %}</div>{% endif %}
+  {% if a.alerta %}<div class="pequeno aprendizado-alerta">⚠️ {{ a.alerta }}</div>{% endif %}
+  {% if a.sugestao and a.sugestao != a.titulo %}<div class="pequeno"><b>Sugestão:</b> {{ a.sugestao }}</div>{% endif %}
+  {% if a.funil %}<details class="pequeno"><summary>Até onde cada lado foi</summary>
+    <div class="tabela-rolagem"><table><tr><th></th><th class="num">Empresas</th><th class="num">Responderam bem</th><th class="num">Há mais de 30 dias</th><th class="num">Com interesse</th><th class="num">Qualificadas</th><th class="num">Fecharam</th></tr>
+    {% for g in a.funil %}<tr><td>{{ g.nome }}</td><td class="num">{{ g.empresas }}</td><td class="num">{{ g.boas }}</td><td class="num">{{ g.maduras }}</td><td class="num">{{ g.interessadas }}</td><td class="num">{{ g.qualificadas }}</td><td class="num">{{ g.fechadas }}</td></tr>{% endfor %}</table></div>
+    <p class="suave" style="margin:4px 0 0">Interesse e venda só dá para ver depois de 30 dias: as três últimas colunas são das empresas que já chegaram lá.</p></details>{% endif %}
+  {% if a.aviso %}<div class="pequeno aprendizado-alerta">{{ '⚠️ ' if classe != 'em-uso' }}{{ a.aviso }}</div>{% endif %}
+  {% if a.medida %}<div class="pequeno"><b>Desde a aprovação:</b> {{ a.medida }}</div>{% endif %}
+  {% if a.por %}<div class="pequeno suave">{{ 'Aprovado' if classe == 'em-uso' else 'Recusado' }} por {{ a.por }} em {{ a.em|data }}</div>{% endif %}
+  {{ caller() }}
+</div>{% endmacro %}
+{% macro no_fim(n) %}{% if n[2] %} (qualificados: {{ n[2] }}; fecharam: {{ n[3] }}){% endif %}{% endmacro %}
+{% macro etapa(e) %}<td class="num">{{ e[0] }} <span class="suave">({{ e[1] }})</span></td>{% endmacro %}
+{% set x = aprendizados %}{% set c = x.contas %}{% set decide = pode('inteligencia.aprovar') %}
+<p class="suave" style="margin-top:0">Todo dia o sistema compara o que saiu com o que voltou nos últimos 180 dias: campanhas, horários, cadências, objeções e as respostas da equipe. <b>Nada muda sozinho:</b> só o que for aprovado aqui vale para o agente do balão e as conversas, e aparece na tela de cada campanha.</p>
+{% if c and c.falhas %}<div class="aviso aviso-alerta">Hoje não deu para conferir: {{ c.falhas|join(', ') }}. O que é dessa parte continua com os números do último dia que deu certo, e o sistema tenta de novo na próxima hora.</div>{% endif %}
+
+<h3>💡 Para decidir {% if x.novos or x.recomendacoes %}<span class="selo selo-azul">{{ x.novos|length + x.recomendacoes|length }}</span>{% endif %}</h3>
+{% for a in x.novos %}{% call cartao_do(a, 'novo') %}{% if decide %}
+  <div class="grupo-btn aprendizado-decidir">{% if a.ressalva %}{{ decidir(a, 'aprovar', 'Usar mesmo assim') }}{% else %}<span class="pequeno">Aprovar esta melhoria?</span>{{ decidir(a, 'aprovar', 'Aprovar', 'btn-verde') }}{% endif %}{{ decidir(a, 'recusar', 'Recusar') }}</div>{% endif %}{% endcall %}{% endfor %}
+{% for r in x.recomendacoes %}<div class="aprendizado novo"><div class="aprendizado-topo"><b>{{ r.frase }}</b> <span class="selo selo-azul">recomendação do sistema</span></div>
+  <div class="pequeno">Vale como ponto de partida: ainda não é um resultado desta marca. Se for aceita, os números daqui dizem se ajudou.</div>
+  {% if decide %}<div class="grupo-btn aprendizado-decidir">{{ botao('recomendacoes', 'Usar nesta marca', 'btn-verde', {'chave': r.chave, 'sim': '1'}) }}{{ botao('recomendacoes', 'Não usar', '', {'chave': r.chave, 'sim': '0'}) }}</div>{% endif %}</div>{% endfor %}
+{% if not c %}<p class="vazio">As primeiras contas saem na próxima hora.</p>
+{% elif not x.novos and not x.recomendacoes %}<p class="suave pequeno">Nada para decidir hoje. Aqui só entra a diferença que dificilmente é sorte, com 30 empresas ou mais de cada lado, de 2 campanhas ou mais (nas objeções, 8 conversas ou mais). Com poucas empresas, só aparecem diferenças muito grandes.</p>{% endif %}
+{% set sem_anotar = c.funil|sum(attribute='sem_anotar') if c and c.funil else 0 %}
+{% if sem_anotar %}<p class="pequeno">📝 {{ sem_anotar }} {{ 'empresa respondeu e ninguém anotou' if sem_anotar == 1 else 'empresas responderam e ninguém anotou' }} no que deu. Anotar em <a href="/oportunidades?ver=atendidas&amp;resultado=falta">Oportunidades &gt; Atendidas</a> é o que mais ajuda o sistema a aprender o que vende.</p>{% endif %}
+
+{% if x.aprovados %}<h3>✅ Em uso</h3>
+{% for a in x.aprovados %}{% call cartao_do(a, 'em-uso') %}{% if decide %}
+  <div class="grupo-btn aprendizado-decidir">{% if a.vale %}{{ decidir(a, 'recusar', 'Parar de usar') }}{% else %}{{ decidir(a, 'aprovar', 'Usar mesmo assim') }}{{ decidir(a, 'recusar', 'Recusar') }}{% endif %}</div>{% endif %}{% endcall %}{% endfor %}
+{% if x.aprovados|selectattr('vale')|list|length > x.na_ia %}<p class="pequeno suave">O agente do balão segue os {{ x.na_ia }} aprovados mais novos.</p>{% endif %}{% endif %}
+
+{% if x.indicios %}<details class="aprendizado-mais"><summary>Indícios, que ainda podem ser sorte: {{ x.indicios|length }}</summary>
+<p class="pequeno suave">Comparando muita coisa ao mesmo tempo, sempre aparece alguma diferença por acaso. Aqui ficam só os de maior confiança, e o que se confirmar com mais dados sobe para "Para decidir". Para a pergunta final, há o teste A/B da <a href="/campanhas/nova">Nova campanha</a>.</p>
+{% for a in x.indicios %}{% call cartao_do(a, 'indicio') %}{% if decide %}
+  <div class="grupo-btn aprendizado-decidir">{{ decidir(a, 'aprovar', 'Usar mesmo assim') }}{{ decidir(a, 'recusar', 'Recusar') }}</div>{% endif %}{% endcall %}{% endfor %}</details>{% endif %}
+
+{% if c and c.andamento %}<details class="aprendizado-mais"><summary>O que ainda não dá para saber: {{ c.andamento|length }}</summary>
+  <div class="tabela-rolagem"><table><tr><th>O que está sendo comparado</th><th>Até agora</th><th>O que falta</th></tr>
+  {% for i in c.andamento %}<tr><td>{{ i.assunto }}</td>
+    <td class="pequeno">{% for g in i.grupos %}<div>{{ g.nome }}: {{ g.boas }} de {{ g.empresas }} ({{ g.taxa }})</div>{% endfor %}</td>
+    <td class="pequeno">{{ i.falta }}</td></tr>{% endfor %}</table></div>
+  {% if c.funil|rejectattr('tipo', 'equalto', 'parceiros')|list %}<p class="pequeno suave">Em Empresas novas e Renovação todas as empresas recebem o mesmo texto: ali ainda não dá para saber qual mensagem é melhor.</p>{% endif %}</details>{% endif %}
+
+{% if c and (c.funil or c.objecoes) %}<details class="aprendizado-mais"><summary>Ver as contas: até onde as empresas vão, contatos, objeções e atendimento</summary>
+  {% if c.funil %}<h4>Até onde as empresas vão</h4>
+  <div class="tabela-rolagem"><table><tr><th>Campanhas</th><th class="num">Empresas</th><th class="num">Responderam</th><th class="num">Com interesse</th><th class="num">Qualificadas</th><th class="num">Fecharam</th><th class="num">Recusaram</th><th class="num">Pediram para sair</th></tr>
+  {% for f in c.funil %}<tr><td>{{ f.campanhas }}</td><td class="num">{{ f.empresas }}</td>{{ etapa(f.responderam) }}{% if f.tipo == 'renovacao' %}<td class="num">—</td><td class="num">—</td>{% else %}{{ etapa(f.interessadas) }}{{ etapa(f.qualificadas) }}{% endif %}{{ etapa(f.fecharam) }}<td class="num">{{ f.recusaram }}</td><td class="num">{{ f.sairam }}</td></tr>{% endfor %}</table></div>
+  {% for f in c.funil if f.tipo == 'renovacao' %}<p class="pequeno suave" style="margin:4px 0 0">Na Renovação, "Fecharam" são os clientes que renovaram depois do aviso, tenham respondido ou não{% if f.ja_tinham %}; {{ f.ja_tinham }} já {{ 'tinha' if f.ja_tinham == 1 else 'tinham' }} renovado antes dele{% endif %}.</p>{% endfor %}{% endif %}
+  {% for q in c.quando %}<p class="pequeno">{{ q.campanhas }}: metade das {{ q.respostas }} respostas chega em até {{ q.metade_em }} depois da mensagem, e o horário em que mais respondem é {{ q.faixa }} ({{ q.da_faixa }}).{% if q.faltavam is defined %} Metade responde com {{ q.faltavam }} dias ou menos para vencer.{% endif %}</p>{% endfor %}
+  {% for t in c.tentativas %}<h4>Em que contato elas respondem <span class="pequeno suave">· {{ t.campanhas }}</span></h4>
+  {% if t.frase %}<p class="pequeno">{{ t.frase }}</p>{% endif %}
+  <div class="tabela-rolagem"><table><tr><th>Contato</th><th class="num">Empresas</th><th class="num">Responderam bem</th><th class="num">Taxa</th><th class="num">Recusaram</th><th class="num">Das respostas, já tinham vindo</th></tr>
+  {% for l in t.contatos %}<tr><td>{{ l.n }}º</td><td class="num">{{ l.empresas }}</td><td class="num">{{ l.boas }}</td><td class="num">{{ l.taxa }}</td><td class="num">{{ l.recusas }}</td><td class="num">{{ l.ate_aqui or '—' }}</td></tr>{% endfor %}</table></div>{% endfor %}
+  {% if c.toques %}<h4>Depois de que toque elas respondem</h4>
+  <div class="tabela-rolagem"><table><tr><th>Campanhas</th><th>Canal</th><th>Toque</th><th class="num">Empresas</th><th class="num">Responderam bem</th><th class="num">Taxa</th><th class="num">Recusaram</th></tr>
+  {% for t in c.toques %}<tr><td>{{ t.campanhas }}</td><td>{{ t.canal }}</td><td>{{ t.nome }}</td><td class="num">{{ t.empresas }}</td><td class="num">{{ t.boas }}</td><td class="num">{{ t.taxa }}</td><td class="num">{{ t.recusas }}</td></tr>{% endfor %}</table></div>{% endif %}
+  {% for p in c.portes %}<h4>Pelo tamanho da empresa <span class="pequeno suave">· {{ p.campanhas }}</span></h4>
+  <ul class="pequeno">{% for g in p.linhas %}<li>{{ g.nome }}: {{ g.boas }} de {{ g.empresas }} responderam bem ({{ g.taxa }})</li>{% endfor %}</ul>{% endfor %}
+  {% if c.objecoes %}<h4>Objeções mais comuns <span class="pequeno suave">· nas conversas que a IA leu</span></h4>
+  <ul class="pequeno">{% for o in c.objecoes %}<li>{{ o.nome }}: {{ o.vezes }} {{ 'conversa' if o.vezes == 1 else 'conversas' }}, {{ o.superadas }} {{ 'seguiu' if o.superadas == 1 else 'seguiram' }} adiante</li>{% endfor %}</ul>{% endif %}
+  {% if c.intencoes %}<p class="pequeno">O que os leads mais querem: {% for i in c.intencoes %}{{ i.nome|lower }} ({{ i.vezes }}){{ ', ' if not loop.last }}{% endfor %}.{% if c.produtos %} Produtos mais citados: {% for p in c.produtos %}{{ p.nome }} ({{ p.vezes }}{% if p.qualificadas %}, {{ p.qualificadas }} {{ 'qualificada' if p.qualificadas == 1 else 'qualificadas' }}{% endif %}{% if p.fecharam %}, {{ p.fecharam }} {{ 'fechou' if p.fecharam == 1 else 'fecharam' }}{% endif %}){{ ', ' if not loop.last }}{% endfor %}.{% endif %}</p>{% endif %}
+  {% set eq = c.equipe %}{% if eq and (eq.atendidas or eq.respostas or eq.esperando or eq.com_a_da_ia or eq.com_outra) %}<h4>O atendimento da equipe <span class="pequeno suave">· quem respondeu uma campanha pelo WhatsApp</span></h4>
+  <ul class="pequeno">{% if eq.atendidas %}<li>Das empresas que alguém da equipe respondeu, metade recebeu a primeira resposta em até {{ eq.metade_em }}.</li>
+    {% if eq.mais_de_um_dia %}<li>{{ eq.mais_de_um_dia }} de {{ eq.atendidas + eq.esperando }} esperaram mais de 1 dia.</li>{% endif %}{% endif %}
+    {% if eq.esperando %}<li>{{ eq.esperando }} {{ 'ainda está' if eq.esperando == 1 else 'ainda estão' }} sem resposta de ninguém há mais de 1 dia: {{ 'está' if eq.esperando == 1 else 'estão' }} em <a href="/oportunidades">Oportunidades &gt; Novas</a>.</li>{% endif %}
+    {% if eq.respostas %}<li>Depois da primeira resposta da equipe, a conversa continuou com {{ eq.seguiram }} de {{ eq.respostas }}.</li>{% endif %}
+    {% if eq.retomadas %}<li>Conversas paradas há 3 dias ou mais: a equipe retomou {{ eq.retomadas }}, e {{ eq.voltaram }} {{ 'voltou' if eq.voltaram == 1 else 'voltaram' }} a falar.</li>{% endif %}
+    {% if eq.com_a_da_ia or eq.com_outra %}<li>Quando a IA tinha uma mensagem pronta: {% if eq.com_a_da_ia %}com a dela, {{ eq.com_a_da_ia[0] }} de {{ eq.com_a_da_ia[1] }} leads responderam sem recusar{{ no_fim(eq.com_a_da_ia) }}{% endif %}{{ '; ' if eq.com_a_da_ia and eq.com_outra }}{% if eq.com_outra %}com outra no lugar, {{ eq.com_outra[0] }} de {{ eq.com_outra[1] }}{{ no_fim(eq.com_outra) }}{% endif %}.</li>{% endif %}</ul>{% endif %}
+  <p class="pequeno suave">Cada empresa conta uma vez, pela primeira campanha de cada tipo. Resposta de robô, recusa e pedido para sair não contam como boa resposta. Comparar campanhas que já saíram mostra o que andou junto, e não prova a causa: a prova é o teste A/B, que sorteia as empresas.</p>
+</details>{% endif %}
+
+{% if x.recusados %}<details class="aprendizado-mais"><summary>Recusados: {{ x.recusados|length }}</summary>
+{% for a in x.recusados %}{% call cartao_do(a, 'recusado') %}{% if decide %}
+  <div class="grupo-btn aprendizado-decidir">{{ decidir(a, 'aprovar', 'Aprovar mesmo assim') }}</div>{% endif %}{% endcall %}{% endfor %}</details>{% endif %}
+
+{% if pode('configuracoes.alterar') %}<details class="aprendizado-mais"><summary>Dividir com as outras marcas: {{ 'ligado' if x.compartilha else 'desligado' }}</summary>
+<p class="pequeno">{{ 'Ligado' if x.compartilha else 'Se ligar' }}: o administrador da plataforma pode recomendar às outras marcas o que for aprovado aqui. Vai só uma frase pronta, como "Nas campanhas de parceria por WhatsApp: dar preferência ao 1º contato das 9h às 11h", sem os números e sem dizer de quem veio. O que a marca escreveu (perguntas, segmentos, cadências e preços) nunca vai.</p>
+{{ botao('compartilhar', 'Desligar' if x.compartilha else 'Ligar', '' if x.compartilha else 'btn-primario', {'sim': '0' if x.compartilha else '1'}) }}</details>{% endif %}
+{% if c %}<p class="pequeno suave" style="margin-bottom:0">Contas de {{ x.em|data }}, com {{ c.comparacoes }} {{ 'comparação' if c.comparacoes == 1 else 'comparações' }}. Os números de uma marca nunca aparecem para outra.</p>{% endif %}

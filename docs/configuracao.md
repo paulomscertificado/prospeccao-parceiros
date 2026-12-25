@@ -18,8 +18,8 @@ servidor, no banco, criptografadas (`app/arquivo_env.py`). O estado de cada inte
    "Criar template com IA", personalização de campanhas e perguntas livres na IA Comercial passam a usar o Claude.
 
 Sem chave, tudo continua funcionando com **regras próprias** (templates, score, objeções por palavras-chave).
-A IA recebe só dados empresariais do lead (nome do escritório, cidade, site, especialidade, status, histórico); o
-telefone e o e-mail do cadastro não são enviados (`docs/lgpd.md`, "Minimização"). O texto do programa de parceria usado
+A IA recebe os dados do lead (nome do escritório, cidade, site, especialidade, status, histórico) e as mensagens; o
+telefone e o e-mail do cadastro não são enviados (`docs/lgpd.md`, "Minimização" e "Memória dos leads"). O texto do programa de parceria usado
 pela IA é editado em Configurações > Geral.
 
 ### Só o SDR Core, o agente do balão
@@ -40,6 +40,9 @@ nenhuma, fica só com as opções prontas.
 
 O modelo é o `claude-opus-5-6` (`AGENTE_MODELO` no `.env` troca; a tabela para o gasto estimado fica em
 `agente_ia.PRECOS`). Os limites por marca e por pessoa ficam na tela do agente.
+
+A mesma chave paga a **memória dos leads** (`app/memoria.py`): a IA lê até `agente_limite_memoria` conversas por dia em cada
+marca (padrão 40; uns US$ 0,04 cada; 0 desliga). O campo fica na tela do agente, dentro da marca, e só o Admin Master muda.
 
 ## 4. Como configurar o WhatsApp
 

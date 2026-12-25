@@ -18,9 +18,11 @@
   <div class="acoes">
     {% if pode_editar %}
     <form class="inline" method="post" action="/leads/{{ lead.id }}/pesquisar"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Pesquisar empresa</button></form>
-    <form class="inline" method="post" action="/leads/{{ lead.id }}/qualificar"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-primario">Qualificar lead</button></form>
-    <form class="inline" method="post" action="/leads/{{ lead.id }}/abordagem-sdr"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-ia" {{ 'title="Sem a chave da IA, as mensagens usam os modelos da categoria"' if not ia_ligada }}>Gerar abordagem com IA</button></form>
-    <form class="inline" method="post" action="/leads/{{ lead.id }}/proximo-passo"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-ia">Qual é o próximo melhor passo?</button></form>
+    {# quem já respondeu não recebe um primeiro contato: a próxima mensagem está no cartão "Memória do lead" #}
+    {% if not memoria or not memoria.respondeu %}<form class="inline" method="post" action="/leads/{{ lead.id }}/qualificar"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-primario">Qualificar lead</button></form>
+    <form class="inline" method="post" action="/leads/{{ lead.id }}/abordagem-sdr"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-ia" {{ 'title="Sem a chave da IA, as mensagens usam os modelos da categoria"' if not ia_ligada }}>Gerar abordagem com IA</button></form>{% endif %}
+    {# o próximo passo já está no cartão "Memória do lead", quando ela sabe dizer #}
+    {% if not memoria or not memoria.acao %}<form class="inline" method="post" action="/leads/{{ lead.id }}/proximo-passo"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-ia">Qual é o próximo melhor passo?</button></form>{% endif %}
     {% endif %}
     {% if not lead.humano_id and pode_assumir %}<form class="inline" method="post" action="/leads/{{ lead.id }}/assumir" data-confirmar="Assumir este lead? A automação dele para na hora."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-verde">Assumir lead</button></form>{% endif %}
     {% if pode_editar %}<a class="btn" href="/leads/{{ lead.id }}/agendar">Agendar reunião</a>{% endif %}
@@ -32,7 +34,8 @@
 
 <div class="grade-lead">
 <div>
-  {% if handoff %}
+  {% if memoria %}{% include "_memoria_ficha.html" %}
+  {% elif handoff %}
   <div class="cartao op-card {{ 'quente' if lead.demonstrou_interesse }}" id="handoff">
     <h2>Resumo para o time humano {% if lead.humano %}<span class="pequeno suave">assumido por {{ lead.humano.nome }} em {{ lead.assumido_em|datahora }}</span>{% endif %}</h2>
     <dl class="ficha">
@@ -82,7 +85,7 @@
         {% if pode_editar %}
         <button class="btn btn-pequeno" data-copiar="1" data-alvo="sdr-{{ angulo }}" data-lead="{{ lead.id }}" data-canal="whatsapp" {{ 'disabled' if lead.opt_out }}>Copiar</button>
         {% if (lead.whatsapp or lead.telefone) and not lead.opt_out and wl.conectado %}
-        <form class="inline" method="post" action="/leads/{{ lead.id }}/enviar-whatsapp"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="texto" value="{{ m.whatsapp }}"><input type="hidden" name="angulo" value="{{ angulo }}"><button class="btn btn-pequeno btn-verde">Enviar pelo WhatsApp conectado</button></form>{% endif %}
+        <form class="inline" method="post" action="/leads/{{ lead.id }}/enviar-whatsapp" data-enviando="Enviando…"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="texto" value="{{ m.whatsapp }}"><input type="hidden" name="angulo" value="{{ angulo }}"><button class="btn btn-pequeno btn-verde">Enviar pelo WhatsApp conectado</button></form>{% endif %}
         {% if lead.whatsapp and not lead.opt_out %}<button class="btn btn-pequeno" data-whatsapp="{{ lead.whatsapp|whats }}" data-alvo="sdr-{{ angulo }}" data-lead="{{ lead.id }}" data-canal="whatsapp">Abrir no WhatsApp</button>{% endif %}
         {% endif %}
         <details style="display:inline-block"><summary class="btn btn-pequeno">Ver e-mail</summary><p class="pequeno"><b>Assunto:</b> {{ m.assunto }}</p><div class="mensagem" id="sdre-{{ angulo }}">{{ m.email }}</div>
@@ -139,7 +142,7 @@
       {% if pode_editar %}<div class="grupo-btn" style="margin-top:8px">
         <button class="btn btn-pequeno" data-copiar="1" data-alvo="msg-{{ m.id }}" data-lead="{{ lead.id }}" data-canal="{{ m.canal }}" data-assunto="{{ m.assunto }}" {{ 'disabled' if lead.opt_out }}>Copiar mensagem</button>
         {% if m.canal == 'whatsapp' and (lead.whatsapp or lead.telefone) and not lead.opt_out and wl.conectado %}
-          <form class="inline" method="post" action="/leads/{{ lead.id }}/enviar-whatsapp"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="texto" value="{{ m.corpo }}"><button class="btn btn-pequeno btn-verde">Enviar pelo WhatsApp conectado</button></form>{% endif %}
+          <form class="inline" method="post" action="/leads/{{ lead.id }}/enviar-whatsapp" data-enviando="Enviando…"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="texto" value="{{ m.corpo }}"><button class="btn btn-pequeno btn-verde">Enviar pelo WhatsApp conectado</button></form>{% endif %}
         {% if m.canal == 'whatsapp' and lead.whatsapp and not lead.opt_out %}
           <button class="btn btn-pequeno" data-whatsapp="{{ lead.whatsapp|whats }}" data-alvo="msg-{{ m.id }}" data-lead="{{ lead.id }}" data-canal="whatsapp">Abrir no WhatsApp</button>{% endif %}
         {% if m.canal == 'email' and lead.email and not lead.opt_out %}

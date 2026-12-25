@@ -90,12 +90,15 @@ def liberar(db, lead: Lead, usuario: Usuario | None, motivo: str) -> int:
 
 
 def liberar_vencidas(db, maximo: int = 500) -> int:
-    """Rotina: reservas com 60 dias sem mudança de status voltam para a base."""
+    """Rotina: reservas com 60 dias sem mudança de status voltam para a base. Com campanha andando, ou com o retorno que o
+    lead pediu ("me chama em março") ainda marcado, espera."""
+    from . import memoria
+
     vencidas = db.execute(select(Lead).where(Lead.reservado_por_id.is_not(None), Lead.reservado_ate <= agora())
                           .limit(maximo)).scalars().all()
     for lead in vencidas:
-        if _em_campanha_andando(db, lead.id):
-            lead.reservado_ate = agora() + timedelta(days=1)  # ainda tem campanha rodando: espera ela acabar
+        if _em_campanha_andando(db, lead.id) or memoria.retorno_marcado(db, lead.id, desde=agora().date()):
+            lead.reservado_ate = agora() + timedelta(days=1)
             continue
         liberar(db, lead, None, f"{DIAS_DE_RESERVA} dias sem mudança de status")
     return len(vencidas)

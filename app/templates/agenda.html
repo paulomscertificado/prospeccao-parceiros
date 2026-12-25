@@ -24,6 +24,8 @@
 
 {% for t in tarefas %}
 {% set atrasada = t.status == 'pendente' and t.data < hoje %}
+{# a mensagem do retorno pode citar a conversa de um número que só o dono da tarefa abre: quem mais pode ver lê na ficha #}
+{% set texto = '' if t.angulo == 'retorno' and t.usuario_id != usuario.id else t.mensagem %}
 <div class="cartao" style="padding:12px 14px">
   <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
     <div>
@@ -41,26 +43,26 @@
     </div>
     <div class="pequeno suave">{{ t.usuario.nome if t.usuario else '' }}</div>
   </div>
-  {% if t.mensagem %}
+  {% if texto %}
   {% if t.assunto %}<div class="pequeno" style="margin-top:8px"><b>Assunto:</b> {{ t.assunto }}</div>{% endif %}
-  <div class="mensagem" id="t-{{ t.id }}" style="margin-top:6px">{{ t.mensagem|como_sai_agora(t.angulo) if t.status == 'pendente' else t.mensagem }}</div>{% endif %}
+  <div class="mensagem" id="t-{{ t.id }}" style="margin-top:6px">{{ texto|como_sai_agora(t.angulo) if t.status == 'pendente' else texto }}</div>{% endif %}
   {% if t.status == 'pendente' %}
   {% set bloqueio = bloqueios.get(t.id, '') %}
   {% if bloqueio %}<div class="aviso aviso-alerta" style="margin:8px 0 0">{{ bloqueio }}</div>{% endif %}
   {% if t.id in automaticas %}<div class="aviso aviso-info" style="margin:8px 0 0">A IA SDR manda esta mensagem sozinha pelo WhatsApp conectado (o contato já conversou {{ marca.frase('com') }}){{ '' if wl.conectado else ' assim que o celular for conectado' }}.</div>{% endif %}
   <div class="grupo-btn" style="margin-top:8px">
     {% set telefone = (t.lead.whatsapp if t.lead else (t.cliente.telefone if t.cliente else '')) %}
-    {% if t.mensagem %}<button class="btn btn-pequeno" data-copiar="1" data-alvo="t-{{ t.id }}" data-lead="{{ t.lead_id or '' }}" data-tarefa="{{ t.id }}" data-canal="{{ t.canal }}" data-assunto="{{ t.assunto }}">Copiar mensagem</button>{% endif %}
-    {% if t.canal == 'whatsapp' and telefone and t.mensagem and wl.conectado %}
-      <form class="inline" method="post" action="/agenda/{{ t.id }}/enviar-whatsapp"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar_para" value="{{ request.url.path }}?{{ request.url.query }}"><button class="btn btn-pequeno btn-verde" {{ 'disabled' if bloqueio }}>Enviar pelo WhatsApp conectado</button></form>{% endif %}
-    {% if t.canal == 'whatsapp' and telefone and t.mensagem %}<button class="btn btn-pequeno {{ '' if wl.conectado else 'btn-verde' }}" data-whatsapp="{{ telefone|whats }}" data-alvo="t-{{ t.id }}" data-lead="{{ t.lead_id or '' }}" data-tarefa="{{ t.id }}" data-canal="whatsapp">Abrir no WhatsApp</button>{% endif %}
+    {% if texto %}<button class="btn btn-pequeno" data-copiar="1" data-alvo="t-{{ t.id }}" data-lead="{{ t.lead_id or '' }}" data-tarefa="{{ t.id }}" data-canal="{{ t.canal }}" data-assunto="{{ t.assunto }}">Copiar mensagem</button>{% endif %}
+    {% if t.canal == 'whatsapp' and telefone and texto and wl.conectado %}
+      <form class="inline" method="post" action="/agenda/{{ t.id }}/enviar-whatsapp" data-enviando="Enviando…"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar_para" value="{{ request.url.path }}?{{ request.url.query }}"><button class="btn btn-pequeno btn-verde" {{ 'disabled' if bloqueio }}>Enviar pelo WhatsApp conectado</button></form>{% endif %}
+    {% if t.canal == 'whatsapp' and telefone and texto %}<button class="btn btn-pequeno {{ '' if wl.conectado else 'btn-verde' }}" data-whatsapp="{{ telefone|whats }}" data-alvo="t-{{ t.id }}" data-lead="{{ t.lead_id or '' }}" data-tarefa="{{ t.id }}" data-canal="whatsapp">Abrir no WhatsApp</button>{% endif %}
     {% if t.canal == 'ligacao' and (t.lead and (t.lead.telefone or t.lead.whatsapp)) %}<a class="btn btn-pequeno" href="tel:{{ t.lead.telefone or t.lead.whatsapp }}">Ligar {{ t.lead.telefone or t.lead.whatsapp }}</a>{% endif %}
     {% if t.canal == 'linkedin' and t.lead and t.lead.linkedin %}<a class="btn btn-pequeno" href="{{ t.lead.linkedin }}" target="_blank" rel="noopener">Abrir LinkedIn</a>{% endif %}
     {% if t.tipo == 'renovacao' and t.certificado %}<a class="btn btn-pequeno btn-primario" href="/vendas?renovar={{ t.certificado.id }}">Registrar renovação</a>{% endif %}
     <form class="inline" method="post" action="/agenda/{{ t.id }}/feita"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar_para" value="{{ request.url.path }}?{{ request.url.query }}"><button class="btn btn-pequeno btn-primario">Feito</button></form>
     {% if t.lead %}
     <details class="inline" style="display:inline-block"><summary class="btn btn-pequeno btn-verde">Respondeu</summary>
-      <form method="post" action="/agenda/{{ t.id }}/respondeu" style="margin-top:6px;min-width:280px"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <form method="post" action="/agenda/{{ t.id }}/respondeu" data-enviando="Registrando…" style="margin-top:6px;min-width:280px"><input type="hidden" name="csrf" value="{{ csrf }}">
         <textarea name="resultado" placeholder="Cole a resposta (opcional)" style="min-height:60px"></textarea><button class="btn btn-pequeno btn-verde" style="margin-top:4px">Registrar resposta</button></form></details>
     {% endif %}
     <details style="display:inline-block"><summary class="btn btn-pequeno">Remarcar</summary>

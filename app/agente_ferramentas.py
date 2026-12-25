@@ -164,15 +164,19 @@ class Consultas:
                 if lead.tenant_id == self.ar and not lead.anonimizado and self.pode("leads.ver", lead)]
 
     def para_hoje(self) -> dict:
-        """O quadro "Quem precisa de mim hoje" do Dashboard: quem respondeu e espera, as tarefas da pessoa e os leads
-        dela que estão esfriando."""
-        from . import hoje
+        """O quadro "Quem precisa de mim hoje" do Dashboard: quem respondeu e espera, os retornos combinados, quem escreveu
+        de novo, as tarefas da pessoa e os leads dela que estão esfriando."""
+        from . import hoje, memoria
 
         self._exige("oportunidades.ver", "leads.ver", "painel.ver")
         itens = hoje.itens(self.db, self.usuario)
         quentes = [q for q in itens["quentes"] if q["o"].tenant_id == self.ar and not q["o"].lead.anonimizado]
         tarefas = [i for i in itens["tarefas"] if i["t"].tenant_id == self.ar]
         esfriando = [e for e in itens["esfriando"] if e["lead"].tenant_id == self.ar]
+        retornos, depois, de_novo = (
+            [i for i in itens[grupo] if i["lead"].tenant_id == self.ar and not i["lead"].anonimizado]
+            for grupo in ("retomar", "retomar_depois", "escreveram"))
+        self.leads.update(i["lead"].id for i in retornos[:LISTA] + de_novo[:LISTA])
         self.leads.update(q["o"].lead_id for q in quentes[:LISTA])
         self.leads.update(i["t"].lead_id for i in tarefas[:LISTA] if i["t"].lead_id)
         self.leads.update(e["lead"].id for e in esfriando[:LISTA])
@@ -182,6 +186,17 @@ class Consultas:
                     "passou_do_prazo": q["atrasada"] or None, "o_que_respondeu": limpo(q["o"].resposta, 200),
                     "link": self._abre_lead(q["o"].lead)}) for q in quentes[:LISTA]]},
                 "respostas_mornas_para_decidir": itens["mornas"],
+                "retornos_combinados_ate_hoje": {"total": len(retornos), "lista": [sem_vazios({
+                    "lead_id": i["lead"].id, "empresa": nome_limpo(i["lead"].empresa),
+                    "dia": f"{_dia(i['t'].data)} {i['t'].hora or ''}".strip(), "atrasado": i["atrasada"] or None,
+                    "como_ele_falou": limpo(i["periodo"], 80), "motivo": limpo(i["motivo"], 200),
+                    "mensagem_pronta": limpo(i["texto"], 500), "com": i["com"],
+                    "link": self._abre_lead(i["lead"])}) for i in retornos[:LISTA]]},
+                f"retornos_combinados_nos_{hoje.DIAS_DE_RETORNO}_dias_seguintes": len(depois),
+                "escreveram_de_novo_e_esperam": {"total": len(de_novo), "lista": [sem_vazios({
+                    "lead_id": i["lead"].id, "empresa": nome_limpo(i["lead"].empresa), "espera_ha": i["espera"],
+                    "proxima_acao": memoria.para_a_ia(i["v"]).get("proxima_acao", ""), "com": i["com"],
+                    "link": self._abre_lead(i["lead"])}) for i in de_novo[:LISTA]]},
                 "tarefas_da_pessoa": {"total": len(tarefas), "lista": [sem_vazios({
                     "quando": f"{_dia(i['t'].data)} {i['t'].hora or ''}".strip(), "atrasada": i["atrasada"] or None,
                     "empresa": nome_limpo(i["t"].lead.empresa) if i["t"].lead else "", "o_que": limpo(i["t"].acao, 150),
@@ -191,6 +206,8 @@ class Consultas:
                     "dias_sem_movimento": e["dias"], "link": f"/leads/{e['lead'].id}"} for e in esfriando[:LISTA]]}}
 
     def lead(self, lead_id: int) -> dict:
+        from . import memoria
+
         self._exige("leads.ver")
         lead = self.achar_lead(lead_id)
         if lead is None:
@@ -222,16 +239,22 @@ class Consultas:
             select(Tarefa).outerjoin(Campanha, Tarefa.campanha_id == Campanha.id)
             .where(Tarefa.lead_id == lead.id, Tarefa.status == "pendente", self._campanha_daqui(Tarefa)), Tarefa)
             .order_by(Tarefa.data, Tarefa.hora, Tarefa.id).limit(6))
+        campanha = memoria.da_campanha(self.db, lead)
         conversa = self._conversa_no_whatsapp(lead)
         ja_na_conversa = {m["texto"][:100] for m in conversa if m.get("texto")}  # o mesmo envio não vai duas vezes
         mensagens = [m for m in mensagens if m.canal != "whatsapp" or limpo(m.corpo, 400)[:100] not in ja_na_conversa]
         return sem_vazios({
             "lead": ficha,
+            "memoria": memoria.para_a_ia(memoria.visao(self.db, self.usuario, lead)),
+            "campanha_que_falou_com_ele": memoria.campanha_dele(self.db, lead)
+            if campanha is not None and self.pode("campanhas.ver", campanha) else None,
+            "empresas_parecidas": self._parecidas(lead) if self.pode("inteligencia.ver") else None,
             "ultima_resposta_dele": sem_vazios({
                 "quando": _quando(op.criado_em), "canal": config.CANAIS.get(op.canal, op.canal),
                 "texto": limpo(op.resposta, 600), "resumo": limpo(op.resumo, 400), "objecoes": limpo(op.objecoes, 300),
                 "interesse": op.interesse, "proximo_passo_sugerido": limpo(op.proximo_passo, 250),
-                "situacao": {"nova": "esperando atendimento", "assumida": "atendida",
+                "situacao": {"nova": "esperando atendimento",
+                             "assumida": f"atendida (resultado: {op.motivo})" if op.motivo else "atendida",
                              "descartada": f"descartada ({op.motivo})" if op.motivo else "descartada"}.get(op.status, "")})
             if op is not None else None,
             "conversa_no_whatsapp_da_mais_nova_para_a_mais_velha": conversa,
@@ -246,6 +269,15 @@ class Consultas:
             "historico_do_mais_novo_para_o_mais_velho": [
                 f"{_quando(h.criado_em)}: {limpo(h.descricao, 220)}" for h in historico],
             "certificados": self._certificados_do_lead(lead)})
+
+    def _parecidas(self, lead: Lead) -> dict | None:
+        """No que deram as outras empresas do segmento dele nas campanhas de parceria: a chance dele, pelo que já aconteceu."""
+        from . import aprendizado
+
+        p = aprendizado.parecidas(self.db, lead)
+        return {"segmento": p["segmento"], "periodo": "campanhas de parceria dos últimos 180 dias",
+                "abordadas": p["empresas"], "responderam": p["responderam"][0],
+                "com_interesse": p["interessadas"][0], "fecharam": p["fecharam"][0]} if p else None
 
     def _conversa_no_whatsapp(self, lead: Lead) -> list[dict]:
         """O fim da conversa, como na tela Conversas e só pelos números que a pessoa vê lá. A equipe responde quase tudo
@@ -363,11 +395,42 @@ class Consultas:
             "segmentos": [nomes.get(c, c) for c in segmentos],
             "onde": f"{camp.cidade or 'todas as cidades'}/{camp.estado}".strip("/") if camp.estado else camp.cidade,
             "canais": [config.CANAIS.get(c, c) for c in (camp.canais or "").split(",") if c],
-            "tom": config.TONS.get(camp.tom, camp.tom), "pergunta_final": limpo(camp.cta, 600),
+            "tom": config.TONS.get(camp.tom, camp.tom),
+            "pergunta_final": "uma pergunta diferente por empresa" if camp.cta == config.CTA_VARIAR else limpo(camp.cta, 600),
             "cadencia": sem_vazios({"nome": cadencia.nome, "toques": [
                 f"dia {p.dia}: {limpo(p.acao, 100)}" for p in cadencia.passos]}) if cadencia is not None else None,
             "inicio": _dia(camp.inicio), "aprovada_em": _quando(camp.aprovado_em)}))
-        return sem_vazios({"campanha": dados, "exemplo_dos_textos": exemplo})
+        return sem_vazios({"campanha": dados, **self._memoria_da_campanha(camp), "exemplo_dos_textos": exemplo})
+
+    def _memoria_da_campanha(self, camp: Campanha) -> dict:
+        """O que esta campanha sozinha já mostrou: o funil, o que se destacou nela e o teste A/B."""
+        from . import aprendizado_contas
+
+        sozinha = aprendizado_contas.da_campanha(self.db, camp)
+        funil, teste = sozinha["funil"], sozinha["teste"]
+        etapas = (("responderam", "responderam"), ("renovaram", "fecharam")) if camp.tipo == "renovacao" else (
+            ("responderam", "responderam"), ("com_interesse", "interessadas"), ("qualificadas", "qualificadas"),
+            ("fecharam", "fecharam"))
+        return {
+            "resultado_ate_hoje": {
+                "empresas_abordadas": funil["empresas"], "ja_tiveram_7_dias_para_responder": sozinha["no_prazo"],
+                **{nome: f"{funil[campo][0]} ({funil[campo][1]})" for nome, campo in etapas},
+                "recusaram": funil["recusaram"], "pediram_para_sair": funil["sairam"]} if funil["empresas"] else None,
+            "o_que_so_esta_campanha_mostrou": [
+                {"titulo": d["titulo"], "numeros": d["texto"], "confianca": f"{d['confianca']}%"} for d in sozinha["destaques"]],
+            "por_horario_sem_vencedor": [f"{g['nome']}: {g['boas']} de {g['empresas']} ({g['taxa']})"
+                                         for g in sozinha["horarios"]] if not sozinha["destaques"] else [],
+            "teste_ab": {
+                "perguntas": [{"pergunta": limpo(lado["pergunta"], 600), "enviada_para": lado["enviadas"],
+                               "ja_tiveram_7_dias": lado["empresas"], "responderam_sem_recusar": lado["boas"]}
+                              for lado in teste["lados"]],
+                "ainda_vao_receber_o_1o_contato": teste["faltam"],
+                "resultado": f"{teste['achado']['titulo']} (confiança {teste['achado']['confianca']}%)" if teste["melhor"]
+                else f"a pergunta {teste['na_frente']} está na frente, mas ainda pode ser sorte (confiança "
+                f"{teste['achado']['confianca']}%)" if teste["na_frente"] else "sem diferença clara"
+                if teste["sem_diferenca"] else "parcial: só dá para dizer qual é a melhor com "
+                f"{aprendizado_contas.MINIMO} empresas ou mais de cada lado, depois de "
+                f"{aprendizado_contas.JANELA} dias para todas responderem"} if teste else None}
 
     # ------------------------------------------------------------ produtos e preços
     def produtos(self) -> dict:
@@ -577,7 +640,8 @@ class Consultas:
                     "canal": config.CANAIS.get(o.canal, o.canal), "temperatura": o.temperatura,
                     "o_que_respondeu": limpo(o.resposta, 400), "resumo": limpo(o.resumo, 300),
                     "objecoes": limpo(o.objecoes, 200), "proximo_passo_sugerido": limpo(o.proximo_passo, 200),
-                    "motivo_do_descarte": o.motivo, "link": self._abre_lead(o.lead)}) for o in lista]}
+                    "motivo_do_descarte": o.motivo if o.status == "descartada" else "",
+                    "resultado": o.motivo if o.status == "assumida" else "", "link": self._abre_lead(o.lead)}) for o in lista]}
 
     def _certificado(self, c: Certificado, situacao: str = "") -> dict:
         from . import renovacao
@@ -644,6 +708,10 @@ class Consultas:
                           "inativos": ind["parceiros_inativos"]}}
         if self.pode("vendas.ver"):
             dados["vendas"] = {"certificados_vendidos": ind["certificados_vendidos"], "receita": util.moeda(ind["receita"])}
+        if self.pode("inteligencia.ver"):
+            from . import aprendizado
+
+            dados["o_que_os_resultados_mostram"] = aprendizado.para_a_consulta(self.db, self.ar)
         return dados
 
 
@@ -682,9 +750,10 @@ FERRAMENTAS = (
          "cidade": _texto("Só os desta cidade.")}),
     Ferramenta(
         "get_lead", "lead", ("leads.ver",), "Lendo a ficha do lead",
-        "A ficha de um lead: dados da empresa, a última resposta dele, a conversa de WhatsApp com a equipe, as mensagens "
-        "que o sistema enviou, os próximos envios e o histórico. Use antes de escrever para um lead, resumir, qualificar "
-        "ou sugerir o próximo passo. Não traz telefone nem e-mail: eles aparecem na ficha, na tela.",
+        "A ficha de um lead: dados da empresa, a memória dele, a última resposta, a conversa de WhatsApp com a equipe, as "
+        "mensagens que o sistema enviou, os próximos envios, o histórico e no que deram as empresas parecidas. Use antes de "
+        "escrever para um lead, resumir, qualificar ou sugerir o próximo passo. Não traz telefone nem e-mail: eles aparecem "
+        "na ficha, na tela.",
         {"lead_id": {"type": "integer", "description": "O id do lead (do contexto ou do search_leads)."}}, ("lead_id",)),
     Ferramenta(
         "search_campaigns", "campanhas", ("campanhas.ver",), "Olhando as campanhas",
@@ -698,8 +767,9 @@ FERRAMENTAS = (
          "so_da_pessoa": {"type": "boolean", "description": "true = só as campanhas que a própria pessoa criou."}}),
     Ferramenta(
         "get_campaign", "campanha", ("campanhas.ver",), "Abrindo a campanha",
-        "Uma campanha por dentro: público, canais, tom, cadência, números e os textos que uma das empresas recebe. Use "
-        "para analisar, melhorar ou comparar uma campanha.",
+        "Uma campanha por dentro: público, canais, tom, cadência, números, os textos que uma das empresas recebe, o que ela "
+        "sozinha já mostrou (até onde as empresas foram, horários e o que se destacou) e o resultado do teste A/B. Use para "
+        "analisar, melhorar ou comparar uma campanha.",
         {"campaign_id": {"type": "integer", "description": "O id da campanha (do contexto ou do search_campaigns)."}},
         ("campaign_id",)),
     Ferramenta(
@@ -708,8 +778,9 @@ FERRAMENTAS = (
         "valor nenhum."),
     Ferramenta(
         "get_today", "para_hoje", ("oportunidades.ver", "leads.ver", "painel.ver"), "Vendo quem espera você",
-        "Com quem a pessoa precisa falar hoje: quem respondeu e espera (com o prazo), as tarefas dela e os leads dela que "
-        "estão esfriando. Use para dizer por onde começar."),
+        "Com quem a pessoa precisa falar hoje: quem respondeu e espera (com o prazo), os retornos combinados até hoje com a "
+        "mensagem pronta (e quantos são os dos próximos dias), quem escreveu de novo e espera, quantas respostas mornas "
+        "faltam decidir, as tarefas dela e os leads dela que estão esfriando. Use para dizer por onde começar."),
     Ferramenta(
         "get_queue", "fila", ("fila.ver",), "Olhando a fila de envios",
         "Os envios de campanha que ainda não saíram: quantos estão atrasados, quantos são de hoje e dos próximos 7 dias, e "
@@ -730,7 +801,10 @@ FERRAMENTAS = (
     Ferramenta(
         "get_metrics", "numeros", ("painel.ver",), "Somando os números",
         "Os números do Dashboard no período: leads encontrados, contatados, que responderam, interessados e que viraram "
-        "parceiros, com as taxas.",
+        "parceiros, com as taxas. Traz também o que os resultados da marca mostram (últimos 180 dias): o que foi aprovado e "
+        "o que trouxe desde então, o que espera aprovação, os indícios que podem ser sorte, até onde as empresas vão, em que "
+        "contato respondem, as objeções mais comuns e o que ainda não tem dados. Use quando perguntarem o que funciona "
+        "melhor: canal, horário, dia, cadência, abordagem, tom, segmento, follow-up ou objeção.",
         {"periodo": _texto("Padrão: 30d.", ("7d", "30d", "90d", "12m", "tudo")),
          "equipe": {"type": "boolean", "description": "false = só os números da pessoa; true ou de fora = de todos que "
                                                       "ela acompanha."}}),

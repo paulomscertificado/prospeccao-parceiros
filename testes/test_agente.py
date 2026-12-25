@@ -16,7 +16,7 @@ from app.banco import (FabricaSessao, agora, config_propria_da_ar, gravar_config
                        usar_config_da_ar)
 from app.modelos import (Campanha, Certificado, ConexaoWhatsApp, Configuracao, ConfiguracaoAR, Conhecimento,
                          ConversaAgente, Historico, Lead, LogAuditoria, Mensagem, MensagemAgente, MensagemWhatsApp,
-                         Oportunidade, Parceiro, Produto, Tarefa, UsoAgente, Usuario)
+                         NotaAgente, Oportunidade, Parceiro, Produto, Tarefa, UsoAgente, Usuario)
 from app.renovacao import ORIGEM
 from app.seguranca import resumir_senha
 from app.web import PERMISSAO_DO_MENU
@@ -63,7 +63,7 @@ def _dados_da_marca(db, dono: Usuario, palavra: str) -> SimpleNamespace:
 
 
 CONFIGURACOES = ("modulo_agente", "modulo_campanhas", "agente_nome", "agente_saudacao", "agente_atalhos", "agente_instrucoes",
-                 "agente_limite_mes", "agente_limite_dia", "texto_comissao")
+                 "agente_limite_mes", "agente_limite_dia", "agente_limite_memoria", "texto_comissao")
 
 
 @pytest.fixture(scope="module")
@@ -102,7 +102,7 @@ def _limpo(cliente):
     """Cada teste começa sem conversa, sem uso e com a configuração do agente como veio."""
     def limpar():
         with sessao() as db:
-            for tabela in (MensagemAgente, ConversaAgente, UsoAgente):
+            for tabela in (NotaAgente, MensagemAgente, ConversaAgente, UsoAgente):
                 db.execute(delete(tabela))
             db.execute(delete(ConfiguracaoAR).where(ConfiguracaoAR.chave.in_(CONFIGURACOES)))
             db.execute(delete(Configuracao).where(Configuracao.chave.in_(CONFIGURACOES)))
@@ -570,6 +570,22 @@ def test_a_parte_da_marca_e_so_dela(marcas):
         assert (f"Instrução {minha}" in texto) == (minha == DA_CERTY)
 
 
+def test_a_ia_le_as_respostas_mais_novas_da_base(marcas):
+    """A nota "Resposta incorreta" manda escrever o certo na Base de conhecimento: a que acabou de entrar não pode ficar de fora."""
+    quem, cabem = marcas.certy_admin, agente_instrucoes.PERGUNTAS_DA_BASE
+    with sessao() as db:
+        db.add_all([Conhecimento(pergunta=f"Da base {i}?", resposta=f"Certa {i}.", tenant_id=quem.ar) for i in range(cabem)])
+    try:
+        with _Sessao(quem.id) as consultas:
+            texto = agente_instrucoes.da_marca(consultas.db, quem.ar, marca.da_ar(consultas.db, quem.ar),
+                                               agente.ajustes_da_marca(consultas.db, quem.ar))
+    finally:
+        with sessao() as db:
+            db.execute(delete(Conhecimento).where(Conhecimento.pergunta.like("Da base %")))
+    assert f"Da base {cabem - 1}? → Certa {cabem - 1}." in texto and f"Pergunta {DA_CERTY}?" not in texto
+    assert texto.index("Da base 0?") < texto.index("Da base 9?")
+
+
 def test_o_contexto_leva_a_marca_a_pessoa_e_o_que_esta_aberto(marcas):
     with _Sessao(marcas.ms_admin.id) as consultas:
         lead = consultas.achar_lead(marcas.dados["ms"].lead)
@@ -872,17 +888,78 @@ def test_anonimizar_o_lead_apaga_as_conversas_que_o_consultaram(marcas):
 
 
 def test_a_conversa_nao_vai_na_exportacao_da_marca_mas_sai_com_ela(marcas, tmp_path):
-    """Só quem começou a conversa vê: a exportação leva os leads e as campanhas, não o que cada pessoa perguntou."""
+    """Só quem começou a conversa vê: a exportação leva os leads e as campanhas, não o que cada pessoa perguntou nem a nota
+    que ela deu."""
     from sqlalchemy import create_engine
 
     from app import ars
     from app.banco import motor
 
-    _perguntar(_logar(marcas.certy_admin), atalho="quem_respondeu")
+    c = _logar(marcas.certy_admin)
+    resposta = _perguntar(c, atalho="quem_respondeu").json()["mensagens"][1]["id"]
+    assert _notar(c, resposta, boa=False, motivos=["longa"]).status_code == 200
     with sessao() as db:
         db.add(UsoAgente(tenant_id=marcas.certy_admin.ar, usuario_id=marcas.certy_admin.id, dia=agora().date(), perguntas=1))
     destino = create_engine(f"sqlite:///{(tmp_path / 'exportacao.db').as_posix()}")
     contagem = ars.exportar(motor, marcas.certy_admin.ar, destino)
     destino.dispose()
-    assert "agente_conversas" not in contagem and "agente_mensagens" not in contagem and contagem["agente_uso"] == 1
-    assert {"agente_conversas", "agente_mensagens", "agente_uso"} <= {t.name for t in ars._tabelas_da_ar()}  # o apagar
+    da_pessoa = {"agente_conversas", "agente_mensagens", "agente_notas"}
+    assert not da_pessoa & contagem.keys() and contagem["agente_uso"] == 1
+    assert {*da_pessoa, "agente_uso"} <= {t.name for t in ars._tabelas_da_ar()}  # o apagar
+
+
+# ---------------------------------------------------------------- a nota da equipe (os polegares)
+def _notar(c, mensagem_id, **nota):
+    return c.post(f"/api/agente/mensagens/{mensagem_id}/nota", json=nota, headers=_cabecalhos(c))
+
+
+def _cabecalhos(c) -> dict:
+    pagina = c.get("/agente").text
+    return {"X-CSRF-Token": csrf_de(pagina), "X-Marca": str(json.loads(re.search(
+        r'id="agente-dados">(.*?)</script>', pagina, re.S).group(1))["ar"])}
+
+
+def test_a_nota_da_resposta_grava_muda_e_sai(marcas):
+    c = _logar(marcas.ms_vendedora)
+    r = _perguntar(c, atalho="o_que_faz").json()
+    pergunta, resposta = (m["id"] for m in r["mensagens"])
+    assert r["mensagens"][1]["nota"] is None
+    assert _notar(c, resposta, boa=True).json() == {"nota": {"boa": True, "motivos": []}}
+    # o motivo é do lado escolhido: o que não existe, ou é do outro polegar, não entra
+    assert _notar(c, resposta, boa=False, motivos=["longa", "correta", "x|y", 3]).json() == {
+        "nota": {"boa": False, "motivos": ["longa"]}}
+    guardada = c.get(f"/api/agente/conversas/{r['conversa']['id']}", headers=_cabecalhos(c)).json()["mensagens"]
+    assert [m["nota"] for m in guardada] == [None, {"boa": False, "motivos": ["longa"]}]
+    with sessao() as db:
+        nota = db.execute(select(NotaAgente)).scalars().one()
+        assert (nota.tenant_id, nota.usuario_id, nota.pedido) == (marcas.ms_vendedora.ar, marcas.ms_vendedora.id, "o_que_faz")
+    assert _notar(c, pergunta, boa=True).status_code == 404  # só a resposta do agente tem nota
+    assert _notar(c, resposta, boa="sim").status_code == 400
+    assert _notar(c, resposta, boa=None).json() == {"nota": None}
+    with sessao() as db:
+        assert not db.execute(select(NotaAgente)).first()
+
+
+def test_a_nota_e_so_da_propria_conversa_e_o_total_fica(marcas):
+    c = _logar(marcas.ms_vendedora)
+    r = _perguntar(c, atalho="o_que_faz").json()
+    resposta = r["mensagens"][1]["id"]
+    for alheio in (marcas.ms_admin, marcas.certy_admin):
+        assert _notar(_logar(alheio), resposta, boa=True).status_code == 404
+    c = _logar(marcas.ms_vendedora)
+    sem_csrf = c.post(f"/api/agente/mensagens/{resposta}/nota", json={"boa": True},
+                      headers={"X-Marca": str(marcas.ms_vendedora.ar)})
+    assert sem_csrf.status_code == 403
+    _notar(c, resposta, boa=False, motivos=["contexto", "curta"])
+    c.post(f"/api/agente/conversas/{r['conversa']['id']}/apagar", headers=_cabecalhos(c))
+    with sessao() as db:  # a conversa saiu; a nota, só com códigos, continua nas contas da marca
+        nota = db.execute(select(NotaAgente)).scalars().one()
+        assert nota.mensagem_id is None and nota.motivos == "curta|contexto"
+        assert agente.notas_da_marca(db, marcas.ms_admin.ar) == {"boas": 0, "ruins": 1, "motivos": {"curta": 1, "contexto": 1}}
+        assert agente.notas_da_marca(db, marcas.certy_admin.ar)["ruins"] == 0
+    assert "👍 0 · 👎 1 (muito curta: 1, perdeu o contexto: 1)" in (pagina := _logar(marcas.ms_admin).get("/agente").text)
+    assert "Base de conhecimento</a>: ele lê" not in pagina
+    assert "Notas da equipe" not in _logar(marcas.certy_admin).get("/agente").text
+    c = _logar(marcas.ms_vendedora)  # a incorreta não vira regra sozinha: a tela diz onde escrever o certo
+    _notar(c, _perguntar(c, atalho="o_que_faz").json()["mensagens"][1]["id"], boa=False, motivos=["incorreta"])
+    assert '<a href="/conhecimento">Base de conhecimento</a>: ele lê' in _logar(marcas.ms_admin).get("/agente").text

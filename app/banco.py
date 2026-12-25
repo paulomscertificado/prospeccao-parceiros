@@ -23,7 +23,8 @@ class Base(DeclarativeBase):
 
 def _criar_motor(fixas: int, extras: int):
     """Um motor com as conexões dele: `fixas` ficam abertas e `extras` abrem e fecham conforme o movimento."""
-    opcoes = {"pool_pre_ping": True, "pool_size": fixas, "max_overflow": extras}
+    # hide_parameters: a consulta que falha vai para o registro do servidor sem os dados dela (nomes, telefones, conversas)
+    opcoes = {"pool_pre_ping": True, "pool_size": fixas, "max_overflow": extras, "hide_parameters": True}
     if not config.DATABASE_URL.startswith("sqlite"):
         # Sem "prepared statements": o pooler do Supabase (porta 6543, modo transação) não aceita.
         return create_engine(config.DATABASE_URL, pool_recycle=300, connect_args={"prepare_threshold": None}, **opcoes)
@@ -106,7 +107,9 @@ def agora() -> datetime:
 CHAVES_SO_DA_AR = frozenset({
     "novas_ativo", "novas_ufs", "novas_hora", "novas_maximo_dia", "novas_sem_individual", "novas_canais",
     "novas_dono_id", "novas_excluir_listas", "novas_visual_id", "novas_visual_canais", "novas_visual_toques",
-    "novas_email_html", "novas_ultima_data", "novas_ultima_busca", "novas_ultimo_resultado", "novas_tentativas"})
+    "novas_email_html", "novas_ultima_data", "novas_ultima_busca", "novas_ultimo_resultado", "novas_tentativas",
+    # deixar o sistema recomendar às outras marcas, sem números e sem o nome, o que esta aprendeu (24/12/2026)
+    "aprendizado_compartilhar"})
 CHAVES_DA_AR = CHAVES_SO_DA_AR | frozenset({
     "empresa_nome", "link_parceria", "texto_comissao", "programa_parceria", "limite_diario_whatsapp",
     "limite_diario_email", "horas_entre_contatos_whatsapp", "horas_entre_contatos_email", "pular_fim_de_semana",
@@ -138,6 +141,7 @@ CHAVES_DA_AR = CHAVES_SO_DA_AR | frozenset({
     # SDR Core, o agente do balão (23/12/2026): o jeito dele em cada marca e quanto ela pode perguntar. O nome, a
     # saudação, as respostas rápidas e as instruções só valem com o valor próprio da marca (agente.ajustes_da_marca)
     "agente_nome", "agente_saudacao", "agente_atalhos", "agente_instrucoes", "agente_limite_mes", "agente_limite_dia",
+    "agente_limite_memoria",
     # módulos (autorizacao.MODULOS): cada AR tem os seus, mas só o Admin Master liga e desliga (Fase 3). Todo módulo
     # novo entra aqui E em CHAVES_SO_MASTER (testes/test_modulos_por_ar.py confere): fora daqui, o Painel master
     # gravava na plataforma e ligar/desligar em uma AR valia para todas (a Assertiva, até 19/11/2026)
@@ -150,7 +154,8 @@ CHAVES_DA_MARCA = frozenset({"empresa_nome", "link_parceria", "programa_parceria
 CHAVES_SO_MASTER = frozenset({"mostrar_vendas", "mostrar_agenda", "modulo_campanhas", "modulo_prospeccao",
                               "modulo_conversas", "modulo_ia_comercial", "modulo_portal", "modulo_email_html",
                               "modulo_assertiva", "modulo_api_oficial", "modulo_agente",
-                              "agente_limite_mes", "agente_limite_dia"})  # cada pergunta livre é paga
+                              # cada pergunta escrita e cada conversa lida é paga
+                              "agente_limite_mes", "agente_limite_dia", "agente_limite_memoria"})
 
 
 def _ar_da_config(db: Session) -> int | None:
@@ -667,6 +672,9 @@ def criar_tabelas() -> None:
 
         marca.garantir(db)  # white label, Fase 5: a marca da AR MS e os textos da MS só nela
         empresas_novas_para_a_ms(db)  # 23/12/2026: uma configuração das Empresas novas por marca
+        from . import score
+
+        score.incluir_a_conversa_uma_vez(db)  # 23/12/2026: o comportamento na conversa entra na nota do lead
     tirar_frase_de_saida_uma_vez()  # 15/12/2026: a frase de saída sai dos textos guardados (sessão própria)
 
 
@@ -683,6 +691,7 @@ AJUSTES_DE_DADOS = (
     "dados:linhas-da-plataforma",         # devolver_linhas_da_plataforma (23/12/2026)
     "dados:empresas-novas-por-marca",     # empresas_novas_para_a_ms (23/12/2026)
     "dados:modelos-dos-clientes",         # modelos_segmento.garantir: "de os clientes" vira "dos clientes" (23/12/2026)
+    "dados:nota-com-a-conversa",          # score.incluir_a_conversa_uma_vez (23/12/2026)
 )
 
 
@@ -734,8 +743,31 @@ def proteger_tabelas() -> int:
     return len(tabelas)
 
 
+@contextmanager
+def _um_processo_por_vez():
+    """Os processos do site não preparam o banco juntos (24/12/2026). Antes, o que terminava primeiro já atendia enquanto o
+    outro ainda mexia nas tabelas, e cada ALTER TABLE quer a tabela só para ele: a tela, que lê por duas conexões, esperava
+    o ALTER, o ALTER esperava a tela, e o site ficava parado até alguém reiniciar (no ensaio, em 2 de 14 vezes). A trava
+    fica numa conexão só dela, e o PostgreSQL a solta se o processo cair."""
+    if motor.dialect.name != "postgresql":
+        yield
+        return
+    with motor.begin() as con:
+        con.exec_driver_sql("SELECT pg_advisory_xact_lock(724504)")
+        yield
+
+
+def _ja_preparado(versao: str) -> bool:
+    try:
+        with sessao() as db:
+            return ler_config(db, "versao_esquema") == versao
+    except Exception:  # noqa: BLE001 - banco novo, ainda sem tabelas
+        return False
+
+
 def preparar_banco_na_nuvem() -> None:
-    """Na nuvem: cria/atualiza as tabelas uma vez por versão do sistema (e não a cada cópia que liga)."""
+    """Na nuvem: cria/atualiza as tabelas uma vez por versão do sistema (e não a cada cópia que liga). Nenhum pedido é
+    atendido antes disso (main.cabecalhos_de_seguranca)."""
     global _banco_pronto
     if _banco_pronto:
         return
@@ -743,16 +775,13 @@ def preparar_banco_na_nuvem() -> None:
         if _banco_pronto:
             return
         versao = _versao_do_esquema()
-        try:
-            with sessao() as db:
-                pronta = ler_config(db, "versao_esquema") == versao
-        except Exception:  # noqa: BLE001 - banco novo, ainda sem tabelas
-            pronta = False
-        if not pronta:
-            criar_tabelas()
-            proteger_tabelas()
-            with sessao() as db:
-                gravar_config(db, "versao_esquema", versao)
+        if not _ja_preparado(versao):
+            with _um_processo_por_vez():
+                if not _ja_preparado(versao):  # quem esperou a vez já encontra o banco pronto
+                    criar_tabelas()
+                    proteger_tabelas()
+                    with sessao() as db:
+                        gravar_config(db, "versao_esquema", versao)
         _banco_pronto = True
 
 

@@ -174,7 +174,7 @@
       <div><a href="/leads/{{ t.lead.id }}"><b>{{ t.lead.empresa }}</b></a>
         <span class="pequeno suave">{{ t.lead.responsavel or '' }} · {{ (t.lead.whatsapp or t.lead.telefone)|telefone }} · {{ nome_do_toque(t.angulo, t.acao) }}</span></div>
       {% if not sem_numero and (t.lead.whatsapp or t.lead.telefone) %}
-      <form class="inline" method="post" action="/agenda/{{ t.id }}/enviar-whatsapp"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <form class="inline" method="post" action="/agenda/{{ t.id }}/enviar-whatsapp" data-enviando="Enviando…"><input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="voltar_para" value="/campanhas/{{ c.id }}#whatsapp-hoje">
         <button class="btn btn-pequeno btn-verde">Enviar pelo WhatsApp</button></form>
       {% elif not (t.lead.whatsapp or t.lead.telefone) %}<span class="selo selo-alerta">sem telefone</span>{% endif %}
@@ -186,15 +186,34 @@
 </div>
 {% endif %}
 
+{% if sozinha and sozinha.funil.empresas %}{% set f = sozinha.funil %}{% set da_renovacao = c.tipo == 'renovacao' %}
+<div class="cartao" id="ja-mostrou"><h2>O que esta campanha já mostrou</h2>
+  <div class="grade">
+    <div class="kpi destaque"><div class="rotulo">Empresas abordadas</div><div class="valor">{{ f.empresas }}</div>{% if sozinha.no_prazo < f.empresas %}<div class="detalhe">{{ f.empresas - sozinha.no_prazo }} ainda nos 7 dias para responder</div>{% endif %}</div>
+    {% for nome, e in ((('Responderam', f.responderam), ('Renovaram', f.fecharam)) if da_renovacao else (('Responderam', f.responderam), ('Com interesse', f.interessadas), ('Qualificadas', f.qualificadas), ('Fecharam', f.fecharam))) %}<div class="kpi"><div class="rotulo">{{ nome }}</div><div class="valor">{{ e[0] }}</div><div class="detalhe">{{ e[1] }}</div></div>{% endfor %}
+    <div class="kpi"><div class="rotulo">Recusaram</div><div class="valor">{{ f.recusaram }}</div>{% if f.sairam %}<div class="detalhe">mais {{ f.sairam }} {{ 'pediu' if f.sairam == 1 else 'pediram' }} para sair</div>{% endif %}</div>
+    {% if da_renovacao and f.ja_tinham %}<div class="kpi"><div class="rotulo">Já tinham renovado</div><div class="valor">{{ f.ja_tinham }}</div><div class="detalhe">antes do aviso</div></div>{% endif %}
+  </div>
+  {% if f.sem_anotar and not da_renovacao %}<p class="pequeno">📝 {{ f.sem_anotar }} {{ 'respondeu e ninguém anotou' if f.sem_anotar == 1 else 'responderam e ninguém anotou' }} no que deu: anote em <a href="/oportunidades?ver=atendidas&amp;resultado=falta">Oportunidades &gt; Atendidas</a>.</p>{% endif %}
+  {% for d in sozinha.destaques %}<p style="margin:8px 0 0"><b>{{ d.titulo }}</b> <span class="selo" title="A chance de essa diferença não ser só sorte">Confiança {{ d.confianca }}%</span><br><span class="pequeno">{{ d.texto }}</span></p>{% endfor %}
+  {% if sozinha.horarios or sozinha.segmentos or sozinha.perguntas %}<details class="aprendizado-mais"><summary>Ver por {{ 'horário, segmento e pergunta final' if sozinha.perguntas else 'horário e por segmento' }}</summary>
+    <div class="grade-2">{% for titulo, linhas in (('1º contato por ' ~ sozinha.canal, sozinha.horarios), ('Segmento', sozinha.segmentos), ('Pergunta final', sozinha.perguntas)) if linhas %}
+      <div class="tabela-rolagem"><table><tr><th>{{ titulo }}</th><th class="num">Empresas</th><th class="num">Responderam bem</th><th class="num">Taxa</th></tr>
+      {% for g in linhas %}<tr><td>{{ g.nome }}</td><td class="num">{{ g.empresas }}</td><td class="num">{{ g.boas }}</td><td class="num">{{ g.taxa }}</td></tr>{% endfor %}</table></div>{% endfor %}</div>
+    {% if not sozinha.destaques %}<p class="pequeno suave" style="margin:6px 0 0">São os números, sem um vencedor: com poucas empresas, a diferença entre eles pode ser só sorte.</p>{% endif %}</details>{% endif %}
+  <p class="pequeno suave" style="margin-bottom:0">Resposta boa é a que veio em até 7 dias e não foi recusa. Vale só para esta campanha: o que se repete em outras aparece na {% if pode('inteligencia.ver') %}<a href="/inteligencia#sugestoes">Inteligência</a>{% else %}Inteligência{% endif %}.</p>
+</div>
+{% endif %}
+
 {% if not rodando %}
-<div class="grade">
+{% if resumo.leads or not (sozinha and sozinha.funil.empresas) %}<div class="grade">
   <div class="kpi destaque"><div class="rotulo">Quantidade de leads</div><div class="valor">{{ resumo.leads }}</div></div>
   <div class="kpi"><div class="rotulo">Contatos programados</div><div class="valor">{{ resumo.contatos_estimados }}</div></div>
   {% for canal, n in resumo.por_canal.items() %}<div class="kpi"><div class="rotulo">{{ CANAIS.get(canal, canal) }}</div><div class="valor">{{ n }}</div>
     <div class="detalhe">{{ ('envio automático pela fila' if resumo.email_automatico else 'envio assistido (SMTP não configurado)') if canal == 'email' else ('sai sozinho depois da aprovação (um por vez, com pausas)' if c.tipo in ('empresas_novas', 'renovacao') or c.whatsapp_sozinho else 'envio com 1 clique pelo WhatsApp conectado (Agenda)' if wl.conectado else 'envio com 1 clique na Agenda') }}</div></div>{% endfor %}
-</div>
-<div class="grade-2">
-  <div class="cartao"><h2>Segmentos</h2><table>{% for nome, n in resumo.por_categoria.items() %}<tr><td>{{ nome }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</table></div>
+</div>{% endif %}
+<div class="{{ 'grade-2' if resumo.por_categoria }}">
+  {% if resumo.por_categoria %}<div class="cartao"><h2>Segmentos</h2><table>{% for nome, n in resumo.por_categoria.items() %}<tr><td>{{ nome }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</table></div>{% endif %}
   <div class="cartao"><h2>Canais e cadência</h2>
     <p>Canais permitidos: {{ c.canais.replace(',', ', ') }} (a IA usa a ordem de prioridade de Configurações).</p>
     {% if de_textos_prontos(c.cadencia) %}
@@ -202,7 +221,17 @@
     <p>A saudação dos toques (“Olá, boa tarde!”) muda sozinha na hora do envio: bom dia até 11h59, boa tarde até 17h59 e boa noite depois.</p>
     {% else %}
     <p>Cadência: {{ c.cadencia.nome if c.cadencia else 'IA SDR' }}. Cada toque tem um ângulo diferente; depois do último sem resposta o lead vira "Sem resposta".</p>
-    {% if c.tipo == 'parceiros' %}<p>Pergunta final do 1º contato: {% if c.cta == config.CTA_VARIAR %}<b>Variar</b> (uma de cada tipo, por empresa){% elif c.cta %}<b style="white-space: pre-line">“{{ c.cta }}”</b>{% else %}<b>Automática</b>{% endif %}</p>{% endif %}
+    {% if c.tipo == 'parceiros' %}<p>Pergunta final do 1º contato: {% if c.cta == config.CTA_VARIAR %}<b>Variar</b> (uma de cada tipo, por empresa){% elif teste_ab %}<b>teste A/B</b> (metade das empresas recebe cada uma, por sorteio){% elif c.cta %}<b style="white-space: pre-line">“{{ c.cta }}”</b>{% else %}<b>Automática</b>{% endif %}</p>{% endif %}
+    {% if teste_ab %}<div id="teste-ab" class="teste-ab">
+      {% for l in teste_ab.lados %}<div class="lado {{ 'melhor' if teste_ab.melhor == l.pergunta }}"><b>{{ l.letra }}{{ ' ⭐' if teste_ab.melhor == l.pergunta }}</b>
+        <div><span style="white-space: pre-line">“{{ l.pergunta }}”</span>
+          <div class="pequeno suave">{% if l.empresas %}{{ l.boas }} de {{ l.empresas }} responderam sem recusar em até 7 dias ({{ l.taxa }}){% elif l.enviadas %}enviada para {{ l.enviadas }}: os 7 dias ainda não terminaram{% else %}ainda não saiu{% endif %}{% if l.empresas and l.enviadas > l.empresas %} · mais {{ l.enviadas - l.empresas }} dentro dos 7 dias{% endif %}</div></div></div>{% endfor %}
+      <p class="pequeno">{% if teste_ab.melhor %}<b>{{ teste_ab.achado.titulo }}.</b> Confiança: {{ teste_ab.achado.confianca }}%. {% if pode('inteligencia.ver') %}<a href="/inteligencia#sugestoes">Ver na Inteligência</a>{% endif %}
+        {% elif teste_ab.na_frente %}A pergunta {{ teste_ab.na_frente }} está na frente, mas ainda pode ser sorte (confiança {{ teste_ab.achado.confianca }}%).
+        {% elif teste_ab.sem_diferenca %}Sem diferença clara entre as duas.
+        {% elif teste_ab.faltam %}Resultado parcial: {{ 'falta 1 empresa' if teste_ab.faltam == 1 else 'faltam ' ~ teste_ab.faltam ~ ' empresas' }} receber{{ 'em' if teste_ab.faltam > 1 }} o 1º contato. Só dá para dizer qual é a melhor depois que todas receberem e tiverem 7 dias para responder.
+        {% else %}Resultado parcial: só dá para dizer qual é a melhor com 30 empresas ou mais de cada lado e depois que todas tiveram 7 dias para responder. Outras campanhas com as mesmas perguntas somam na tela Inteligência.{% endif %}</p>
+    </div>{% endif %}
     {% endif %}
     <p class="pequeno suave">Limites: por contato, por dia, por hora, por campanha e por domínio (Configurações).</p>
     {% if vagas or vagas_email %}<div class="vagas-lado-a-lado">

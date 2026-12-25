@@ -12,6 +12,7 @@ Limites da IA (prompt + conferência depois): não negocia preço nem comissão,
 não promete exclusividade, não aceita condições, não fecha parceria. Nesses casos: humano.
 """
 
+import hashlib
 import json
 import logging
 import re
@@ -125,6 +126,14 @@ def cta_do_lead(cta: str, lead: Lead) -> str:
     if cta == config.CTA_VARIAR:
         return config.CTAS_VARIAR[(lead.id or 0) % len(config.CTAS_VARIAR)]
     return cta
+
+
+def metade_do_teste(campanha_id: int, leads: list[int]) -> set[int]:
+    """Teste A/B: as empresas da campanha que recebem a segunda pergunta final. Metade certa e por sorteio: a ordem dos
+    leads (nota, data de cadastro) não decide quem fica em qual lado. O sorteio é sempre o mesmo para a mesma lista, porque
+    a campanha é montada em etapas."""
+    sorteio = sorted(leads, key=lambda i: hashlib.sha256(f"{campanha_id}:{i}".encode()).digest())
+    return set(sorteio[:len(sorteio) // 2])
 
 
 def toque_da_pergunta(primeiro: str) -> str:
@@ -388,6 +397,16 @@ def gerar_mensagens(db, lead: Lead, usuario, cta: str = "", tom: str = "consulti
 
 # ---------------------------------------------------------------- Respostas dos leads
 
+_ME_LIGA = re.compile(r"(?<!\w)(?<!nao )(?<!nem )(?<!nunca )(?<!nao precisa )me liga")  # e não "não me liga mais"
+# ele pede que chamem depois; "nunca mais me ligue", "n me chame", "é a terceira vez que me chama" são o contrário
+_ME_CHAMA = re.compile(r"(?<!\w)(?<!nao )(?<!\bn )(?<!nem )(?<!nunca )(?<!nunca mais )(?<!ninguem )(?<!nao quero que )(?<!vez que )"
+                       r"(?<!nao precisa )me (?:liga|ligue|chama|chame|procur[ae])\b")
+# "não estamos interessados", "não há interesse", "não me interessa": diz "interess", e é o contrário
+_SEM_INTERESSE = re.compile(
+    r"(?<!\w)(?<!se )(?<!se voce )(?<!caso )(?:nao|n) (?:(?:ha|tem|temos|tenho|vejo|vemos|estou|estamos|to|me|nos|e|seria)"
+    r"(?:,? (?:mais|muito|nenhum|nada|qualquer|tanto|no momento|por enquanto|agora|hoje))*,? )?interess")
+
+# cada classe com as palavras dela, ou com uma função que lê o texto
 REGRAS_RESPOSTA = [
     ("OPT-OUT", ["sair", "remova", "remover meu", "nao quero receber", "não quero receber", "pare de", "parem de",
                  "descadastr", "nao me mande", "não me mande", "nao quero contato", "não quero contato"]),
@@ -395,7 +414,7 @@ REGRAS_RESPOSTA = [
     ("QUER PROPOSTA", ["proposta", "manda as condi", "quais as condi", "condições", "condicoes"]),
     ("QUER REUNIÃO", ["reuni", "marcar uma conversa", "agendar", "call", "videochamada", "vamos conversar",
                       "podemos conversar", "quero conversar", "bora conversar", "vamos marcar", "pode marcar"]),
-    ("QUER LIGAÇÃO", ["me liga", "pode ligar", "liga pra", "ligação", "ligacao", "telefona"]),
+    ("QUER LIGAÇÃO", [_ME_LIGA.search, "pode ligar", "liga pra", "ligação", "ligacao", "telefona"]),
     ("PEDIU PARA ENVIAR E-MAIL", ["manda por email", "manda por e-mail", "envia por email", "envia por e-mail",
                                   "meu email", "meu e-mail", "por e-mail", "por email"]),
     ("PEDIU PARA ENVIAR WHATSAPP", ["manda no whats", "pelo whats", "no whatsapp", "meu whats"]),
@@ -414,14 +433,25 @@ REGRAS_RESPOSTA = [
 ]
 
 
-def classificar_por_regras(texto: str) -> dict:
-    t = util.chave_texto(texto)
-    classe = "RESPOSTA INDEFINIDA"
+def _classe(t: str, fora: tuple = ()) -> str:
+    """A primeira classe com uma palavra no texto (já em `chave_texto`)."""
     for nome, chaves in REGRAS_RESPOSTA:
         # (?<!\w): a palavra-chave precisa começar uma palavra ("sim" não casa com "assim")
-        if any(re.search(r"(?<!\w)" + re.escape(util.chave_texto(c)), t) for c in chaves):
-            classe = nome
-            break
+        if nome not in fora and any(
+                c(t) if callable(c) else re.search(r"(?<!\w)" + re.escape(util.chave_texto(c)), t)
+                for c in chaves):
+            return nome
+    return "RESPOSTA INDEFINIDA"
+
+
+def classificar_por_regras(texto: str) -> dict:
+    """Sem a IA. Quem diz duas coisas ("não temos interesse na parceria, mas manda a proposta", "não precisamos agora, me chama
+    em março") fica para uma pessoa ler: nem lead quente, nem Perdido."""
+    t = util.chave_texto(texto)
+    classe = _classe(t)
+    if classe in ("QUER PROPOSTA", "MUITO INTERESSADO", "INTERESSADO") and _SEM_INTERESSE.search(t) \
+            or classe == "SEM INTERESSE" and _ME_CHAMA.search(t):
+        classe = "RESPOSTA INDEFINIDA"
     objecoes = [o for o, chaves in (("Já possui parceiro", ["ja temos", "ja trabalhamos"]),
                                     ("Falta de tempo", ["sem tempo", "depois", "agora nao"]),
                                     ("Preço", ["caro", "preco", "valor"])) if any(c in t for c in chaves)]
@@ -441,6 +471,7 @@ PROXIMO_PASSO = {
     "JÁ POSSUI PARCEIRO": "Entender o parceiro atual e mostrar o diferencial (renovação, atendimento)",
     "NÃO É RESPONSÁVEL": "Pedir o contato do responsável por parcerias",
     "PEDIU PARA ENVIAR E-MAIL": "Enviar apresentação por e-mail", "PEDIU PARA ENVIAR WHATSAPP": "Enviar apresentação pelo WhatsApp",
+    config.CLASSE_CHAMAR_DEPOIS: "Confirmar o retorno na data que ele pediu",
     "OBJEÇÃO": "Tratar a objeção (time humano)", "SEM INTERESSE": "Encerrar com educação",
     "OPT-OUT": "Não contatar mais", "RESPOSTA INDEFINIDA": "Ler a resposta e decidir o próximo passo",
 }
@@ -514,6 +545,10 @@ OPCAO_DE_MENU = re.compile(r"^[ \t]*(?:\(\d{1,2}\)|\d{1,2}[ \t]*(?:\ufe0f?\u20e3
 ASSINATURA_DE_AGENTE = re.compile(r"^[ \t\r\n]*[\u200e\u200f\u200b]+[ \t\r\n]*\*[^*\n]{2,40}:\*")
 
 
+# prontas uma vez só: as contas do aprendizado passam por dezenas de milhares de mensagens
+_AUTOMATICAS, _FRACAS = ([util.chave_texto(f) for f in frases] for frases in (FRASES_AUTOMATICAS, FRASES_AUTOMATICAS_FRACAS))
+
+
 def e_resposta_automatica(texto: str) -> bool:
     """Parece mensagem de robô/chatbot/agente de IA/ausência (e não de uma pessoa)?"""
     from . import email_validacao
@@ -521,13 +556,34 @@ def e_resposta_automatica(texto: str) -> bool:
     if ASSINATURA_DE_AGENTE.match(texto or "") or email_validacao.texto_de_devolucao(texto):
         return True  # agente de IA, ou aviso de e-mail não entregue que chegou como resposta
     t = util.chave_texto(texto)
-    if any(util.chave_texto(f) in t for f in FRASES_AUTOMATICAS):
+    if any(f in t for f in _AUTOMATICAS):
         return True
-    fracas = sum(util.chave_texto(f) in t for f in FRASES_AUTOMATICAS_FRACAS)
-    if fracas + bool(MARCA_DE_AUTOMACAO.search(texto or "")) >= 2:
-        return True
+    fracas = sum(f in t for f in _FRACAS)
+    return fracas + bool(MARCA_DE_AUTOMACAO.search(texto or "")) >= 2 or _menu_de_opcoes(texto)
+
+
+def _menu_de_opcoes(texto: str) -> bool:
     return len(OPCAO_DE_MENU.findall(re.sub(r"[*_~]", "", texto or ""))) >= 3  # menu de departamentos
 
+
+def recusa_ou_sai(texto: str, ja_tem: bool = True) -> bool:
+    """A pessoa recusou ou pediu para parar, mesmo com uma frase de robô junto ("Agradecemos o contato, mas não temos
+    interesse"). `ja_tem`: "já temos parceiro" também conta."""
+    t = util.chave_texto(texto)
+    return mensagens.pede_opt_out(texto) or bool(_SEM_INTERESSE.search(t)) \
+        or _classe(t, () if ja_tem else ("JÁ POSSUI PARCEIRO",)) in ("OPT-OUT", "SEM INTERESSE", "JÁ POSSUI PARCEIRO")
+
+
+def e_de_robo(texto: str) -> bool:
+    return e_resposta_automatica(texto) and not recusa_ou_sai(texto)
+
+
+def so_robo(texto: str, repetida: bool) -> bool:
+    """Do lead que já conversa com a equipe: quem escreveu foi a automação dele? Só a frase de robô que ele já tinha mandado
+    igual (`repetida`). Na primeira vez ela aparece, porque uma pessoa também escreve "agradecemos o contato, está aprovado",
+    "o link expirou por inatividade" ou a lista dos clientes por números, e isso não pode sumir. Nas campanhas, em que ninguém
+    conversou ainda, vale a regra mais dura (`classificar_resposta`)."""
+    return repetida and e_resposta_automatica(texto) and not mensagens.pede_opt_out(texto)
 
 
 def _rajada_de_mensagens(db, lead: Lead) -> bool:
@@ -552,9 +608,7 @@ def _rajada_de_mensagens(db, lead: Lead) -> bool:
 def classificar_resposta(db, lead: Lead, texto: str) -> dict:
     regras = classificar_por_regras(texto)
     # recusa educada ("Agradecemos o contato, mas não temos interesse") é de gente: vale a recusa, não a frase de robô
-    recusa = regras["classe"] in ("SEM INTERESSE", "JÁ POSSUI PARCEIRO")
-    if regras["classe"] != "OPT-OUT" and not recusa and not mensagens.pede_opt_out(texto) and (
-            e_resposta_automatica(texto) or _rajada_de_mensagens(db, lead)):
+    if not recusa_ou_sai(texto) and (e_resposta_automatica(texto) or _rajada_de_mensagens(db, lead)):
         regras.update(classe=config.CLASSE_AUTOMATICA, interesse="nenhum", fonte="regras",
                       resumo="Resposta automática (robô/chatbot ou ausência) do lado da empresa.",
                       proximo_passo="Nada: a SDR não responde robô; a sequência continua")
@@ -572,6 +626,8 @@ def classificar_resposta(db, lead: Lead, texto: str) -> dict:
         f"Classes possíveis: {', '.join(config.CLASSES_RESPOSTA)}.\n"
         f"Use {config.CLASSE_AUTOMATICA} quando a mensagem for de robô/chatbot/URA/ausência (ex.: 'recebemos sua "
         "mensagem, aguarde', menu de opções, horário de atendimento), e não de uma pessoa.\n"
+        f"Use {config.CLASSE_CHAMAR_DEPOIS} quando ela não recusa, mas pede para falar em outra época (ex.: 'me chama mês "
+        "que vem', 'me procura em março'). Se marcou para já (hoje, amanhã), é QUER LIGAÇÃO ou QUER REUNIÃO.\n"
         "resumo: 1–2 frases para o time humano (só com o que a pessoa disse e o que sabemos da empresa). "
         "pergunta_basica: se a pessoa fez uma pergunta simples (o que é a empresa, como funciona, como valida), copie a "
         "pergunta; senão vazio. contato_indicado: se indicou outra pessoa/contato, copie; senão vazio.\n\n"
@@ -618,6 +674,8 @@ def resposta_sugerida(db, lead: Lead, analise: dict, ar: int | None = None) -> s
         return f"Obrigado, {ola}e desculpe o incômodo! Com quem posso falar sobre parcerias comerciais aí na empresa?"
     if classe in ("PEDIU PARA ENVIAR E-MAIL", "PEDIU PARA ENVIAR WHATSAPP"):
         return "Combinado! Nosso time comercial vai te enviar os detalhes por lá. Obrigado!"
+    if classe == config.CLASSE_CHAMAR_DEPOIS:  # sem outra pergunta: ele já disse quando
+        return "Combinado! Voltamos a falar mais para frente, então. Obrigado pelo retorno!"
     if classe in config.CLASSES_QUENTES:
         base = resposta_da_base(db, analise.get("pergunta_basica", ""), ar or lead.tenant_id)
         texto = (base + "\n\n" if base and classe == "QUER SABER MAIS" else "") + TEXTO_HANDOFF
@@ -650,12 +708,13 @@ def parceiro_do_lead(db, lead: Lead) -> Parceiro | None:
     return db.execute(select(Parceiro).where(Parceiro.lead_id == lead.id).limit(1)).scalars().first()
 
 
-def _registrar_entrada(db, lead: Lead, texto: str, canal: str, usuario, id_externo: str = "") -> Mensagem | None:
+def _registrar_entrada(db, lead: Lead, texto: str, canal: str, usuario, id_externo: str = "",
+                       modo: str = "manual") -> Mensagem | None:
     """Guarda a mensagem recebida e marca a última enviada como respondida. Devolve a última enviada."""
     enviada = ultima_mensagem_enviada(db, lead.id)
     if enviada:
         enviada.respondida = True
-    entrada = mensagens.registrar(db, lead.id, canal, texto, usuario, status="recebida", id_externo=id_externo)
+    entrada = mensagens.registrar(db, lead.id, canal, texto, usuario, status="recebida", id_externo=id_externo, modo=modo)
     entrada.direcao = "entrada"
     entrada.campanha_id = enviada.campanha_id if enviada else None
     entrada.categoria_id = lead.categoria_id
@@ -749,7 +808,11 @@ def _mensagem_para_o_humano(db, lead: Lead, texto: str, canal: str, registrar_en
     from datetime import timedelta
 
     if registrar_entrada:
-        _registrar_entrada(db, lead, texto, canal, None, id_externo)
+        # a automação dele não é ele escrevendo de novo: não entra nas listas nem paga leitura da IA
+        dele = db.execute(select(Mensagem.corpo).where(Mensagem.lead_id == lead.id, Mensagem.status == "recebida")
+                          .order_by(Mensagem.id.desc()).limit(50)).scalars().all() if e_resposta_automatica(texto) else []
+        robo = so_robo(texto, util.chave_texto(texto) in map(util.chave_texto, dele))
+        _registrar_entrada(db, lead, texto, canal, None, id_externo, modo="robo" if robo else "manual")
     lead.ultimo_contato = agora()
     quem = f"Parceiro {parceiro.escritorio}" if parceiro else lead.empresa
     historico(db, lead.id, "resposta", f"Mensagem recebida (a IA não respondeu: {'é parceiro' if parceiro else 'lead com a equipe'}): "
@@ -785,6 +848,8 @@ def _so_midia(db, lead: Lead, texto: str, canal: str, registrar_entrada: bool, i
                "resumo": f"O lead respondeu com {nome}. A IA não abre arquivos: {verbo.lower()} no WhatsApp antes "
                          "de responder (pode ser interesse, dúvida ou pedido para parar).",
                "proximo_passo": f"{verbo} no WhatsApp e responder"}
+    if lead.classificacao_resposta not in config.CLASSES_QUENTES:  # o interesse que ele já mostrou continua valendo; a
+        lead.classificacao_resposta = analise["classe"]  # recusa de antes não vale para o que ninguém ouviu
     analise["oportunidade_id"] = criar_oportunidade(db, lead, analise, texto, canal, enviada, "morna").id
     return analise
 
@@ -856,9 +921,13 @@ def destinatarios(db, lead: Lead) -> list[Usuario]:
         dono = db.get(Usuario, uid) if uid else None
         if dono and dono.ativo:
             return [dono]
-    chefes = db.execute(select(Usuario).where(Usuario.perfil.in_(["admin", "gestor"]), Usuario.ativo.is_(True))
-                        .order_by(Usuario.id)).scalars().all()
-    return _da_mesma_ar(db, chefes, lead)
+    return chefes(db, lead)
+
+
+def chefes(db, lead: Lead) -> list[Usuario]:
+    """Os administradores e gestores da AR do lead."""
+    return _da_mesma_ar(db, db.execute(select(Usuario).where(
+        Usuario.perfil.in_(["admin", "gestor"]), Usuario.ativo.is_(True)).order_by(Usuario.id)).scalars().all(), lead)
 
 
 def equipe_do_lead(db, lead: Lead) -> list[Usuario]:
@@ -925,6 +994,9 @@ def _equipe_cuida(db, lead: Lead, usuario: Usuario, motivo: str, resultado: str)
         op.status, op.responsavel_id, op.assumida_em = "assumida", usuario.id, agora()
         resolvidas.append(op.id)
     avisos_resolvidos(db, resolvidas)
+    from . import memoria
+
+    memoria.passar_retorno(db, lead)  # o "me chama mês que vem" dele fica com quem cuida agora
     return canceladas, len(resolvidas)
 
 
@@ -937,6 +1009,40 @@ def assumir_lead(db, lead: Lead, usuario: Usuario) -> None:
     canceladas, _ = _equipe_cuida(db, lead, usuario, f"{usuario.nome} assumiu o lead", "Lead assumido por humano")
     historico(db, lead.id, "sistema", f"{usuario.nome} assumiu o lead. Automação parada ({canceladas} tarefas "
                                       f"automáticas canceladas).", usuario)
+
+
+def anotar_resultado(db, op: Oportunidade, resultado: str, usuario: Usuario, viu: str = "") -> None:
+    """No que deu a resposta atendida (config.RESULTADOS_ATENDIMENTO; vazio = ainda conversando). Vale para a conversa até onde
+    a equipe respondeu, com a última palavra dele logo depois ("ok, vou ver"); no "Não quis", só se ela estava na tela (`viu`, a
+    hora dela) de quem anotou. O que ele escreveu além disso continua esperando alguém. Num atendimento antigo, não mexe na
+    conversa do mais novo. "Não quis" cancela o retorno que ele tinha pedido nessa conversa; trocar o resultado devolve. A nota
+    do lead acompanha."""
+    from datetime import timedelta
+
+    from . import memoria
+
+    if op.motivo == resultado:
+        return
+    nao_quis = resultado == config.RESULTADO_NAO_QUIS
+    if op.motivo == config.RESULTADO_NAO_QUIS:
+        memoria.desfizeram(db, op)
+    op.motivo, op.motivo_em = resultado, None
+    mais_novo = select(Oportunidade.id).where(Oportunidade.lead_id == op.lead_id, Oportunidade.id > op.id).limit(1)
+    if resultado and not db.execute(mais_novo).first():
+        dele, nossa = memoria._ultimas(db, [op.lead])[op.lead_id][:2]
+        ate = max((x for x in (op.assumida_em, nossa) if x), default=agora())
+        op.motivo_em = agora()
+        if dele and dele > ate and not (viu == dele.isoformat() if nao_quis
+                                        else dele <= ate + timedelta(days=memoria.CONVERSA_NOVA)):
+            op.motivo_em = ate
+        m = memoria.da(db, op.lead) if nao_quis else None
+        # o dia que ele pediu em outra conversa, semanas depois deste atendimento, continua valendo
+        ate = min(op.motivo_em, (op.assumida_em or op.motivo_em) + timedelta(days=memoria.CONVERSA_NOVA))
+        if nao_quis and (m is None or m.retorno_pedido_em is None or m.retorno_pedido_em <= ate):
+            memoria.cancelar_retorno(db, op.lead_id, memoria.NAO_QUIS)
+    memoria.refazer_nota(db, op.lead, memoria.da(db, op.lead))
+    historico(db, op.lead_id, "sistema", f"Resultado do atendimento: {resultado or 'ainda conversando'} ({usuario.nome}).",
+              usuario)
 
 
 def marcar_atendida(db, lead: Lead, usuario: Usuario) -> int:
@@ -1314,6 +1420,7 @@ def aplicar_novidades_whatsapp(db, dados: dict) -> dict:
             continue
         usar_config_da_ar(db, lead.tenant_id)  # white label: a resposta segue as configurações da AR do lead
         analise = processar_resposta(db, lead, recebida["texto"], "whatsapp",
+                                     id_externo=str(recebida.get("id") or "")[:120],  # a mesma na cópia das conversas
                                      conexao=recebida.get("conexao") or "principal")  # número QR
         from .rotinas import responder_automaticamente
 

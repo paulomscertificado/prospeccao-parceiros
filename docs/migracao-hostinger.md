@@ -164,9 +164,13 @@ porque apareceu na conversa ao listar processos (a linha do curl do relógio mos
   ou `/` antes de mexer em qualquer coisa, só troca o Caddyfile depois de conferir o novo (com erro, o de antes fica)
   e, se o site não voltar, termina com erro e mostra o comando para voltar a versão anterior (item abaixo).
 - **Voltar** para a versão anterior: o código que estava no ar fica em `/root/prospeccao-anterior` (só o da última
-  publicação). `ssh -i ~/.ssh/ms_servidor root@IP "rsync -a --delete --exclude /dados --exclude /.venv
-  /root/prospeccao-anterior/ /opt/prospeccao/"` e o mesmo `instalar_sistema.sh`. Ou mandar uma versão mais antiga da
-  `main`: `bash servidor/pc/enviar_codigo.sh IP <commit>`.
+  publicação). No servidor, como root, nesta ordem: `systemctl stop prospeccao`; `rsync -a --delete --exclude /dados
+  --exclude /.venv /root/prospeccao-anterior/ /opt/prospeccao/`; `systemd-run -q --wait --pipe --collect -p
+  User=prospeccao -p EnvironmentFile=/etc/prospeccao/ambiente -p WorkingDirectory=/opt/prospeccao
+  /opt/prospeccao/.venv/bin/python -c 'from app.banco import preparar_banco_na_nuvem as preparar; preparar()'`; e o mesmo
+  `instalar_sistema.sh`. O terceiro prepara o banco com o site parado: as versões de até 24/12/2026 (832912d) preparam com
+  os dois processos juntos e podem travar ao ligar. Se o site ficar sem responder depois de ligar, `systemctl restart
+  prospeccao` resolve. Ou mandar uma versão mais antiga da `main`: `bash servidor/pc/enviar_codigo.sh IP <commit>`.
 - **Cópias de segurança** (no servidor, todo dia): Prospecção às 06:10 (`prospeccao-copia.timer`) e WhatsApp Leads às
   06:30 (`whatsapp-leads-copia.timer`), criptografadas, em `/opt/prospeccao/dados/backups` e
   `/opt/whatsapp-leads/dados/backups`; o computador das cópias baixa as do dia ("Cópias fora do servidor", abaixo).

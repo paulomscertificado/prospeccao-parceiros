@@ -8,7 +8,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from .. import autorizacao, campanhas as _campanhas, conexoes, empresas_novas, marca, util, vagas, vagas_email
+from .. import (aprendizado, autorizacao, campanhas as _campanhas, conexoes, empresas_novas, marca, util, vagas,
+                vagas_email)
 from ..banco import gravar_config, ler_config_int, obter_db, usar_config_da_ar
 from ..modelos import Tarefa, Usuario
 from ..seguranca import exige, registrar_log, verificar_csrf
@@ -45,6 +46,7 @@ def tela_empresas_novas(request: Request, usuario: Usuario = Depends(exige("camp
     return tela(request, "empresas_novas.html", {
         "cfg": {c: empresas_novas.cfg(db, c) for c in empresas_novas.PADRAO},
         "mensagens": empresas_novas.mensagens(db), "marca_da_tela": marca.da_ar(db, ar),
+        "aprendeu": aprendizado.para_a_campanha(db, ar, "empresas_novas"),
         "angulos": empresas_novas.ANGULOS,
         "tem_chave": bool(empresas_novas.chave_api()), "campanhas": campanhas, "empresas_por_campanha": contagem,
         "usuarios": usuarios, "equipe": conexoes.equipe_da_marca(db, ar), "dono": dono, "pedir_dono": pedir_dono,

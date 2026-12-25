@@ -11,15 +11,15 @@ a pesquisa na internet e o servidor de e-mail."""
 
 import json
 import re
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import delete, func, select, update
 
-from app import (autorizacao, banco, cadencias, campanhas, conexoes, config, contas_email, feriados, isolamento, marca,
-                 mensagens, prospeccao, renovacao, rotinas, sdr, trabalhos)
+from app import (aprendizado_contas, autorizacao, banco, cadencias, campanhas, conexoes, config, contas_email, feriados,
+                 isolamento, marca, mensagens, prospeccao, renovacao, rotinas, sdr, trabalhos)
 from app.banco import agora, config_propria_da_ar, gravar_config, gravar_config_da_ar, ler_config, sessao
 from app.bases_importadas import BaseDados, EmpresaBase
 from app.integracoes import email_smtp, whatsapp_leads
@@ -814,6 +814,63 @@ def test_a_nova_campanha_dentro_da_marca_pede_uma_pessoa_dela(cliente, marcas, m
         assert contas_email.para_enviar(db, db.get(Usuario, tais.id), marcas.certy).id == marcas.caixa
     textos = _textos(camp.id)
     assert any("Tais" in t for t in textos) and not [t for t in textos if DA_MS.search(t) or "Maria" in t]
+
+
+@pytest.mark.parametrize("n, como", [(71, "saiu"), (72, "entrou-na-ms")])
+def test_a_nova_campanha_aberta_numa_marca_nao_nasce_em_outra(cliente, marcas, monkeypatch, n, como):
+    """Aberta dentro do Grupo Certy, em nome da Tais, e enviada depois que ele saiu (ou entrou na MS em outra aba): não nasce
+    na MS, no nome dele e com os textos do Certy."""
+    _como_no_servidor(monkeypatch)
+    with sessao() as db:
+        base_id = _lista(db, f"Lista de dentro {n}", {n: f"Contabil Dentro {n}"})
+    antes, tais = _ultima_campanha(), marcas.certy_admin.id
+    with _dentro(cliente, marcas.certy):
+        aberta = re.search(r'name="marca" value="([^"]*)"', cliente.get(f"/campanhas/nova?dono={tais}").text).group(1)
+    csrf = csrf_de(cliente.get("/minha-conta").text)
+    dados = _escolhas(csrf, base_id, nome="Parceiros de Recife", dono_id=tais, marca=aberta)
+    with nullcontext() if como == "saiu" else _dentro(cliente, marcas.ms):
+        r = cliente.post("/campanhas/nova", data=dados)
+    assert "Nada foi criado" in r.text and not _campanhas_novas(antes)
+    with _dentro(cliente, marcas.certy):  # na marca em que a tela foi aberta, vale
+        cliente.post("/campanhas/nova", data=dados)
+    camp, = _campanhas_novas(antes)
+    assert (camp.dono, camp.ar) == (tais, marcas.certy)
+
+
+@pytest.mark.parametrize("n, quem, pergunta", [
+    (74, "tais", "Podemos tomar um café aqui em Recife esta semana?"),
+    (78, "master", "Posso te explicar como funciona a parceria com a MS?")], ids=["em-recife", "cita-a-ms"])
+def test_o_teste_ab_conta_a_pergunta_como_ela_saiu_pela_marca(cliente, marcas, monkeypatch, n, quem, pergunta):
+    """A fila manda sozinha, com a pergunta acertada para a marca (o nome, a cidade): cada metade foi para duas empresas."""
+    _como_no_servidor(monkeypatch)
+    no_horario_de_envio(monkeypatch)
+    monkeypatch.setattr(feriados, "adiar_se_feriado", lambda db, t: False)
+    monkeypatch.setattr(email_smtp, "configurado", lambda: True)
+    monkeypatch.setattr(email_smtp, "enviar", lambda *a, **k: "<id>")
+    with sessao() as db:
+        base_id = _lista(db, f"Lista do teste {n}", {n + i: f"Contabil do Teste {n + i}" for i in range(4)})
+    tais, antes = marcas.certy_admin, _ultima_campanha()
+    dados = {"nome": f"Teste A/B {n}", "cta": "__minha__", "cta_livre": pergunta, "teste_ab": "1", "cta_b": config.CTAS[0],
+             "canais": ["email"], "dono_id": tais.id}
+    c = _logar(tais)
+    if quem == "tais":
+        c.post("/campanhas/nova", data=_escolhas(csrf_de(c.get("/minha-conta").text), base_id, **dados))
+    else:
+        with _dentro(cliente, marcas.certy) as csrf:
+            cliente.post("/campanhas/nova", data=_escolhas(csrf, base_id, **dados))
+    camp, = _campanhas_novas(antes)
+    _montar_pelo_trabalho(camp.id)
+    c.post(f"/campanhas/{camp.id}/aprovar", data={"csrf": csrf_de(c.get("/minha-conta").text)})
+    with _configuracoes(marcas.certy, enviar_email_automatico=("1", "0")), sessao() as db:
+        db.execute(update(Tarefa).where(Tarefa.campanha_id == camp.id, Tarefa.angulo == "apresentacao").values(
+            data=date.today(), hora="00:00"))
+        db.commit()
+        campanhas.processar_fila(db, maximo=25)
+        db.commit()
+        textos = db.execute(select(Mensagem.corpo).where(Mensagem.campanha_id == camp.id)).scalars().all()
+        assert len(textos) == 4 and not any(pergunta in x or DA_MS.search(x) for x in textos)
+        teste = aprendizado_contas.da_campanha(db, db.get(Campanha, camp.id))["teste"]
+    assert [(lado["letra"], lado["enviadas"]) for lado in teste["lados"]] == [("A", 2), ("B", 2)]
 
 
 def test_ao_corrigir_a_que_ficou_no_nome_dele_a_tela_tambem_pede(cliente, marcas, monkeypatch):

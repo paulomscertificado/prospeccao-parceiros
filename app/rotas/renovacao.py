@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from .. import autorizacao, campanhas as _campanhas, conexoes, marca, renovacao, util
+from .. import aprendizado, autorizacao, campanhas as _campanhas, conexoes, marca, renovacao, util
 from .. import visual as _visual
 from ..banco import gravar_config, gravar_config_da_ar, ler_config_int, obter_db, usar_config_da_ar
 from ..modelos import Certificado, Tarefa, Usuario
@@ -133,6 +133,7 @@ def tela_renovacao(request: Request, ver: str = "avisar", q: str = "", usuario: 
         "cfg": {c: renovacao.cfg(db, c) for c in renovacao.PADRAO}, "mensagens": renovacao.mensagens(db),
         "angulos": renovacao.nomes_dos_avisos(dias), "dias_aviso": dias, "janela": janela,
         "automatica": renovacao.automatica_na_ar(db, ar),  # a campanha automática do dia roda para esta marca?
+        "aprendeu": aprendizado.para_a_campanha(db, ar, "renovacao"),
         "quantidades": renovacao.QUANTIDADES,
         "kpis": kpis, "fora": fora, "filtros": filtros, "ver": ver, "busca": busca, "lista": lista[:LIMITE_LISTA],
         "total_lista": len(lista), "por_contato": por_contato, "hoje": hoje, "campanhas": campanhas,

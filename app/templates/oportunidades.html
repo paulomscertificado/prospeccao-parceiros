@@ -2,6 +2,7 @@
 {% block titulo %}Oportunidades{% endblock %}
 {% block conteudo %}
 {% from "_proximo_envio.html" import estilos_proximos, filtros_chips with context %}
+{% import "_memoria.html" as mem %}
 {{ estilos_proximos() }}
 <style>
   .kpis-op { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); margin-bottom: 16px; }
@@ -18,8 +19,10 @@
                     max-height: 220px; overflow: auto; }
   .op-detalhe summary { cursor: pointer; color: var(--azul); font-size: .82rem; }
   .op-detalhe .grade-2 { margin-top: 8px; }
+  .op-resultado summary { list-style: none; } .op-resultado summary::-webkit-details-marker { display: none; }
+  .op-resultado[open] { flex-basis: 100%; } .op-resultado form { margin-top: 6px; justify-content: flex-end; }
   .aviso-lista { font-size: .82rem; color: var(--suave); margin: 4px 0 0; }
-  .form-descarte select, form select[name=motivo] { width: auto; max-width: 260px; font-size: .82rem; padding: 4px 6px; }
+  .form-descarte select, form select[name=motivo], form select[name=resultado] { width: auto; max-width: 260px; font-size: .82rem; padding: 4px 6px; }
   @media (max-width: 760px) {
     .linha-op { grid-template-columns: 1fr 1fr; } .linha-op .acoes-op { justify-content: flex-start; }
   }
@@ -32,7 +35,7 @@
 </div>
 <div class="passos-ia"><span>A IA encontra</span><span>pesquisa</span><span>qualifica</span><span>faz o 1º contato</span><span>identifica a resposta</span><span>→ a equipe conversa, negocia e fecha</span></div>
 
-{% set sem_filtros = {'periodo': 'tudo', 'temperatura': '', 'canal': '', 'classe': '', 'busca': ''} %}
+{% set sem_filtros = {'periodo': 'tudo', 'temperatura': '', 'canal': '', 'classe': '', 'resultado': '', 'busca': ''} %}
 <div class="kpis-op">
   <a class="kpi destaque kpi-link" href="{{ url_op(ver='novas', **sem_filtros) }}" title="Ver as respostas que esperam alguém da equipe">
     <div class="rotulo">Esperando atendimento</div><div class="valor">{{ resumo.novas }}</div>
@@ -61,6 +64,8 @@
   {% if ve_tudo %}<a class="{{ 'ativa' if ver == 'respostas' }}" href="{{ url_op(ver='respostas', **dict(sem_filtros, busca=busca)) }}">💬 Todas as respostas <span class="selo">{{ abas.respostas }}</span></a>{% endif %}
 </nav>
 
+{% if dicas %}<details class="aviso aviso-info" id="dicas"><summary><b>💡 O que funciona nas conversas desta marca: {{ dicas|length }}</b> <span class="pequeno">· aprovado na Inteligência</span></summary>
+  <ul style="margin:6px 0 0">{% for d in dicas %}<li>{{ d }}</li>{% endfor %}</ul></details>{% endif %}
 {% if ver == 'respostas' %}
 <h2 style="margin:0 0 4px">Todas as respostas dos contatos</h2>
 <p class="pequeno suave" style="margin:0 0 10px">Tudo o que os leads responderam, por e-mail ou WhatsApp, inclusive "sem interesse" e
@@ -74,6 +79,7 @@
     {% if temperatura %}<input type="hidden" name="temperatura" value="{{ temperatura }}">{% endif %}
     {% if canal %}<input type="hidden" name="canal" value="{{ canal }}">{% endif %}
     {% if classe %}<input type="hidden" name="classe" value="{{ classe }}">{% endif %}
+    {% if resultado %}<input type="hidden" name="resultado" value="{{ resultado }}">{% endif %}
     <input type="search" name="busca" value="{{ busca }}" placeholder="Buscar empresa" aria-label="Buscar empresa">
     <button class="btn">Buscar</button>
     {% if filtrando %}<a class="btn" href="{{ url_op(**sem_filtros) }}">Limpar filtros</a>{% endif %}
@@ -81,10 +87,11 @@
   {{ filtros_chips('Quando', chips.periodo, periodo, url_op, 'periodo') }}
   {% if chips.temperatura %}{{ filtros_chips('Tipo', chips.temperatura, temperatura, url_op, 'temperatura', 'Todas') }}{% endif %}
   {% if chips.classe %}{{ filtros_chips('Resposta', chips.classe, classe, url_op, 'classe', 'Todas') }}{% endif %}
+  {% if chips.resultado %}{{ filtros_chips('No que deu', chips.resultado, resultado, url_op, 'resultado', 'Todas') }}{% endif %}
   {% if chips.canal %}{{ filtros_chips('Canal', chips.canal, canal, url_op, 'canal', 'Todos') }}{% endif %}
   <p class="aviso-lista">
     {% if ver == 'novas' %}Pela data em que o lead respondeu. Em cada dia, as quentes primeiro.
-    {% elif ver == 'atendidas' %}Pela data em que alguém da equipe atendeu.
+    {% elif ver == 'atendidas' %}Pela data em que alguém da equipe atendeu. Diga no que deu cada conversa ("No que deu?"): é com isso que o sistema aprende o que funciona.
     {% elif ver == 'descartadas' %}Pela data do descarte. Descartou sem querer? Use "Voltar para Novas".
     {% else %}Pela data em que a resposta chegou.{% endif %}
     {% if total_filtrados > ids_mostrados|length %}<b>Mostrando as {{ ids_mostrados|length }} mais recentes de {{ total_filtrados }}</b>: use os filtros ou a busca para achar as outras.{% endif %}
@@ -94,7 +101,7 @@
   <form class="inline" method="post" action="/oportunidades/descartar-varias" style="display:block;margin-top:8px"
         data-confirmar="Descartar as {{ ids_mostrados|length }} oportunidades mostradas? Elas vão para a aba Descartadas (lá dá para voltar com elas).">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar_para" value="{{ voltar }}">
-    <input type="hidden" name="ids" value="{{ ids_mostrados|join(',') }}">
+    <input type="hidden" name="ids" value="{{ ids_mostrados|join(',') }}"><input type="hidden" name="ate" value="{{ ate }}">
     <select name="motivo" required aria-label="Motivo do descarte"><option value="">Motivo do descarte…</option>{% for m in config.MOTIVOS_DESCARTE %}<option>{{ m }}</option>{% endfor %}</select>
     <button class="btn btn-pequeno btn-perigo">Descartar as {{ ids_mostrados|length }} mostradas</button></form>
   {% endif %}
@@ -104,7 +111,7 @@
 {% if ver == 'novas' %}
 {% for g in grupos %}
 <h3 class="dia-fila">{{ g.titulo }} <span class="detalhe-dia">{{ g.detalhe }} · {{ g.itens|length }} oportunidade{{ 's' if g.itens|length != 1 }}</span></h3>
-{% for i in g.itens %}{% set o = i.o %}{% set l = o.lead %}{% set r = resumos[o.id] %}
+{% for i in g.itens %}{% set o = i.o %}{% set l = o.lead %}{% set r = resumos[o.id] %}{% set v = memorias.get(l.id) %}
 <div class="cartao op-card {{ o.temperatura }}" id="op-{{ o.id }}">
   <div class="op-topo">
     <h2>{{ '🔥 NOVO LEAD QUENTE' if o.temperatura == 'quente' else 'Resposta para analisar' }} · {% if l.id in abre_lead %}<a href="/leads/{{ l.id }}">{{ l.empresa }}</a>{% else %}{{ l.empresa }}{% endif %}</h2>
@@ -128,12 +135,25 @@
     </div>
     <div>
       <div class="rotulo">3. O que a IA entendeu</div>
+      {% if v and v.lida and not v.velha and o.criado_em <= v.lida_em %}
+      {# a IA já leu a conversa até esta resposta (app/memoria.py): vale mais que a classificação dela sozinha #}
+      <div class="mem-selos"><span class="selo {{ 'selo-erro' if o.temperatura == 'quente' else 'selo-alerta' }}">{{ o.classificacao }}</span> {{ mem.selos(v) }}</div>
+      <p style="margin:6px 0 4px">{{ v.resumo or o.resumo or '—' }}</p>
+      {% if not v.inteira %}{{ mem.escondida() }}{% endif %}
+      {% for f in v.fatos if f.campo == 'necessidade' %}<p class="pequeno" style="margin:4px 0"><b>Necessidade:</b> {{ f.valor }}</p>{% endfor %}
+      {% if v.objecoes %}<div class="pequeno" style="margin:4px 0">{{ mem.objecoes(v) }}</div>{% endif %}
+      {% if v.retorno %}<p class="pequeno" style="margin:4px 0">📅 {{ mem.dia_marcado(v.retorno) }}</p>{% endif %}
+      {% if v.acao %}<p style="margin:8px 0 4px"><b>Próxima ação:</b> <span class="selo selo-azul">{{ v.acao.nome|upper }}</span> {{ v.acao.texto }}{% if v.acao.motivo %} <span class="suave">{{ v.acao.motivo }}</span>{% endif %}</p>{% endif %}
+      {% if v.mensagem %}<div style="margin-top:8px">{{ mem.sugestao(v.mensagem, 'sugestao-' ~ o.id, l, false) }}</div>{% endif %}
+      {% else %}
       <p style="margin:4px 0"><span class="selo {{ 'selo-erro' if o.temperatura == 'quente' else 'selo-alerta' }}">{{ o.classificacao }}</span>
         <span class="pequeno">interesse {{ o.interesse or '—' }}</span></p>
       <p style="margin:4px 0">{{ o.resumo or '—' }}</p>
       {% if o.objecoes %}<p class="pequeno" style="margin:4px 0"><b>Objeções:</b> {{ o.objecoes }}</p>{% endif %}
       {# texto longo: quebra a linha dentro do quadro (o selo normal não quebra; 02/12/2026) #}
       <p style="margin:8px 0 4px"><b>Próxima ação:</b> <span class="selo selo-azul" style="white-space:normal;overflow-wrap:anywhere;border-radius:10px;line-height:1.4">{{ o.proximo_passo|upper }}</span></p>
+      {% if v and v.retorno and v.retorno.da_memoria %}<p class="pequeno" style="margin:4px 0">📅 {{ mem.dia_marcado(v.retorno) }}</p>{% endif %}
+      {% endif %}
       <details class="pequeno" style="margin-top:10px"><summary>Sobre a empresa</summary>
         <dl class="ficha" style="margin-top:6px">
           <dt>Contato na empresa</dt><dd>{{ r.responsavel }}</dd>
@@ -146,11 +166,12 @@
     </div>
   </div>
   <div class="grupo-btn" style="margin-top:10px">
-    <form class="inline" method="post" action="/oportunidades/{{ o.id }}/atendida"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar_para" value="{{ voltar }}"><button class="btn btn-verde" title="Alguém da equipe já respondeu este cliente: a resposta sai desta lista e a automação do lead para">✓ MARCAR COMO ATENDIDO</button></form>
-    {% if l.whatsapp %}<a class="btn" href="{{ l.whatsapp|whats }}" target="_blank" rel="noopener">INICIAR WHATSAPP</a>{% endif %}
+    <form class="inline" method="post" action="/oportunidades/{{ o.id }}/atendida"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar_para" value="{{ voltar }}"><input type="hidden" name="ate" value="{{ ate }}"><select name="resultado" aria-label="No que deu a conversa" title="No que deu a conversa. Dá para anotar depois, na aba Atendidas"><option value="">Ainda conversando</option>{% for x in config.RESULTADOS_ATENDIMENTO %}<option{{ ' selected' if v and v.resultado_provavel == x }}>{{ x }}</option>{% endfor %}</select>
+      <button class="btn btn-verde" title="Alguém da equipe já respondeu este cliente: a resposta sai desta lista e a automação do lead para">✓ MARCAR COMO ATENDIDO</button></form>
+    {% if l.whatsapp %}<a class="btn" href="{{ l.whatsapp|whats }}{{ '?text=' ~ v.mensagem|urlencode if v and v.mensagem }}" target="_blank" rel="noopener"{% if v and v.mensagem %} title="Abre a conversa com a mensagem sugerida já escrita: confira antes de enviar"{% endif %}>INICIAR WHATSAPP</a>{% endif %}
     {% if l.whatsapp and l.id in conversa_oficial and pode('oficial.ver') %}<a class="btn" href="/oficial?telefone={{ l.whatsapp|urlencode }}" title="O cliente conversou pelo número oficial (API da Meta): a conversa fica na tela API Oficial">Ver conversa</a>{% elif l.whatsapp and pode('conversas.ver') %}<a class="btn" href="/conversas?telefone={{ l.whatsapp|urlencode }}">Ver conversa</a>{% endif %}
     <form class="inline form-descarte" method="post" action="/oportunidades/{{ o.id }}/descartar" data-confirmar="Descartar esta oportunidade? Ela vai para a aba Descartadas.">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar_para" value="{{ voltar }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar_para" value="{{ voltar }}"><input type="hidden" name="ate" value="{{ ate }}">
       <select name="motivo" required aria-label="Motivo do descarte"><option value="">Motivo do descarte…</option>{% for m in config.MOTIVOS_DESCARTE %}<option>{{ m }}</option>{% endfor %}</select>
       <button class="btn btn-perigo">Descartar</button></form>
   </div>
@@ -173,8 +194,14 @@
       <div class="pequeno suave">{{ '💬 WhatsApp' if o.canal == 'whatsapp' else ('✉️ E-mail' if o.canal == 'email' else (o.canal or 'canal não informado')) }} · respondeu em {{ o.criado_em|datahora }}</div></div>
     <div><span class="selo {{ 'selo-erro' if o.temperatura == 'quente' else 'selo-alerta' }}">{{ o.classificacao or ('quente' if o.temperatura == 'quente' else 'para analisar') }}</span>
       <div class="pequeno motivo">{{ 'Atendida' if o.status == 'assumida' else 'Descartada' }} por {{ o.responsavel.nome if o.responsavel else 'alguém' }}{% if i.levou %} · {{ i.levou }} depois da resposta{% endif %}</div>
-      {% if o.status == 'descartada' and o.motivo %}<div class="pequeno"><b>Motivo:</b> {{ o.motivo }}</div>{% endif %}</div>
+      {% if o.motivo %}<div class="pequeno"><b>{{ 'Motivo' if o.status == 'descartada' else 'Resultado' }}:</b> {{ o.motivo }}</div>{% endif %}</div>
     <div class="acoes-op">
+      {% if o.status == 'assumida' %}
+      <details class="op-resultado"><summary class="btn btn-pequeno">{{ 'Mudar o resultado' if o.motivo else 'No que deu?' }}</summary>
+        <form class="grupo-btn" method="post" action="/oportunidades/{{ o.id }}/resultado"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar_para" value="{{ voltar }}">{% set dele = esperam.get(l.id) %}{% if dele %}<input type="hidden" name="viu" value="{{ dele.isoformat() }}">{% endif %}
+          {% for x in config.RESULTADOS_ATENDIMENTO if x != o.motivo %}<button class="btn btn-pequeno" name="resultado" value="{{ x }}"{% if dele and x == config.RESULTADO_NAO_QUIS %} data-confirmar="O lead escreveu em {{ dele|datahora }} e ninguém respondeu. Anotar &quot;{{ x }}&quot; encerra a conversa mesmo assim?"{% endif %}>{{ x }}</button>{% endfor %}
+          {% if o.motivo %}<button class="btn btn-pequeno" name="resultado" value="">Ainda conversando</button>{% endif %}</form></details>
+      {% endif %}
       {% if l.whatsapp and l.id in conversa_oficial and pode('oficial.ver') %}<a class="btn btn-pequeno" href="/oficial?telefone={{ l.whatsapp|urlencode }}" title="O cliente conversou pelo número oficial (API da Meta): a conversa fica na tela API Oficial">Ver conversa</a>{% elif l.whatsapp and pode('conversas.ver') %}<a class="btn btn-pequeno" href="/conversas?telefone={{ l.whatsapp|urlencode }}">Ver conversa</a>{% endif %}
       {% if o.status == 'descartada' %}
       <form class="inline" method="post" action="/oportunidades/{{ o.id }}/reabrir">

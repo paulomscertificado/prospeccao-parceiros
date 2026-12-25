@@ -1,0 +1,80 @@
+{# O cartão "Memória do lead" da ficha (app/memoria.py, `ficha`): o que se sabe do lead, a próxima ação e os 13 campos do
+   resumo para quem vai atender. Vem com a página e, enquanto a IA lê a conversa, se troca sozinho (GET
+   /leads/{id}/memoria, static/app.js). #}
+{% import "_memoria.html" as mem %}
+{% set v = memoria %}{% set aqui = '/leads/' ~ lead.id %}
+{% set sem_conversa = not (v.lida or v.fatos or v.ultima_dele or v.retorno or handoff) %}
+<div class="cartao op-card mem {{ 'quente' if lead.demonstrou_interesse }}" id="handoff"{% if v.pedida %} data-lendo="{{ aqui }}/memoria"{% endif %}>
+  <div class="mem-topo">
+    <div><h2>Memória do lead</h2>
+      {% if handoff %}<div class="pequeno suave">Resumo para o time humano{% if lead.humano %} · assumido por {{ lead.humano.nome }} em {{ lead.assumido_em|datahora }}{% endif %}</div>{% endif %}
+      {# o estágio e o interesse já estão no quadro de baixo #}
+      <div class="mem-selos">{{ mem.selos(v) if sem_conversa else mem.tags(v) }}</div></div>
+    <div class="grupo-btn">
+      {% if v.pode_ler and pode_editar and not v.pedida %}<form class="inline" method="post" action="{{ aqui }}/memoria/ler" data-enviando="Pedindo…"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-pequeno btn-ia">Ler a conversa agora</button></form>{% endif %}
+      {% if not sem_conversa %}<button type="button" class="btn btn-pequeno" data-so-copiar="mem-passagem" title="Copia o resumo com os 13 campos, para mandar a quem vai atender">Copiar resumo</button>{% endif %}
+    </div>
+  </div>
+  {% if sem_conversa %}
+  <p class="suave" style="margin:8px 0 0">Ainda sem conversa. Quando ele responder, fica guardado aqui o que ele contou, as objeções e o próximo passo.</p>
+  {% if parecidas %}<p class="pequeno" style="margin:6px 0 0"><b>Empresas parecidas:</b> {{ mem.parecidas(parecidas, false) }}</p>{% endif %}
+  {% else %}
+  <div class="op-origem">
+    <div><span class="rotulo">Lead</span>{{ v.quem or 'nome não informado' }}</div>
+    <div><span class="rotulo">Empresa</span>{{ lead.empresa }}{% if lead.cidade %}<span class="pequeno suave"> · {{ lead.cidade }}{{ '/' ~ lead.estado if lead.estado }}</span>{% endif %}</div>
+    <div><span class="rotulo">Segmento</span>{{ lead.categoria.nome if lead.categoria else (lead.especialidade or 'não informado') }}</div>
+    <div><span class="rotulo">Campanha</span>{% if v.campanha.id %}<a href="/campanhas/{{ v.campanha.id }}">{{ v.campanha.nome }}</a>{% else %}{{ v.campanha.nome or 'sem campanha' }}{% endif %}</div>
+    <div><span class="rotulo">Estágio</span><b>{{ v.etapa.nome }}</b></div>
+    <div><span class="rotulo">Interesse</span>{{ v.interesse or 'não informado' }}</div>
+    <div><span class="rotulo">Score</span><b>{{ lead.score }}</b>{{ ' · ' ~ lead.potencial if lead.potencial }}</div>
+    <div><span class="rotulo">Última resposta</span>{{ v.ultima_dele|datahora if v.ultima_dele else 'nenhuma' }}</div>
+  </div>
+  {% endif %}
+
+  {% if v.acao %}
+  <div class="mem-acao">
+    <span class="rotulo">Próxima ação</span><span class="selo selo-azul mem-grande">{{ v.acao.nome }}</span>
+    {% if v.acao.texto or v.acao.motivo %}<span class="rotulo" style="margin-top:8px">Recomendação</span>{% if v.acao.texto %}<b>{{ v.acao.texto }}</b> {% endif %}{{ v.acao.motivo }}{% endif %}
+    {% if v.mensagem and not lead.opt_out %}<div style="margin-top:8px">{{ mem.sugestao(v.mensagem, 'mem-mensagem', lead, pode_editar) }}</div>{% endif %}
+    {% if v.retorno %}
+    <div class="mem-retorno">📅 {{ mem.dia_marcado(v.retorno) }}
+      {% if pode_mexer_no_dia %}<span class="grupo-btn">{{ mem.ja_falei_ou_adiar(v.retorno.tarefa_id, v.retorno.dia, hoje, csrf, aqui ~ '#handoff') }}</span>{% endif %}</div>
+    {% if v.retorno.mensagem and not v.mensagem and not lead.opt_out %}{% if v.acao.codigo == 'fazer_followup' %}<div style="margin-top:8px">{{ mem.sugestao(v.retorno.mensagem, 'mem-retorno', lead, pode_editar, 'Mensagem pronta') }}</div>
+    {% else %}<details class="pequeno"><summary>Ver a mensagem pronta para esse dia</summary><div class="mensagem" style="margin-top:6px">{{ v.retorno.mensagem }}</div></details>{% endif %}{% endif %}
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% set precisa = v.fatos|selectattr('campo', 'equalto', 'necessidade')|list %}
+  {% if not sem_conversa %}
+  <dl class="ficha">
+    <dt>Necessidade</dt><dd>{% for f in precisa %}{{ mem.fato(f, lead, pode_editar, csrf, sem_nome=true) }}{% else %}não informada{% endfor %}</dd>
+    <dt>Resumo da conversa</dt><dd>{% if v.resumo %}{{ v.resumo }}{% elif not v.inteira %}{{ mem.escondida() }}{% else %}{{ handoff.resumo if handoff and handoff.resumo else 'ainda não há' }}{% endif %}</dd>
+    <dt>Última mensagem</dt><dd style="white-space:pre-wrap">{{ v.ultima or 'nenhuma' }}</dd>
+    <dt>Objeções</dt><dd>{% if v.objecoes %}{{ mem.objecoes(v) }}{% else %}{{ 'nenhuma' if v.lida else (handoff.objecoes if handoff and handoff.objecoes else 'não informadas') }}{% endif %}</dd>
+    {% set outros = v.fatos|rejectattr('campo', 'equalto', 'necessidade')|list %}
+    {% if outros %}<dt>Ele já contou</dt><dd><ul class="mem-fatos">{% for f in outros %}<li>{{ mem.fato(f, lead, pode_editar, csrf) }}</li>{% endfor %}</ul></dd>{% endif %}
+    {% if v.lida %}<dt>Como ele está</dt><dd>{{ [('assunto: ' ~ v.assunto) if v.assunto, ('intenção: ' ~ v.intencao|lower) if v.intencao, ('sentimento: ' ~ v.sentimento|lower) if v.sentimento, ('urgência: ' ~ v.urgencia|lower) if v.urgencia, ('jeito de falar: ' ~ v.tom|lower) if v.tom, ('produtos: ' ~ v.produtos|join(', ')) if v.produtos]|select|join(' · ') }}</dd>{% endif %}
+    <dt>Resultado até aqui</dt><dd>{{ v.resultado }}</dd>
+    {% if parecidas %}<dt>Empresas parecidas</dt><dd>{{ mem.parecidas(parecidas, v.ultima_dele) }}</dd>{% endif %}
+    {% if v.certificados %}<dt>Certificados</dt><dd>{% for c in v.certificados %}{{ c.tipo or 'Certificado' }} · {{ c.situacao|lower }} · vence em {{ c.vence_em }}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endif %}
+    {% if v.outras_campanhas %}<dt>Outras campanhas</dt><dd>{% for c in v.outras_campanhas %}<a href="/campanhas/{{ c.id }}">{{ c.nome }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
+  </dl>
+  {% endif %}
+
+  <div class="mem-pe">
+    {% if v.status_sugerido and pode_editar %}<form class="inline" method="post" action="{{ aqui }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="status" value="{{ v.status_sugerido.status }}"><input type="hidden" name="motivo_perda" value="{{ v.status_sugerido.motivo }}"><button class="btn btn-pequeno" title="A conversa mostra isso; no cadastro ele ainda está como {{ lead.status }}">Mudar status para {{ v.status_sugerido.status }}{{ ' (' ~ v.status_sugerido.motivo|lower ~ ')' if v.status_sugerido.motivo }}</button></form>{% endif %}
+    {% if pode_editar and not lead.anonimizado %}<details><summary class="btn btn-pequeno">Corrigir ou anotar</summary>
+      <form method="post" action="{{ aqui }}/memoria" class="grupo-btn" style="margin-top:6px"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <select name="campo" aria-label="O que corrigir ou anotar">{% for codigo, nome in v.campos.items() %}<option value="{{ codigo }}">{{ nome }}</option>{% endfor %}</select>
+        <input type="text" name="valor" maxlength="160" required placeholder="Ex.: Empresa X" aria-label="O que ficou sabendo">
+        <button class="btn btn-pequeno btn-primario">Guardar</button></form></details>{% endif %}
+    {% if handoff %}<details><summary class="btn btn-pequeno">Ver o envio e a resposta</summary>
+      <dl class="ficha" style="margin-top:8px"><dt>Motivo do contato</dt><dd>{{ handoff.motivo or '—' }}</dd>
+        <dt>Mensagem enviada</dt><dd style="white-space:pre-wrap">{{ handoff.mensagem_enviada or '—' }}</dd>
+        <dt>Resposta recebida</dt><dd style="white-space:pre-wrap">{{ handoff.resposta or '—' }}</dd>
+        <dt>Classificação</dt><dd>{{ handoff.classificacao or '—' }}</dd></dl></details>{% endif %}
+  </div>
+  {% if v.leitura %}<p class="ajuda">{{ v.leitura }}</p>{% endif %}
+  {% if not sem_conversa %}<div id="mem-passagem" hidden>{{ v.passagem }}</div>{% endif %}
+</div>

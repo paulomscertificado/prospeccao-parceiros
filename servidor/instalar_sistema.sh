@@ -116,11 +116,11 @@ SITE_OK=1
 TABELAS=$(sudo -u postgres psql -d prospeccao -tAc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")
 if [ "$TABELAS" -gt 0 ]; then
     systemctl restart prospeccao.service
-    for _ in $(seq 1 30); do
-        curl -fsS -o /dev/null http://127.0.0.1:8001/login && break
+    for _ in $(seq 1 30); do   # -m: um site parado não prende este roteiro (24/12/2026)
+        curl -fsS -m 30 -o /dev/null http://127.0.0.1:8001/login && break
         sleep 2
     done
-    curl -fsS -o /dev/null -w "Site respondendo: %{http_code}\n" http://127.0.0.1:8001/login || {
+    curl -fsS -m 30 -o /dev/null -w "Site respondendo: %{http_code}\n" http://127.0.0.1:8001/login || {
         SITE_OK=0
         echo "O site NÃO respondeu: journalctl -u prospeccao -n 50"
     }
@@ -141,8 +141,8 @@ fi
 if [ "$SITE_OK" = 0 ]; then   # 04/12/2026: terminava com "Pronto." e código 0 mesmo com o site fora
     echo "ERRO: a versão nova foi instalada, mas o site não voltou."
     if [ -d /root/prospeccao-anterior ]; then
-        echo "Para voltar a versão anterior (aqui no servidor, como root):"
-        echo "  rsync -a --delete --exclude /dados --exclude /.venv /root/prospeccao-anterior/ $P/ && bash $S/instalar_sistema.sh ${DOMINIO}${ANTIGOS[*]:+ ${ANTIGOS[*]}}"
+        echo "Para voltar a versão anterior (aqui no servidor, como root; o banco é preparado com o site parado):"
+        echo "  systemctl stop prospeccao && rsync -a --delete --exclude /dados --exclude /.venv /root/prospeccao-anterior/ $P/ && systemd-run -q --wait --pipe --collect -p User=prospeccao -p EnvironmentFile=/etc/prospeccao/ambiente -p WorkingDirectory=$P $P/.venv/bin/python -c 'from app.banco import preparar_banco_na_nuvem as preparar; preparar()' && bash $S/instalar_sistema.sh ${DOMINIO}${ANTIGOS[*]:+ ${ANTIGOS[*]}}"
     fi
     exit 1
 fi

@@ -1,0 +1,3 @@
+{# O que alguém da marca aprovou na Inteligência sobre as campanhas desta tela (aprendizado.para_a_campanha): é só um lembrete. #}
+{% if aprendeu.avisos %}<div class="aviso aviso-info" id="aprendeu"><b>💡 O que a marca já aprendeu</b> <span class="pequeno">· aprovado na {% if pode('inteligencia.ver') %}<a href="/inteligencia#sugestoes">Inteligência</a>{% else %}Inteligência{% endif %}. A escolha continua sendo sua.</span>
+  <ul style="margin:6px 0 0">{% for a in aprendeu.avisos %}<li>{{ a.sugestao }}{% if a.do_sistema %} <span class="pequeno">(recomendação do sistema)</span>{% elif a.texto %} <span class="pequeno">{{ a.texto }}</span>{% endif %}{% if a.ressalva %} <span class="pequeno">{{ a.ressalva }}</span>{% endif %}</li>{% endfor %}</ul></div>{% endif %}

@@ -60,6 +60,30 @@
     }
   });
 
+  // "Copiar" sem anotar nada no lead (o resumo da memória; a mensagem sugerida, para quem não mexe nele).
+  document.addEventListener('click', async (ev) => {
+    const botao = ev.target.closest('[data-so-copiar]');
+    if (!botao) return;
+    await copiarTexto(document.getElementById(botao.dataset.soCopiar).textContent.trim());
+    aviso('Copiado! É só colar.');
+  });
+
+  // Cartão "Memória do lead" (ficha): enquanto a IA lê a conversa, só ele se troca pelo novo, por até 3 minutos. O que a
+  // pessoa está escrevendo no resto da página fica como está.
+  function esperarALeitura(voltas) {
+    const cartao = document.querySelector('[data-lendo]');
+    if (!cartao || voltas > 45) return;
+    setTimeout(async () => {
+      try {
+        const r = await fetch(cartao.dataset.lendo);
+        const novo = r.ok && !r.redirected ? await r.text() : '';
+        if (novo && !novo.includes('data-lendo=') && !cartao.contains(document.activeElement)) cartao.outerHTML = novo;
+      } catch (e) { /* sem conexão: tenta na próxima volta */ }
+      esperarALeitura(voltas + 1);
+    }, 4000);
+  }
+  esperarALeitura(0);
+
   // Seleção de todos os itens de uma lista.
   document.addEventListener('change', (ev) => {
     if (ev.target.matches('[data-marcar-todos]')) {
@@ -81,7 +105,7 @@
     if (ev.defaultPrevented || !form.dataset || !form.dataset.enviando) return;
     if (form.dataset.enviado) { ev.preventDefault(); return; }
     form.dataset.enviado = '1';
-    setTimeout(() => form.querySelectorAll('button').forEach((b) => {
+    setTimeout(() => form.querySelectorAll('button:not([type="button"])').forEach((b) => {  // o "Fechar" continua
       b.dataset.rotulo = b.textContent;
       b.disabled = true;
       b.textContent = form.dataset.enviando;

@@ -81,6 +81,20 @@
 .ag-recado .ag-de-novo { margin: 8px auto 2px; color: inherit; }
 .ag-corpo > .ag-pilulas { align-self: flex-end; max-width: 90%; }
 
+/* a nota da resposta: os polegares e, depois de um clique, os motivos */
+.ag-nota { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding-left: 2px; }
+.ag-polegar { width: 30px; height: 28px; padding: 6px 7px; border: 0; border-radius: 8px; background: none; color: var(--suave); }
+.ag-polegar svg { display: block; width: 16px; height: 16px; }
+.ag-polegar:hover { background: var(--azul-claro); color: var(--azul); }
+.ag-polegar.marcado { color: var(--azul); }
+.ag-polegar.marcado svg { fill: currentColor; }
+.ag-para-baixo svg { transform: rotate(180deg); }
+.ag-motivos { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 4px; font-size: .8rem; }
+.ag-motivos span { flex-basis: 100%; color: var(--suave); }
+.ag-motivos button { padding: 4px 11px; border: 1px solid var(--borda); border-radius: 999px; background: #fff; color: var(--texto); }
+.ag-motivos button:hover { border-color: var(--azul); }
+.ag-motivos button.marcado { border-color: var(--azul); background: var(--azul); color: #fff; }
+
 /* esperando a resposta */
 .ag-pensando .ag-bolha { display: flex; align-items: center; gap: 10px; }
 .ag-pensando .ag-bolha > * { margin: 0; }

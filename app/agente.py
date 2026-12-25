@@ -7,6 +7,8 @@ app/agente_instrucoes.py (o que ele sabe), app/agente_ferramentas.py (o que ele 
 
 - Uma marca por vez: a da pessoa ou a em que o Admin Master entrou. Fora de uma marca o agente não responde.
 - Cada pessoa vê só as próprias conversas, que duram DIAS_GUARDA dias. Anonimizar um lead apaga as que o consultaram.
+- A nota da equipe (os polegares embaixo da resposta) vale na hora, nas próximas respostas da conversa, e entra nas contas
+  da marca (app/aprendizado.py). Ninguém vê a nota de outra pessoa: só os totais.
 - A pergunta para a IA roda em segundo plano: o pedido volta na hora com a resposta "pensando" e o balão pergunta por ela
   até ficar pronta, mesmo se a pessoa trocar de tela. Não pode ser um pedido demorado: toda resposta do site regrava o
   cookie da sessão, e uma que chega minutos depois traria de volta quem já saiu ou a marca de onde o Admin Master saiu.
@@ -25,7 +27,7 @@ from . import (agente_atalhos, agente_ferramentas, agente_ia, agente_instrucoes,
                isolamento, marca, util)
 from .banco import (FabricaSessao, agora, config_da_ar, config_propria_da_ar, ler_config_int, sessao,
                     usar_config_da_ar)
-from .modelos import ConversaAgente, MensagemAgente, UsoAgente, Usuario
+from .modelos import ConversaAgente, MensagemAgente, NotaAgente, UsoAgente, Usuario
 from .trabalhos import pegar_trava, soltar_trava
 
 log = logging.getLogger(__name__)
@@ -41,6 +43,11 @@ MOSTRAR_CONVERSAS = 40
 MOSTRAR_MENSAGENS = 100
 LETRAS_DAS_INSTRUCOES = 4000
 ATALHOS_DA_MARCA = 2  # elas gastam do limite: as opções do sistema, sem custo, continuam à vista
+# com o "gostei" e o "não gostei", são as dez notas do pedido de 23/12/2026
+MOTIVOS_DA_NOTA = {True: {"correta": "Resposta correta", "objecao": "Acertou a objeção", "conversao": "Gerou conversão"},
+                   False: {"incorreta": "Resposta incorreta", "longa": "Muito longa", "curta": "Muito curta",
+                           "contexto": "Perdeu o contexto", "pessoa": "Devia passar para uma pessoa"}}
+DIAS_DAS_NOTAS = 90
 
 
 class NaoDeu(Exception):
@@ -91,6 +98,7 @@ def para_o_balao(db: Session, usuario: Usuario | None, ar: int | None, pagina: s
         return {**base, "saudacao": "👋 Oi! Eu trabalho dentro de uma marca por vez. Entre numa delas pelo "
                                     "[Painel master](/master) para conversar comigo.", "atalhos": [], "fora": True}
     return {**base, "saudacao": saudacao(usuario, ajustes), "fora": False,
+            "motivos": {"boa": MOTIVOS_DA_NOTA[True], "ruim": MOTIVOS_DA_NOTA[False]},
             "atalhos": agente_atalhos.para_mostrar(usuario, pagina, ajustes["atalhos"])}
 
 
@@ -122,25 +130,92 @@ def _da_conversa(conversa: ConversaAgente):
                                         MensagemAgente.tenant_id == conversa.tenant_id)
 
 
-def _para_a_tela(m: MensagemAgente) -> dict:
+def _para_a_tela(m: MensagemAgente, nota: NotaAgente | None = None) -> dict:
     """Uma mensagem para o balão. A que ficou "pensando" além do tempo aparece como erro (o servidor reiniciou)."""
     situacao, texto = m.situacao, m.texto
     if situacao == "pensando" and m.criado_em < agora() - timedelta(seconds=SEGUNDOS_PENSANDO):
         situacao, texto = "erro", "A resposta não chegou. Tente de novo."
-    return {"id": m.id, "papel": m.papel, "texto": texto, "situacao": situacao}
+    return {"id": m.id, "papel": m.papel, "texto": texto, "situacao": situacao, "nota": _nota_para_a_tela(nota)}
 
 
 def mensagens(db: Session, conversa: ConversaAgente) -> list[dict]:
     ultimas = db.execute(_da_conversa(conversa).order_by(MensagemAgente.id.desc()).limit(MOSTRAR_MENSAGENS)).scalars()
-    return [_para_a_tela(m) for m in reversed(ultimas.all())]
+    ultimas = ultimas.all()[::-1]
+    notas = _notas_de(db, ultimas)
+    return [_para_a_tela(m, notas.get(m.id)) for m in ultimas]
+
+
+def _achar_mensagem(db: Session, usuario: Usuario, ar: int, mensagem_id: int) -> MensagemAgente | None:
+    return db.execute(select(MensagemAgente).join(ConversaAgente, MensagemAgente.conversa_id == ConversaAgente.id)
+                      .where(MensagemAgente.id == mensagem_id, MensagemAgente.tenant_id == ar,
+                             ConversaAgente.tenant_id == ar, ConversaAgente.usuario_id == usuario.id)).scalars().first()
 
 
 def mensagem(db: Session, usuario: Usuario, ar: int, mensagem_id: int) -> dict | None:
     """Uma mensagem de uma conversa da pessoa (o balão pergunta por ela até ficar pronta)."""
-    m = db.execute(select(MensagemAgente).join(ConversaAgente, MensagemAgente.conversa_id == ConversaAgente.id)
-                   .where(MensagemAgente.id == mensagem_id, MensagemAgente.tenant_id == ar,
-                          ConversaAgente.tenant_id == ar, ConversaAgente.usuario_id == usuario.id)).scalars().first()
-    return _para_a_tela(m) if m is not None else None
+    m = _achar_mensagem(db, usuario, ar, mensagem_id)
+    return _para_a_tela(m, _notas_de(db, [m]).get(m.id)) if m is not None else None
+
+
+# ---------------------------------------------------------------- a nota da equipe
+
+def _notas_de(db: Session, lista: list[MensagemAgente]) -> dict[int, NotaAgente]:
+    ids = [m.id for m in lista if m.papel == "agente"]
+    notas = db.execute(select(NotaAgente).where(NotaAgente.mensagem_id.in_(ids))).scalars() if ids else ()
+    return {n.mensagem_id: n for n in notas}
+
+
+def _motivos(nota: NotaAgente) -> list[str]:
+    return [codigo for codigo in nota.motivos.split("|") if codigo in MOTIVOS_DA_NOTA[nota.boa]]
+
+
+def _nota_para_a_tela(nota: NotaAgente | None) -> dict | None:
+    return {"boa": nota.boa, "motivos": _motivos(nota)} if nota is not None else None
+
+
+def notar(db: Session, usuario: Usuario, ar: int, mensagem_id: int, boa: bool | None, motivos: list) -> dict | None:
+    """O polegar de uma resposta, com os motivos (None = tirar a nota). Devolve a nota como ficou; quem chama faz o
+    commit. None = a resposta não é de uma conversa desta pessoa, ou não ficou pronta."""
+    m = _achar_mensagem(db, usuario, ar, mensagem_id)
+    if m is None or m.papel != "agente" or m.situacao != "pronta":
+        return None
+    nota = _notas_de(db, [m]).get(m.id)
+    if boa is None:
+        if nota is not None:
+            db.delete(nota)
+        return {"nota": None}
+    if nota is None:
+        pergunta = db.execute(select(MensagemAgente.texto).where(
+            MensagemAgente.conversa_id == m.conversa_id, MensagemAgente.tenant_id == ar, MensagemAgente.id < m.id,
+            MensagemAgente.papel == "pessoa").order_by(MensagemAgente.id.desc()).limit(1)).scalar()
+        nota = NotaAgente(mensagem_id=m.id, tenant_id=ar, usuario_id=usuario.id, pedido=next(
+            (a.codigo for a in agente_atalhos.POR_CODIGO.values() if a.texto == pergunta), ""))
+        db.add(nota)
+    nota.boa = boa
+    nota.motivos = "|".join(codigo for codigo in MOTIVOS_DA_NOTA[boa] if codigo in motivos)
+    return {"nota": _nota_para_a_tela(nota)}
+
+
+def notas_da_marca(db: Session, ar: int, dias: int = DIAS_DAS_NOTAS, desde: datetime | None = None) -> dict:
+    """Quantas respostas a equipe achou boas e ruins, e os motivos mais marcados. Só totais: de quem foi não aparece."""
+    contas = {"boas": 0, "ruins": 0, "motivos": {}}
+    for boa, motivos in db.execute(select(NotaAgente.boa, NotaAgente.motivos).where(
+            NotaAgente.tenant_id == ar, NotaAgente.criado_em >= (desde or agora() - timedelta(days=dias)))):
+        contas["boas" if boa else "ruins"] += 1
+        for codigo in motivos.split("|"):
+            if codigo in MOTIVOS_DA_NOTA[boa]:
+                contas["motivos"][codigo] = contas["motivos"].get(codigo, 0) + 1
+    contas["motivos"] = dict(sorted(contas["motivos"].items(), key=lambda par: -par[1]))
+    return contas
+
+
+def _feedback(db: Session, respostas: list[MensagemAgente]) -> list[dict]:
+    """As notas que a pessoa deu às respostas que vão junto da pergunta, para a IA acertar as próximas."""
+    notas = _notas_de(db, respostas)
+    return [{"resposta": "a última" if n == 0 else f"{n} antes da última",
+             "nota": "gostou" if notas[m.id].boa else "não gostou",
+             "motivos": [MOTIVOS_DA_NOTA[notas[m.id].boa][codigo] for codigo in _motivos(notas[m.id])]}
+            for n, m in enumerate(respostas) if m.id in notas]
 
 
 def apagar(db: Session, conversa: ConversaAgente) -> None:
@@ -353,18 +428,19 @@ def _mensagens(db: Session, consultas: agente_ferramentas.Consultas, resposta_id
     pergunta, *antes = db.execute(select(MensagemAgente).where(
         MensagemAgente.conversa_id == resposta.conversa_id, MensagemAgente.tenant_id == consultas.ar,
         MensagemAgente.id < resposta_id).order_by(MensagemAgente.id.desc()).limit(2 * LEMBRA + 1)).scalars()
-    historico, letras = [], LETRAS_DA_ULTIMA
+    historico, letras, lembradas = [], LETRAS_DA_ULTIMA, []
     for r, p in zip(antes, antes[1:]):  # da mais nova para a mais velha
         if p.papel == "pessoa" and r.papel == "agente" and r.situacao == "pronta" and r.texto:
             historico = [{"role": "user", "content": p.texto[:LETRAS_LEMBRADAS]},
                          {"role": "assistant", "content": r.texto[:letras]}] + historico
             letras = LETRAS_LEMBRADAS
+            lembradas.append(r)
     lead = consultas.achar_lead(agente_atalhos.lead_da_pagina(pagina))
     campanha = consultas.achar_campanha(agente_atalhos.campanha_da_pagina(pagina))
     if lead is not None:
         consultas.leads.add(lead.id)
     contexto = agente_instrucoes.contexto(consultas.usuario, marca.da_ar(db, consultas.ar), agora(),
-                                          nome_da_tela(pagina), lead, campanha)
+                                          nome_da_tela(pagina), lead, campanha, _feedback(db, lembradas))
     return historico + [{"role": "user", "content": [
         {"type": "text", "text": f"Contexto do sistema (JSON): {contexto}"}, {"type": "text", "text": pergunta.texto}]}]
 

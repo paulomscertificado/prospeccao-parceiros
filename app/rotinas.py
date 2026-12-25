@@ -479,10 +479,29 @@ def _rotina_hora() -> None:
         apagadas = agente.apagar_antigas(db)
         if apagadas:
             log.info("SDR Core: %s conversas com mais de %s dias apagadas", apagadas, agente.DIAS_GUARDA)
+    from . import memoria
+
+    # o retorno que o lead pediu segue com quem cuida dele; a conversa que parou depois da nossa mensagem volta à IA
+    with _sem_parar(erros, "retornos combinados"), sessao() as db:
+        memoria.cuidar(db)
     # 15/12/2026: a frase de saída sai do que estava guardado na publicação; se lá falhou, tenta aqui (feito, só lê)
     with _sem_parar(erros, "frase de saída dos textos guardados"):
         banco.tirar_frase_de_saida_se_faltar()
     _erro_no_fim(erros)
+
+
+def _memoria_dos_leads() -> None:
+    """A IA do SDR Core lê as conversas que pararam e atualiza a memória dos leads, numa thread dela (app/memoria.py)."""
+    from . import memoria
+
+    memoria.do_relogio()
+
+
+def _aprendizados() -> None:
+    """O que os resultados de cada marca mostram (tela Inteligência): uma vez por dia, sem IA."""
+    from . import aprendizado
+
+    aprendizado.cuidar()
 
 
 def rodada(numero: int | None) -> None:
@@ -505,6 +524,10 @@ def rodada(numero: int | None) -> None:
         _passo("renovacao", _renovacao)
     if _na_vez(numero, "ultima_rotina_hora", 60):
         _passo("rotina_hora", _rotina_hora)
+    if _na_vez(numero, "ultima_leitura_memoria", 2):
+        _passo("memoria_dos_leads", _memoria_dos_leads)
+    if _na_vez(numero, "ultima_conta_aprendizados", 60):
+        _passo("aprendizados", _aprendizados)
     if alertas.ligado() and _na_vez(numero, "ultima_verificacao_alertas", 5):
         try:
             alertas.verificar()  # e-mail para os administradores quando algo para (e quando volta)

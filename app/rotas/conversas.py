@@ -42,18 +42,18 @@ from pathlib import PurePosixPath
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session, undefer
 
-from .. import autorizacao, config, conexoes, sdr, util
+from .. import autorizacao, config, conexoes, memoria, sdr, util
 from ..banco import agora, gravar_config, ler_config, obter_db
 from ..integracoes import whatsapp_leads
 from ..leads_servico import historico, pode_ver
 from ..modelos import (AnexoWhatsApp, ArquivoEnvio, ComandoWhatsApp, ConexaoWhatsApp, ContatoWhatsApp, MensagemOficial,
                        MensagemWhatsApp, PonteWhatsApp, Usuario)
 from ..seguranca import exige, registrar_log, verificar_csrf
-from ..web import tela
+from ..web import pedaco, tela
 
 rotas = APIRouter()
 
@@ -408,7 +408,14 @@ def _situacao(db: Session, numero: str) -> dict:
 def _lead_da_conversa(db: Session, chave: str, numero: str):
     """O lead deste contato na marca do número da conversa; sem um nela, o que a pessoa vê. O Admin Master fora das
     marcas vê os números e os leads de todas, e a mesma empresa pode ser lead de duas (22/12/2026)."""
-    return sdr.lead_pelo_telefone(db, chave, sdr.ar_da_conexao(db, numero)) or sdr.lead_pelo_telefone(db, chave)
+    return sdr.lead_pelo_telefone(db, chave, _marca_da_conversa(db, chave, numero)) or sdr.lead_pelo_telefone(db, chave)
+
+
+def _marca_da_conversa(db: Session, chave: str, numero: str) -> int | None:
+    """A marca do número. A do que já saiu do sistema é a das mensagens que ficaram."""
+    return sdr.ar_da_conexao(db, numero) or db.execute(select(MensagemWhatsApp.tenant_id).where(
+        MensagemWhatsApp.telefone == chave, MensagemWhatsApp.conexao == numero)
+        .order_by(MensagemWhatsApp.id.desc()).limit(1)).scalar()
 
 
 @rotas.get("/conversas/api/conversa/{telefone}")
@@ -503,6 +510,27 @@ def conversa(telefone: str, numero: str = "", marca: str = "", usuario: Usuario 
         "situacao": situacao,
         "marca": atual,
     })
+
+
+@rotas.get("/conversas/api/memoria/{telefone}")
+def memoria_da_conversa(request: Request, telefone: str, numero: str = "", usuario: Usuario = Depends(exige("conversas.ver")),
+                        db: Session = Depends(obter_db)):
+    """A faixa em cima da conversa: em que ponto ela está, a próxima ação e a sugestão de mensagem. Só do lead da marca do
+    número aberto, para quem vê o lead ou as respostas da equipe (Oportunidades)."""
+    chave, nada = _chave(telefone), HTMLResponse("")
+    removido = numero in _removidos_da_conversa(db, usuario, chave)
+    if not removido and numero not in _numeros(db, usuario):
+        return nada
+    lead = sdr.lead_pelo_telefone(db, chave, _marca_da_conversa(db, chave, numero))
+    abre = lead is not None and autorizacao.pode(usuario, "leads.ver", lead)
+    if lead is None or lead.opt_out or not (abre or autorizacao.pode(usuario, "oportunidades.ver")):
+        return nada
+    v = memoria.visao(db, usuario, lead)
+    if v is None or not (v["lida"] or v["fatos"] or v["retorno"] or v["acao"]):
+        return nada
+    return pedaco(request, "_memoria_conversa.html", {
+        "lead": lead, "v": v, "abre_ficha": abre,
+        "pode_escrever": not removido and autorizacao.pode(usuario, "conversas.enviar")})
 
 
 @rotas.post("/conversas/api/enviar", dependencies=[Depends(verificar_csrf)])
@@ -719,6 +747,8 @@ async def apagar_conversa(request: Request, usuario: Usuario = Depends(exige("co
     if lead:  # a ficha do lead conta por que a conversa sumiu (sem o conteúdo)
         historico(db, lead.id, "whatsapp", f"Conversa do WhatsApp apagada na tela Conversas ({len(apagar)} mensagens, "
                                            f"pelo número {nome_numero}).", usuario, canal="whatsapp")
+        if (sdr.ar_da_conexao(db, numero) or lead.tenant_id) == lead.tenant_id:  # a de outra marca não ensinou nada sobre ele
+            memoria.esquecer_conversa(db, lead)  # o resumo e as anotações da IA saíram dela
     _mudou(db)  # as listas abertas (desta e de outras pessoas) tiram a conversa
     db.commit()
     return {"ok": True, "apagadas": len(apagar), "ficaram": len(linhas) - len(apagar)}

@@ -82,7 +82,9 @@
       const aviso = new Notification(item.titulo, { body: item.texto, tag: item.chave });
       aviso.onclick = function () {
         window.focus();
-        if (/^\/(?!\/)/.test(item.link || '')) location.href = item.link;  // só endereços do próprio sistema
+        // na tela Conversas, abre ali mesmo: recarregar perderia o que a pessoa escrevia
+        if (item.tipo === 'conversa' && window.abrirConversa) window.abrirConversa(item.telefone, item.numero);
+        else if (/^\/(?!\/)/.test(item.link || '')) location.href = item.link;  // só endereços do próprio sistema
         aviso.close();
       };
     } catch (e) { /* celular: o aviso precisa de outro caminho; fica o som */ }

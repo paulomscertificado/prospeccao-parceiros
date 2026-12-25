@@ -282,6 +282,15 @@ def tela(request: Request, nome: str, contexto: dict | None = None, status_code:
     return modelos_html.TemplateResponse(request, nome, dados, status_code=status_code)
 
 
+def pedaco(request: Request, nome: str, contexto: dict) -> Response:
+    """Um pedaço de tela que o navegador põe numa página já aberta: sem o menu, os avisos e as contas do topo."""
+    permissoes = autorizacao.efetivas(request.state.usuario)
+    resposta = modelos_html.TemplateResponse(request, nome, {
+        "csrf": token_csrf(request), "hoje": date.today(), "pode": lambda codigo: codigo in permissoes, **contexto})
+    resposta.headers["Cache-Control"] = "no-store"
+    return resposta
+
+
 def voltar(destino: str) -> RedirectResponse:
     return RedirectResponse(destino, status_code=303)
 

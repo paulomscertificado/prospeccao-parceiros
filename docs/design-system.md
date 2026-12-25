@@ -73,6 +73,14 @@ também da tela `/agente`), `static/agente.css` e `static/agente.js`.
 - `z-index` 42: acima dos avisos presos no pé da página e abaixo do menu. O pé de toda página tem 100 px livres
   (`.com-agente .conteudo`), para o balão não cobrir o último botão (48 px em Conversas, que cabe na janela).
 
+## Memória e aprendizado (24/12/2026)
+
+- Memória do lead: `templates/_memoria.html` (macros) desenha igual na ficha (`_memoria_ficha.html`), na faixa das Conversas
+  (`_memoria_conversa.html`) e no cartão das Oportunidades; classes `.mem-*`. O texto que vem da IA entra sempre como texto,
+  e a mensagem sugerida diz "Confira antes de mandar: nada sai sozinho."
+- Aprendizado: `_aprendizados.html`, classes `.aprendizado*`. Verde só com "Provável" (90% ou mais); abaixo disso o selo é
+  neutro e diz "Pode ser sorte".
+
 ## Cores
 
 Identidade do **Portfólio MS 2026** (`Portfolio MS 2026.pdf`): azul-marinho, verde e branco; logotipo branco em

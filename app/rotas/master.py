@@ -6,6 +6,7 @@ Só o Admin Master (`Usuario.master`) enxerga: para qualquer outra pessoa, mesmo
   (isolamento.ligar com `ar_entrada`), inclusive as configurações e os módulos dela. Uma faixa no topo avisa.
 - Nova AR, suspender e reativar (pessoas de AR suspensa não entram: seguranca.usuario_logado).
 - Módulos de cada AR: ligar e desligar por AR (configuracoes_ar; só o Admin Master muda).
+- O que o sistema recomenda a todas as marcas, a partir do que aprendeu uma que deixa aproveitar (app/aprendizado.py).
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import autorizacao, marca
+from .. import aprendizado, autorizacao, marca
 from ..banco import agora, gravar_config, ler_config, obter_db, usar_config_da_ar
 from ..modelos import AcessoMaster, Campanha, ConexaoWhatsApp, Lead, Tenant, Usuario
 from ..seguranca import PRAZO_ENTRADA_SEG, diferencas, exige, fechar_entradas, registrar_log, verificar_csrf
@@ -79,7 +80,8 @@ def painel(request: Request, usuario: Usuario = Depends(PORTEIRO), db: Session =
         "acessos": acessos, "nome_ar": {a.id: a.nome for a in ars},
         # "Módulos do Grupo Certy", "Suspender a AR MS?": a preposição de cada marca (a `marca` da tela é a de quem vê)
         "fala": {a.id: marca.da_ar(db, a.id)["frase"] for a in ars},
-        "dentro": request.session.get("ar_entrada")})
+        "dentro": request.session.get("ar_entrada"),
+        "recomendacoes": aprendizado.para_o_painel_master(db), "compartilham": len(aprendizado.que_compartilham(db))})
 
 
 @rotas.post("/master/entrar/{tid:int}", dependencies=[Depends(verificar_csrf)])
@@ -181,4 +183,28 @@ async def modulos_da_ar(request: Request, tid: int, usuario: Usuario = Depends(P
                   modulo="Módulos", mudancas=diferencas(antes, depois))
     db.commit()
     avisar(request, f"Módulos {marca.frase(marca.da_ar(db, ar.id), 'de', nome=ar.nome)} salvos.")
+    return voltar("/master")
+
+
+@rotas.post("/master/recomendacoes", dependencies=[Depends(verificar_csrf)])
+def recomendar(request: Request, chave: str = Form(...), sim: str = Form(...), usuario: Usuario = Depends(PORTEIRO),
+               db: Session = Depends(obter_db)):
+    """Recomendar a todas as marcas o que uma delas aprendeu, ou parar de recomendar (24/12/2026). Vai só a frase pronta do
+    sistema, e cada marca decide se usa."""
+    _so_master(usuario)
+    feito = aprendizado.recomendar(db, usuario, chave, sim == "1")
+    if feito is None:
+        avisar(request, "Isto não pode mais ser recomendado: a marca deixou de usar, de compartilhar ou os números mudaram.",
+               "alerta")
+        return voltar("/master")
+    frase, saiu = feito
+    if not frase:
+        avisar(request, "Já estava recomendado." if sim == "1" else "Já não era recomendado.")
+        return voltar("/master")
+    registrar_log(db, usuario, "recomendou_as_marcas" if sim == "1" else "parou_de_recomendar", "aprendizado", None, frase[:200],
+                  request)
+    db.commit()
+    avisar(request, "Recomendado. Aparece na Inteligência de cada marca, que decide se usa." + (
+        f" Esta não é mais recomendada, porque dizia o contrário: {saiu}" if saiu else "") if sim == "1"
+           else "Não é mais recomendado. A marca que já usa continua até a próxima conferência, dentro de uma hora.")
     return voltar("/master")

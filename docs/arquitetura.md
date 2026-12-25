@@ -43,6 +43,9 @@ execução, e quem já tinha a conexão não terminava. O que mantém isso resol
 - cada pedido usa uma sessão de `obter_db` só, e fica com o lugar na fila até a resposta sair. Trabalho demorado vai
   para segundo plano (`app/trabalhos.py`);
 - quem compara o motor de uma sessão aceita os dois. O filtro por marca (`isolamento._do_sistema`) só funciona assim;
+- depois de uma publicação, um processo só prepara o banco, e o outro espera a vez dele e já encontra pronto
+  (`banco._um_processo_por_vez`). Nenhum atende antes disso: um `ALTER TABLE` com telas abertas para o site inteiro, porque
+  cada tela lê por duas conexões e o PostgreSQL não vê que elas são da mesma;
 - o PostgreSQL do servidor aceita 60 conexões: 36 do site (2 processos de 18), 10 da API de licenças do Assinador e o
   resto para as cópias e a manutenção. Antes de aumentar um grupo, refaça a conta.
 
@@ -88,7 +91,7 @@ Definido em `app/modelos.py` e `app/base_receita.py`.
 | `buscas` | Execuções de "Encontrar novos parceiros" | critérios, fontes, status, contadores |
 | `templates` | Mensagens com variáveis | canal, assunto, corpo, nome_meta (template aprovado na Meta) |
 | `cadencias` / `passos_cadencia` | Sequências (Dia N, canal, ação, template, hora) | |
-| `campanhas` | Cadência aplicada a um grupo de leads | cadencia_id, busca_id, personalizar_ia |
+| `campanhas` | Cadência aplicada a um grupo de leads | cadencia_id, busca_id, personalizar_ia, cta e cta_b (a segunda pergunta do teste A/B) |
 | `tarefas` | Agenda | tipo (prospeccao, followup, reuniao, renovacao, indicacao), lead/cliente/certificado/parceiro, canal, data, hora, ação, mensagem, status |
 | `mensagens` | Histórico de envios (base do limite diário e da frequência) | canal, modo (manual/api), direção, status, id_externo |
 | `parceiros` | Escritórios parceiros | status (ATIVO, INATIVO, EM ATIVAÇÃO, BLOQUEADO), regra de comissão própria, chave_pix_cripto |
@@ -99,6 +102,10 @@ Definido em `app/modelos.py` e `app/base_receita.py`.
 | `logs` | Auditoria | usuário, ação, entidade, IP |
 | `agente_conversas` / `agente_mensagens` | Conversas de cada pessoa com o SDR Core, o agente do balão (guardadas por 90 dias) | usuario_id, titulo, atualizado_em · conversa_id, papel (pessoa/agente), texto, situacao (pensando/pronta/erro), leads (os que a resposta consultou, `\|12\|45\|`: anonimizar um lead apaga essas conversas) |
 | `agente_uso` | Quanto cada pessoa usou a IA do SDR Core em cada dia: base dos limites e do gasto estimado | tenant_id + usuario_id + dia (único), perguntas, tokens, custo (milionésimos de dólar) |
+| `agente_notas` | 👍 e 👎 da equipe às respostas do SDR Core: só códigos, sem texto | mensagem_id (único), usuario_id, boa, motivos, pedido (a opção pronta) |
+| `memorias_lead` | O que as conversas com um lead mostraram (`app/memoria.py`); uma por lead | resumo, intencao, interesse, urgencia, tom, fatos e objecoes (JSON, com a frase dele), acao, mensagem, retorno_*, numeros (os números de WhatsApp de onde saiu), lida_ate, espera_ate |
+| `memoria_uso` | Conversas lidas pela IA por marca e dia: limite do dia e gasto do mês | tenant_id + dia (único), leituras, tokens, custo |
+| `aprendizados` | O que os resultados da marca mostram (`app/aprendizado.py`): só contas e códigos | tenant_id + chave (único), tipo, titulo, sugestao, numeros (JSON), confianca, firme, status (novo/aprovado/recusado), vale, do_sistema |
 | `configuracoes` | Regras alteráveis na tela | chave/valor (pesos do score, limites, textos) |
 | `base_receita` | Escritórios de contabilidade da base aberta da Receita | cnpj, nome, CNAE, UF, município, endereço, telefones, e-mail, porte, socio_admin/socio_cargo/socios_qtd, regime (MEI/Simples) |
 
@@ -107,9 +114,10 @@ Definido em `app/modelos.py` e `app/base_receita.py`.
 `app/score.py`. Pesos padrão (alteráveis em Configurações > Score): aderência da categoria ao certificado 25,
 relacionamento recorrente 10, clientes B2B 10, +100 clientes 10, porte 10, presença digital 10, possibilidade de
 indicação 10, programa de parceiros 10, potencial de volume 10, capacidade comercial 10, interesse 20, contato
-direto 5. Faixas: 0–30 baixo, 31–60 médio, 61–80 alto, 81+ prioridade máxima. Fit: Muito alto, Alto, Médio,
-Baixo potencial ou Sem fit (a pesquisa da IA pode definir o fit; sem IA, regras). Recalculado a cada alteração. "Salvar
-e recalcular" refaz a nota de cada lead com os pesos e as faixas da marca dele (`score.recalcular_todos`).
+direto 5, comportamento na conversa 25 (desde 24/12/2026; sobe e desce, `score.SINAIS`: quem nunca respondeu fica em zero).
+Faixas: 0–30 baixo, 31–60 médio, 61–80 alto, 81+ prioridade máxima. Fit: Muito alto, Alto, Médio, Baixo potencial ou Sem fit
+(a pesquisa da IA pode definir o fit; sem IA, regras). Recalculado a cada alteração. "Salvar e recalcular" refaz a nota de
+cada lead com os pesos e as faixas da marca dele (`score.recalcular_todos`).
 
 ## CRM (IA SDR)
 

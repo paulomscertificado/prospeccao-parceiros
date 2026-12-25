@@ -40,6 +40,8 @@
   .opcao-minha { flex-direction: column; align-items: stretch; gap: 6px; cursor: default; }
   .opcao-minha label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-weight: 400; margin: 0; }
   .opcao-minha textarea { width: 100%; min-height: 96px; resize: vertical; line-height: 1.45; }
+  .caixa-b { display: grid; gap: 6px; }
+  .caixa-b[hidden] { display: none; }
   .opcao-minha .conta-cta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .subtitulo-passo:first-of-type { margin-top: 8px; }
 </style>
@@ -55,11 +57,14 @@
 {% endif %}
 
 {# escolhida em campanha_dono.html, quando quem cria não é da marca (o Admin Master dentro dela) #}
+{% if not corrigir %}{% include "_aprendeu.html" %}{% endif %}
 {% if trocar_dono %}<div class="aviso aviso-info">Esta campanha é de <b>{{ dono_nome }}</b>, que assina as mensagens: elas
   saem pelo WhatsApp e pelo e-mail dessa pessoa. <a class="btn btn-pequeno" href="{{ trocar_dono }}">Escolher outra pessoa</a></div>{% endif %}
 
-<form method="post" action="/campanhas/nova" id="assistente" class="campanha-nova">
-  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="pedido" value="{{ pedido }}">
+{% set aprovado %} <span class="selo selo-ok" title="Alguém da marca aprovou isto na tela Inteligência">💡 aprovado na Inteligência</span>{% endset %}
+<form method="post" action="/campanhas/nova" id="assistente" class="campanha-nova" data-enviando="Criando a campanha…">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ marca.ar or 0 }}">
+  <input type="hidden" name="pedido" value="{{ pedido }}">
   {% if trocar_dono %}<input type="hidden" name="dono_id" value="{{ dono_id }}">{% endif %}
   {% if corrigir %}<input type="hidden" name="corrigir" value="{{ corrigir.id }}">{% endif %}
 
@@ -164,7 +169,7 @@
         <input type="radio" name="tom" value="{{ k }}" {{ 'checked' if k == tom_inicial }} required>
         <span class="escolha-corpo">
           <span class="escolha-marca" aria-hidden="true">✓</span>
-          <b>{{ nome }}</b>
+          <b>{{ nome }}</b>{% if k in aprendeu.selos.tom %}{{ aprovado }}{% endif %}
           <span class="escolha-motivo" style="-webkit-line-clamp:3">{{ com_marca(info[0]) }}</span>
           {% if info[1] %}<span class="exemplo">“{{ com_marca(info[1]) }}”</span>{% endif %}
         </span>
@@ -186,6 +191,7 @@
           {% elif cadencia_sdr and c.id == cadencia_sdr.id %}<span class="selo-cad padrao">Padrão</span>
           {% elif c.passos|length <= 2 %}<span class="selo-cad seguro">Mais segura para WhatsApp</span>
           {% elif so_email %}<span class="selo-cad seguro">Sem WhatsApp frio</span>{% endif %}
+          {% if c.id|string in aprendeu.selos.cadencia %}{{ aprovado }}{% endif %}
           {% if c.descricao %}<span class="escolha-motivo" style="-webkit-line-clamp:3">{{ c.descricao }}</span>{% endif %}
           <span class="passos-cad">{% for p in c.passos %}<span title="{{ p.acao }}">D{{ p.dia }} · {{ (p.acao or p.angulo)|replace('Último contato (encerramento educado)', 'Encerramento')|replace('Primeiro contato (apresentação da parceria)', 'Apresentação') }}</span>{% endfor %}</span>
         </span>
@@ -200,7 +206,7 @@
     </div>{% endif %}
 
     <div id="bloco-pergunta">
-    <h3 class="subtitulo-passo">Pergunta final <span class="pequeno suave">· fecha o 1º contato; pedido pequeno traz mais resposta</span></h3>
+    <h3 class="subtitulo-passo">Pergunta final <span class="pequeno suave">· fecha o 1º contato</span></h3>
     <div class="ctas">
       <div class="ctas-principais">
         <label class="opcao-cta"><input type="radio" name="cta" value="" {{ 'checked' if not cta_marcada }}>
@@ -211,7 +217,7 @@
       {% for titulo, perguntas in config.CTAS_GRUPOS %}
       <div class="grupo-cta"><div class="grupo-escolha-titulo">{{ titulo }}</div>
         <div class="ctas-opcoes">{% for p in perguntas %}
-          <label class="opcao-cta"><input type="radio" name="cta" value="{{ p }}" {{ 'checked' if cta_marcada == p }}><span>“{{ p }}”</span></label>{% endfor %}</div>
+          <label class="opcao-cta"><input type="radio" name="cta" value="{{ p }}" {{ 'checked' if cta_marcada == p }}><span>“{{ p }}”{% if aprendeu.pergunta == p %} <span class="selo selo-ok">💡 aprovada na Inteligência</span>{% endif %}</span></label>{% endfor %}</div>
       </div>{% endfor %}
       <div class="grupo-cta"><div class="grupo-escolha-titulo">Do seu jeito</div>
         {# caixa grande (pedido da Maria em 04/12/2026): o texto inteiro aparece e fica fácil de editar #}
@@ -222,6 +228,20 @@
                     aria-label="Pergunta final escrita por você">{{ cta_livre }}</textarea>
           <div class="conta-cta pequeno suave"><span>Ela fecha o 1º contato do jeito que você escrever. Pode ter porcentagem; sem valores em R$, desconto, exclusividade nem contrato.</span>
             <span id="cta-conta" aria-live="polite"></span></div>
+        </div>
+      </div>
+      <div class="grupo-cta"><div class="grupo-escolha-titulo">Teste A/B</div>
+        <div class="opcao-cta opcao-minha">
+          <label><input type="checkbox" name="teste_ab" value="1" id="teste-ab" {{ 'checked' if cta_b_marcada }}>
+            <span><b>Testar duas perguntas</b> · metade das empresas recebe a que está marcada acima e a outra metade, por sorteio, a que você escolher aqui. A tela da campanha mostra qual trouxe mais resposta. Para dizer qual é a melhor, são precisas 60 empresas ou mais (30 de cada lado).</span></label>
+          <div id="caixa-b" class="caixa-b" {{ 'hidden' if not cta_b_marcada }}>
+            <select name="cta_b" id="cta-b" aria-label="Segunda pergunta do teste A/B">
+              <option value="">Escolha a segunda pergunta…</option>
+              {% for titulo, perguntas in config.CTAS_GRUPOS %}<optgroup label="{{ titulo }}">{% for p in perguntas %}<option value="{{ p }}" {{ 'selected' if cta_b_marcada == p }}>{{ p }}</option>{% endfor %}</optgroup>{% endfor %}
+              <option value="__minha__" {{ 'selected' if cta_b_marcada == '__minha__' }}>Escrever a minha</option>
+            </select>
+            <textarea name="cta_b_livre" id="cta-b-livre" rows="3" maxlength="{{ config.CTA_MAXIMO }}" placeholder="Escreva a segunda pergunta" aria-label="Segunda pergunta escrita por você" {{ 'hidden' if cta_b_marcada != '__minha__' }}>{{ cta_b_livre }}</textarea>
+          </div>
         </div>
       </div>
     </div>
@@ -235,7 +255,7 @@
       <div class="largo"><label for="nome-campanha">Nome da campanha *</label>
         <input id="nome-campanha" type="text" name="nome" required value="{{ corrigir.nome if corrigir else '' }}" placeholder="Ex.: Escritórios contábeis – Belo Horizonte"></div>
       <div><label>Canais *</label>
-        {% for c in ['whatsapp', 'email'] %}<label class="marcar"><input type="checkbox" name="canais" value="{{ c }}" {{ 'checked' if (c in corrigir.canais if corrigir else c == 'whatsapp') }}> {{ CANAIS[c] }}</label>{% endfor %}
+        {% for c in ['whatsapp', 'email'] %}<label class="marcar"><input type="checkbox" name="canais" value="{{ c }}" {{ 'checked' if (c in corrigir.canais if corrigir else c == 'whatsapp') }}> {{ CANAIS[c] }}{% if c in aprendeu.selos.canal or 'dois' in aprendeu.selos.canal %}{{ aprovado }}{% endif %}</label>{% endfor %}
         {% if whatsapp_sozinho_padrao %}<p class="ajuda">Depois da aprovação, os dois saem sozinhos pela fila. WhatsApp: um de cada vez, com alguns minutos entre eles e os limites do número.</p>{% endif %}</div>
       <div><label>Início *</label><input type="date" name="inicio" required value="{{ (corrigir.inicio if corrigir else hoje).isoformat() }}" min="{{ hoje.isoformat() }}"></div>
       {% if numeros_admin %}{% set atual = corrigir.conexao_id if corrigir else '' %}
@@ -363,6 +383,12 @@ ctaLivre.addEventListener('input', () => { if (ctaLivre.value.trim()) ctaMinha.c
 ctaLivre.addEventListener('click', () => { ctaMinha.checked = true; });
 ctaMinha.addEventListener('change', () => { if (ctaMinha.checked) ctaLivre.focus(); });
 contarCta(); crescerCta();
+// Teste A/B (23/12/2026): a segunda pergunta, da lista ou escrita
+const testeAb = document.getElementById('teste-ab'), ctaB = document.getElementById('cta-b'), ctaBLivre = document.getElementById('cta-b-livre');
+const mostrarB = () => { document.getElementById('caixa-b').hidden = !testeAb.checked; ctaBLivre.hidden = ctaB.value !== '__minha__'; };
+testeAb.addEventListener('change', mostrarB);
+ctaB.addEventListener('change', () => { mostrarB(); if (!ctaBLivre.hidden) ctaBLivre.focus(); });
+mostrarB();
 // As regras da pergunta escrita (as mesmas de sdr.pergunta_segura; porcentagem pode): a tela avisa antes de enviar e nada se perde
 const REGRAS_CTA = {{ regras_cta|tojson }};
 const ctaProibida = t => REGRAS_CTA.frases.some(f => t.toLowerCase().includes(f)) || new RegExp(REGRAS_CTA.regex, 'i').test(t);
@@ -397,10 +423,20 @@ document.getElementById('assistente').addEventListener('submit', ev => {
   // escreveu a pergunta e depois marcou outra opção: pergunta qual vale (antes a escrita ficava de fora sem aviso)
   if (!ctaMinha.checked && ctaLivre.value.trim()
       && confirm('Você escreveu uma pergunta em "Escrever a minha", mas marcou outra opção. Usar a pergunta que você escreveu?')) ctaMinha.checked = true;
-  if (!ctaMinha.checked) return;
-  const erro = !ctaLivre.value.trim() ? 'Escreva a sua pergunta final ou escolha outra opção.'
-    : ctaProibida(ctaLivre.value) ? 'A pergunta final não pode ter valores em R$, desconto, exclusividade, contrato nem frase de propaganda. Escreva de outro jeito.' : '';
-  if (erro) { ev.preventDefault(); aviso(erro); ctaLivre.focus(); }
+  const proibida = 'A pergunta final não pode ter valores em R$, desconto, exclusividade, contrato nem frase de propaganda. Escreva de outro jeito.';
+  if (ctaMinha.checked) {
+    const erro = !ctaLivre.value.trim() ? 'Escreva a sua pergunta final ou escolha outra opção.' : ctaProibida(ctaLivre.value) ? proibida : '';
+    if (erro) { ev.preventDefault(); aviso(erro); ctaLivre.focus(); return; }
+  }
+  if (!testeAb.checked) return;
+  const juntas = t => t.trim().split(/\s+/).join(' ');
+  const primeira = ctaMinha.checked ? ctaLivre.value : (document.querySelector('input[name="cta"]:checked') || {}).value || '';
+  const segunda = ctaB.value === '__minha__' ? ctaBLivre.value : ctaB.value;
+  const erroB = !primeira || primeira === {{ config.CTA_VARIAR|tojson }} ? 'No teste A/B, marque também a primeira pergunta: ela não pode ser a "Automática" nem a "Variar".'
+    : !segunda.trim() ? 'Escolha a segunda pergunta do teste A/B ou desmarque o teste.'
+    : juntas(primeira) === juntas(segunda) ? 'As duas perguntas do teste A/B são iguais. Escolha outra para a segunda.'
+    : ctaProibida(segunda) ? proibida : '';
+  if (erroB) { ev.preventDefault(); aviso(erroB); ctaB.focus(); }
 });
 </script>
 {% endblock %}

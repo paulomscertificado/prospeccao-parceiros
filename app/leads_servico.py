@@ -3,7 +3,7 @@ conversão em parceiro e política de retenção (LGPD)."""
 
 from datetime import date, timedelta
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session, object_session
 
 from . import autorizacao, config, isolamento, score, util
@@ -192,6 +192,11 @@ def mudar_status(db: Session, lead: Lead, novo: str, usuario: Usuario | None, mo
     # Respondeu, avançou ou foi encerrado: as tentativas automáticas da cadência param.
     if (etapa is not None and etapa >= 2) or novo in config.STATUS_PERDIDO:
         cancelar_tarefas_de_prospeccao(db, lead.id, "lead mudou para " + novo)
+    # o retorno que ele tinha pedido ("me chama em março") cai se ele recusou, se alguém encerrou ou se virou parceiro
+    if novo in config.STATUS_PERDIDO and (usuario is not None or motivo == "Sem interesse") or novo.startswith("Parceiro"):
+        from . import memoria
+
+        memoria.cancelar_retorno(db, lead.id, f"Lead passou para {novo}" + (f" ({motivo})" if motivo else ""))
     if novo in ("Parceiro", "Parceiro ativo"):
         parceiro = converter_em_parceiro(db, lead, usuario)
         if novo == "Parceiro ativo" and parceiro.status != "ATIVO":
@@ -262,7 +267,12 @@ def registrar_opt_out(db: Session, lead: Lead, usuario: Usuario | None, origem: 
     lead.opt_out = True
     lead.opt_out_em = agora()
     cancelar_tarefas_de_prospeccao(db, lead.id, "opt-out", tudo=True)
+    from . import memoria
+
+    memoria.cancelar_retorno(db, lead.id, "O contato pediu para sair")
     historico(db, lead.id, "lgpd", f"Opt-out registrado ({origem}). O sistema não vai sugerir novos contatos.", usuario)
+    with config_da_ar(db, lead.tenant_id):  # o SAIR e o link do e-mail chegam fora da tela da marca: os pesos são os dela
+        score.atualizar(db, lead)
 
 
 def registrar_contato(db: Session, lead: Lead, canal: str, descricao: str, usuario: Usuario | None):
@@ -303,7 +313,7 @@ def anonimizar(lead: Lead, manter_bloqueio: bool = False) -> None:
     necessário para o sistema não cadastrar e contatar o mesmo escritório de novo.
     """
     for campo in ("responsavel", "cargo", "telefone", "whatsapp", "email", "instagram", "linkedin",
-                  "endereco", "socios", "observacoes", "qualificacao", "cnpj", "site"):
+                  "endereco", "socios", "observacoes", "qualificacao", "cnpj", "site", "sinais"):
         setattr(lead, campo, "")
     lead.empresa = f"Lead anonimizado nº {lead.id}"
     lead.anonimizado = True
@@ -311,9 +321,10 @@ def anonimizar(lead: Lead, manter_bloqueio: bool = False) -> None:
         lead.chave_cnpj = lead.chave_dominio = lead.chave_telefone = lead.chave_whatsapp = lead.chave_email = ""
     db = object_session(lead)
     if db is not None and lead.id:
-        from . import agente
+        from . import agente, memoria
 
         agente.esquecer_lead(db, lead.id)  # as conversas da equipe com o SDR Core que consultaram este lead
+        memoria.esquecer(db, lead.id)  # o que a IA anotou das conversas com ele e o retorno marcado
 
 
 def apagar_conversas_antigas(db: Session, lote: int = 5000) -> int:
@@ -340,6 +351,12 @@ def apagar_conversas_antigas(db: Session, lote: int = 5000) -> int:
                 .execution_options(sem_filtro_de_ar=True))
     apagadas += db.execute(delete(MensagemOficial).where(MensagemOficial.id.in_(oficiais.scalar_subquery()))
                            .execution_options(sem_filtro_de_ar=True)).rowcount or 0
+    from . import memoria  # a memória do lead que nunca mais escreveu: sai com a conversa que ela resume
+    from .modelos import MemoriaLead
+
+    for m in db.execute(select(MemoriaLead).where(func.coalesce(MemoriaLead.lida_ate, MemoriaLead.atualizado_em) < limite)
+                        .limit(lote).execution_options(sem_filtro_de_ar=True)).scalars().all():
+        memoria.sair_do_prazo(db, m, limite)
     from .modelos import AgendamentoOficial, ImagemOficial  # a imagem e o calendário: saem junto com a conversa
 
     db.execute(delete(AgendamentoOficial).where(AgendamentoOficial.id.in_(
@@ -371,7 +388,7 @@ def dias_de_retencao(db: Session, ar: int | None) -> int:
 
 def aplicar_retencao(db: Session, ar: int | None) -> int:
     """Anonimiza os leads da marca `ar` encerrados (ou com opt-out) e sem movimento há mais tempo que o prazo dela. Só os
-    dela, e nenhum se ela está sem prazo: anonimizar não tem volta."""
+    dela, e nenhum se ela está sem prazo: anonimizar não tem volta. Quem tem um retorno marcado para a frente espera."""
     dias = dias_de_retencao(db, ar)
     if not ar or not dias:
         return 0
@@ -380,6 +397,8 @@ def aplicar_retencao(db: Session, ar: int | None) -> int:
         Lead.tenant_id == ar, Lead.anonimizado.is_(False),
         or_(Lead.status.in_(config.STATUS_PERDIDO), Lead.opt_out.is_(True)),
         Lead.atualizado_em < limite,
+        ~select(Tarefa.id).where(Tarefa.lead_id == Lead.id, Tarefa.status == "pendente", Tarefa.tipo == "followup",
+                                 Tarefa.data >= agora().date()).exists(),
     )).scalars().all()
     for lead in candidatos:
         anonimizar(lead, manter_bloqueio=lead.opt_out)

@@ -164,6 +164,64 @@
   let usadas = [];         // as opções já usadas aqui, da mais antiga para a mais nova: vão para o fim da fila
   let enviando = false;
 
+  // A nota da resposta: o polegar grava na hora, e os motivos aparecem para quem quiser dizer o porquê. Clicar de novo no
+  // mesmo polegar tira a nota.
+  function polegar(item, boa) {
+    const nota = item.dados.nota, marcado = !!nota && nota.boa === boa;
+    const motivos = dados.motivos[boa ? 'boa' : 'ruim'];
+    const nome = boa ? 'Gostei' : 'Não gostei';
+    const b = botao('ag-polegar' + (boa ? '' : ' ag-para-baixo') + (marcado ? ' marcado' : ''), undefined,
+      () => darNota(item, marcado ? null : { boa, motivos: [] }, !marcado));
+    b.append(painel.querySelector('.ag-modelo-polegar').content.cloneNode(true));
+    b.setAttribute('aria-pressed', marcado);
+    b.setAttribute('aria-label', nome);
+    b.title = marcado && nota.motivos.length ? nome + ': ' + nota.motivos.map((c) => motivos[c]).join(', ') : nome;
+    return b;
+  }
+  function mostrarNota(item, comMotivos) {
+    const caixa = criar('div', 'ag-nota'), { nota } = item.dados;
+    caixa.append(polegar(item, true), polegar(item, false));
+    if (nota && comMotivos) {
+      const motivos = criar('div', 'ag-motivos');
+      motivos.append(criar('span', '', nota.boa ? 'O que foi bom?' : 'O que faltou?'));
+      Object.entries(dados.motivos[nota.boa ? 'boa' : 'ruim']).forEach(([codigo, nome]) => {
+        const tem = nota.motivos.includes(codigo);
+        const b = botao(tem ? 'marcado' : '', nome, () => darNota(item, { boa: nota.boa,
+          motivos: tem ? nota.motivos.filter((c) => c !== codigo) : nota.motivos.concat(codigo) }, true));
+        b.setAttribute('aria-pressed', tem);
+        motivos.append(b);
+      });
+      if (nota.motivos.includes('incorreta')) {
+        motivos.append(criar('span', '', 'Para ele não repetir o erro, o certo entra em Configurações > Base de conhecimento.'));
+      }
+      caixa.append(motivos);
+    }
+    const antes = item.el.querySelector('.ag-nota');
+    if (antes) antes.replaceWith(caixa); else item.el.append(caixa);
+  }
+  async function darNota(item, nota, comMotivos) {
+    if (!item.notas) item.certa = item.dados.nota;  // a que está guardada no servidor
+    const foco = item.el.contains(document.activeElement) && document.activeElement;
+    const onde = foco ? [...item.el.querySelectorAll('.ag-nota button')].indexOf(foco) : -1;
+    const mudar = (n, abertos) => {
+      item.dados.nota = n;
+      mostrarNota(item, abertos);
+      const botoes = item.el.querySelectorAll('.ag-nota button');
+      if (onde >= 0 && botoes[onde]) botoes[onde].focus({ preventScroll: true });  // o botão clicado foi trocado por outro
+    };
+    mudar(nota, comMotivos);
+    if (comMotivos) item.el.scrollIntoView({ block: 'nearest' });
+    const vez = item.notas = (item.notas || 0) + 1;
+    try {
+      await (item.gravando = (item.gravando || Promise.resolve()).catch(() => {}).then(() => pedir(
+        '/api/agente/mensagens/' + item.dados.id + '/nota', nota || { boa: null })));
+      item.certa = nota;
+    } catch (e) {
+      item.gravando = null;
+      if (item.notas === vez) { mudar(item.certa, false); avisar(e.message); }
+    }
+  }
+
   function preencher(item, m) {
     item.dados = m;
     const { el } = item, bolha = el.querySelector('.ag-bolha');
@@ -178,6 +236,7 @@
       return;
     }
     escrever(bolha, m.texto);
+    if (m.situacao === 'pronta' && m.id && dados.motivos) mostrarNota(item, false);
     if (m.situacao === 'erro') {
       const antes = naTela[naTela.indexOf(item) - 1];
       if (antes && antes.dados.papel === 'pessoa') {

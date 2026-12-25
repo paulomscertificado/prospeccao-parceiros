@@ -160,6 +160,7 @@
       </div>
       <div id="c-optout" class="aviso aviso-erro" style="display:none;margin:0;border-radius:0">Este contato pediu para não receber mensagens (opt-out).</div>
       <div id="c-outros" class="aviso aviso-info" style="display:none;margin:0;border-radius:0"></div>
+      <div id="c-memoria"></div>
       <div class="chat-mensagens" id="mensagens"></div>
       <div class="chat-escrever">
         <div id="nova-campos" class="nova-campos" style="display:none">
@@ -317,7 +318,7 @@ async function carregarConversa(rolar, forcar) {
   let d;
   try { d = await (await fetch('/conversas/api/conversa/' + encodeURIComponent(atual) + '?numero=' + encodeURIComponent(numeroAtual)
                                + (marca ? '&marca=' + encodeURIComponent(marca) : ''))).json(); } catch (e) { return; }
-  if (pedido !== atual + '|' + numeroAtual) return;  // outra conversa foi aberta enquanto esperava
+  if (modoNovo || pedido !== atual + '|' + numeroAtual) return;  // outra conversa foi aberta enquanto esperava
   if (d.igual) { mostrarSituacao(d.situacao); return; }  // nada mudou: não baixa nem redesenha
   if (d.erro) { el('mensagens').innerHTML = `<div class="vazio-chat"><p>${escapar(d.erro)}</p></div>`; return; }
   // número removido do sistema (WhatsApp > Remover o número, 07/12/2026): a conversa dele abre só para ler, sem a
@@ -359,6 +360,7 @@ async function carregarConversa(rolar, forcar) {
     marcaConversa = ''; mostrarSituacao(d.situacao); return;
   }
   assinatura = nova;
+  if (!rolar) carregarMemoria();  // chegou ou saiu mensagem: a próxima ação muda na hora
   const caixa = el('mensagens');
   const noFim = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 60;
   let html = '', diaAnterior = '', direcaoAnterior = '';
@@ -391,8 +393,79 @@ async function carregarConversa(rolar, forcar) {
   mostrarSituacao(d.situacao);
 }
 
-function abrir(telefone, numero) {
+// A memória do lead em cima da conversa (app/memoria.py): vem pronta do servidor, com o texto já protegido. "Usar" põe a
+// sugestão na caixa de escrever, só se ela estiver vazia: a pessoa confere, muda e envia
+let sugerido = '';
+// O que está na caixa de escrever é de um contato só: o texto, o arquivo e, na "Nova mensagem", o celular e o nome. Ao abrir
+// outro, fica guardado e volta junto com ele. Cada contato manda uma mensagem por vez: o Enter de novo não a repete, e quem
+// abre outro não espera por ela
+let anexo = null;
+let novas = 0;  // com uma "Nova mensagem" ainda saindo, a próxima é outra
+const VAZIA = { texto: '', arquivo: null, telefone: '', nome: '' };
+const guardadas = {}, saindo = {};  // de cada dono: a caixa que ficou sem enviar; a que está saindo
+const donoDaCaixa = () => modoNovo ? 'nova ' + novas : atual;
+const caixaNaTela = () => ({ texto: el('texto').value, arquivo: anexo, telefone: el('novo-telefone').value, nome: el('novo-nome').value });
+const acertarBotao = () => { el('botao-enviar').disabled = !!saindo[donoDaCaixa()]; };
+// o que já foi sai da caixa; o que a pessoa escreveu ou escolheu depois fica
+const semOQueFoi = (caixa, foi) => ({ telefone: caixa.telefone, nome: caixa.nome === foi.nome ? '' : caixa.nome,
+  texto: caixa.texto.startsWith(foi.texto) ? caixa.texto.slice(foi.texto.length).trimStart() : caixa.texto,
+  arquivo: caixa.arquivo === foi.arquivo ? null : caixa.arquivo });
+function guardarCaixa() {
+  el('c-memoria').innerHTML = '';
+  const caixa = caixaNaTela();
+  // a sugestão em que ninguém mexeu nem enviou: o "Usar" a traz de novo
+  if (caixa.texto === sugerido) caixa.texto = '';
+  if (donoDaCaixa()) guardadas[donoDaCaixa()] = caixa;
+}
+function mostrarCaixa() {
+  const caixa = guardadas[donoDaCaixa()] || VAZIA;
+  delete guardadas[donoDaCaixa()];  // dali em diante vale o que está na tela
+  el('texto').value = caixa.texto; ajustarAltura(); sugerido = ''; mostrarArquivo(caixa.arquivo);
+  el('novo-telefone').value = caixa.telefone; el('novo-nome').value = caixa.nome;
+  acertarBotao();
+}
+// trocou o celular com a mensagem ainda saindo: é outra mensagem, só com o que a pessoa pôs para esta
+el('novo-telefone').addEventListener('input', () => {
+  const foi = modoNovo && saindo[donoDaCaixa()];
+  if (!foi) return;
+  novas += 1; guardadas[donoDaCaixa()] = semOQueFoi(caixaNaTela(), foi); mostrarCaixa();
+});
+async function carregarMemoria() {
+  if (!atual || modoNovo) return;
+  const pedido = atual + '|' + numeroAtual;
+  let r, html;
+  try {
+    r = await fetch('/conversas/api/memoria/' + encodeURIComponent(atual) + '?numero=' + encodeURIComponent(numeroAtual));
+    html = r.ok && !r.redirected ? await r.text() : '';
+  } catch (e) { return; }
+  if (modoNovo || pedido !== atual + '|' + numeroAtual) return;
+  const caixa = el('c-memoria'), aberta = caixa.querySelector('details');
+  const estavaAberta = aberta && aberta.open;
+  const noFim = naUltima();
+  caixa.innerHTML = html;
+  if (estavaAberta && caixa.querySelector('details')) caixa.querySelector('details').open = true;
+  if (noFim) irParaUltima();
+}
+// a faixa e a caixa de escrever tomam lugar da lista: quem estava lendo a última mensagem continua nela
+function naUltima() { const lista = el('mensagens'); return lista.scrollHeight - lista.scrollTop - lista.clientHeight < 60; }
+function irParaUltima() { el('mensagens').scrollTop = el('mensagens').scrollHeight; }
+el('c-memoria').addEventListener('click', e => {
+  if (naUltima()) setTimeout(irParaUltima);  // "Ver a memória" abre depois do clique
+  const botao = e.target.closest('[data-usar]');
+  if (!botao) return;
+  if (el('texto').value.trim()) { aviso('Já há um texto escrito. Apague-o para usar a sugestão.'); return; }
+  sugerido = el(botao.dataset.usar).textContent.trim();
+  el('texto').value = sugerido; ajustarAltura(); el('texto').focus();
+});
+
+// a conversa inteira, na última mensagem; depois a lista (a conversa marca as mensagens como lidas e a lista tira o "não lida")
+function recarregar() { carregarConversa(true).then(() => carregarLista()); carregarMemoria(); }
+window.abrirConversa = abrir;  // o clique no aviso do canto da tela (static/notificacoes.js)
+function abrir(telefone, numero, semCursor) {
+  const trocou = telefone !== atual || modoNovo;
+  if (trocou) guardarCaixa();
   atual = telefone; modoNovo = false; assinatura = ''; marcaConversa = '';
+  if (trocou) { mostrarCaixa(); el('c-nome').textContent = ''; }  // o nome do anterior não fica no alto até este chegar
   if (numero) numeroAtual = numero;
   el('sem-conversa').style.display = 'none';
   el('area-conversa').style.display = 'flex';
@@ -401,9 +474,8 @@ function abrir(telefone, numero) {
   fecharNome();
   history.replaceState(null, '', '/conversas?telefone=' + telefone + '&numero=' + numeroAtual);
   marcarAtiva();
-  // primeiro a conversa (que marca as mensagens como lidas), depois a lista (que então tira o "não lida")
-  carregarConversa(true).then(() => carregarLista());
-  el('texto').focus();
+  recarregar();
+  if (!semCursor) el('texto').focus();
 }
 
 el('c-outros').addEventListener('click', e => {
@@ -455,7 +527,11 @@ async function apagarMensagem(m, botao) {
 }
 
 el('nova').addEventListener('click', () => {
+  guardarCaixa();
+  if (saindo['nova ' + novas]) novas += 1;
   modoNovo = true; numeroRemovido = false;
+  history.replaceState(null, '', '/conversas');  // no Voltar do navegador, o texto da nova não cai na conversa que estava aberta
+  mostrarCaixa();
   el('form-enviar').parentElement.style.display = '';
   el('sem-conversa').style.display = 'none';
   el('area-conversa').style.display = 'flex';
@@ -465,7 +541,6 @@ el('nova').addEventListener('click', () => {
   el('editar-nome').style.display = 'none'; fecharNome();
   el('c-optout').style.display = 'none'; el('c-outros').style.display = 'none';
   el('mensagens').innerHTML = '<div class="vazio-chat"><p>Digite o celular, o nome (opcional) e a mensagem.</p></div>';
-  el('novo-telefone').value = ''; el('novo-nome').value = '';
   el('novo-telefone').focus();
   marcarAtiva();
   carregarLista();  // o aviso do alto passa a ser o do número por onde ela sai
@@ -473,22 +548,24 @@ el('nova').addEventListener('click', () => {
 
 // O 📎 (24/11/2026): o arquivo escolhido vai com o texto como legenda (até 15 MB)
 const MAXIMO_ARQUIVO = 15 * 1024 * 1024;
-function tirarArquivo() {
-  el('arquivo').value = ''; el('arquivo-escolhido').hidden = true;
-  el('texto').placeholder = 'Escreva uma mensagem';
+function mostrarArquivo(arquivo) {
+  anexo = arquivo || null;
+  el('arquivo').value = '';  // o campo só escolhe: quem guarda é a caixa de cada contato
+  el('arquivo-escolhido').hidden = !anexo;
+  el('texto').placeholder = anexo ? 'Legenda (opcional)' : 'Escreva uma mensagem';
+  if (!anexo) return;
+  el('arquivo-nome').textContent = anexo.name;
+  el('arquivo-tamanho').textContent = anexo.size < 1024 * 1024 ? Math.max(1, Math.round(anexo.size / 1024)) + ' KB'
+    : (anexo.size / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
 }
 el('arquivo').addEventListener('change', () => {
   const arquivo = el('arquivo').files[0];
-  if (!arquivo) return tirarArquivo();
-  if (arquivo.size > MAXIMO_ARQUIVO) { alert('O arquivo passa de 15 MB. Escolha um arquivo menor.'); return tirarArquivo(); }
-  el('arquivo-nome').textContent = arquivo.name;
-  el('arquivo-tamanho').textContent = arquivo.size < 1024 * 1024 ? Math.max(1, Math.round(arquivo.size / 1024)) + ' KB'
-    : (arquivo.size / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
-  el('arquivo-escolhido').hidden = false;
-  el('texto').placeholder = 'Legenda (opcional)';
+  if (!arquivo) return;
+  if (arquivo.size > MAXIMO_ARQUIVO) { alert('O arquivo passa de 15 MB. Escolha um arquivo menor.'); return mostrarArquivo(null); }
+  mostrarArquivo(arquivo);
   el('texto').focus();
 });
-el('tirar-arquivo').addEventListener('click', tirarArquivo);
+el('tirar-arquivo').addEventListener('click', () => mostrarArquivo(null));
 
 async function mandarArquivo(dados, arquivo) {
   const corpo = new FormData();
@@ -502,22 +579,50 @@ async function mandarArquivo(dados, arquivo) {
   return resposta;
 }
 
+// a pessoa já digita em outro campo (a busca, o nome do contato, a pergunta do balão): a mensagem que acabou de sair não leva o
+// cursor dali
+const noutroCampo = () => {
+  const campo = document.activeElement || {};
+  return ['busca', 'numero', 'campo-nome'].includes(campo.id) || !!(campo.closest && campo.closest('.ag-painel'));
+};
 async function enviar(ev) {
   ev.preventDefault();
-  const texto = el('texto').value.trim();
-  const arquivo = el('arquivo').files[0];
-  if (!texto && !arquivo) return;
-  const dados = modoNovo ? { telefone: el('novo-telefone').value, nome: el('novo-nome').value, texto,
-                             numero: numeroDaNova() }
-                         : { telefone: atual, texto, numero: numeroAtual };
-  el('botao-enviar').disabled = true;
+  const dono = donoDaCaixa(), nova = modoNovo, foi = caixaNaTela(), texto = foi.texto.trim();
+  if (saindo[dono] || !texto && !foi.arquivo) return;
+  const dados = nova ? { telefone: foi.telefone, nome: foi.nome, texto, numero: numeroDaNova() }
+                     : { telefone: atual, texto, numero: numeroAtual };
+  const quem = nova ? foi.nome || foi.telefone : el('c-nome').textContent || atual;
+  saindo[dono] = foi; acertarBotao();
+  sugerido = '';  // dali em diante o texto é da pessoa: se não sair, fica na caixa
+  let r = null, erro = '';
   try {
-    const r = arquivo ? await mandarArquivo(dados, arquivo) : await postarJSON('/conversas/api/enviar', dados);
-    el('texto').value = ''; ajustarAltura(); tirarArquivo();
-    if (r.aviso) aviso(r.aviso);
-    abrir(r.telefone, r.numero);
-  } catch (e) { alert(e.message); }
-  el('botao-enviar').disabled = false;
+    r = foi.arquivo ? await mandarArquivo(dados, foi.arquivo) : await postarJSON('/conversas/api/enviar', dados);
+  } catch (e) { erro = e.message; }
+  delete saindo[dono]; acertarBotao();
+  const naTela = donoDaCaixa() === dono;  // a pessoa pode ter aberto outro contato: a tela fica nele, com o que está escrito lá
+  if (!r) {  // o texto e o arquivo continuam na caixa do contato; a nova pode não ter mais caixa: o aviso diz o que ia nela
+    const ia = guardadas[dono] || foi;
+    alert(naTela ? erro : 'A mensagem para ' + quem + ' não saiu: ' + erro
+      + (nova ? '\n\nEra esta: ' + [ia.texto.trim(), ia.arquivo && '📎 ' + ia.arquivo.name].filter(Boolean).join('\n') : ''));
+    if (nova && dono !== 'nova ' + novas) delete guardadas[dono];
+    return;
+  }
+  if (r.aviso) aviso(r.aviso);
+  // o que a pessoa escreveu depois do Enter é a próxima para o mesmo contato. A nova já tem conversa: espera nela, depois do que
+  // estava escrito lá
+  const resto = semOQueFoi(naTela ? caixaNaTela() : guardadas[dono] || VAZIA, foi), de = nova ? r.telefone : dono;
+  delete guardadas[dono];
+  if (nova) {
+    const la = donoDaCaixa() === de ? caixaNaTela() : guardadas[de] || VAZIA;
+    resto.texto = [la.texto, resto.texto].filter(Boolean).join('\n'); resto.arquivo = resto.arquivo || la.arquivo;
+  }
+  guardadas[de] = resto;
+  if (donoDaCaixa() === de) mostrarCaixa();
+  if (!naTela) { carregarLista(true); return; }
+  if (nova) { abrir(r.telefone, r.numero, noutroCampo()); delete guardadas[dono]; return; }
+  if (numeroAtual === dados.numero) numeroAtual = r.numero;  // abriu a conversa com ele por outro número: fica nela
+  recarregar();
+  if (!noutroCampo()) el('texto').focus();
 }
 function ajustarAltura() { const t = el('texto'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; }
 el('form-enviar').addEventListener('submit', enviar);
@@ -552,14 +657,16 @@ el('editar-nome').addEventListener('click', () => {
 // "Apagar conversa" (25/11/2026, pedido da Maria): as mensagens com o contato por este número saem do sistema para toda
 // a equipe (o WhatsApp Leads apaga a cópia de lá); no WhatsApp do contato e no celular do número nada muda
 function fecharConversa() {
+  el('c-memoria').innerHTML = '';
   atual = ''; assinatura = ''; marcaConversa = ''; mensagensNaTela = [];
+  mostrarCaixa();  // o que estava escrito nela sai junto
   el('area-conversa').style.display = 'none'; el('sem-conversa').style.display = '';
   history.replaceState(null, '', '/conversas');
   marcarAtiva();
 }
 if (el('apagar-conversa')) el('apagar-conversa').addEventListener('click', async () => {
   if (!atual || modoNovo) return;
-  const botao = el('apagar-conversa');
+  const botao = el('apagar-conversa'), apagada = atual;
   const pelo = Object.keys(NOMES_NUMEROS).length > 1 ? ' pelo ' + (NOMES_NUMEROS[numeroAtual] || numeroAtual) : '';
   if (!confirm('Apagar a conversa com ' + (el('c-nome').textContent || atual) + pelo + '?\n\n'
                + 'As mensagens, as fotos, os áudios e os arquivos desta conversa saem do sistema para toda a equipe. '
@@ -567,11 +674,12 @@ if (el('apagar-conversa')) el('apagar-conversa').addEventListener('click', async
                + 'Não dá para desfazer.')) return;
   botao.disabled = true;
   try {
-    const r = await postarJSON('/conversas/api/apagar-conversa', { telefone: atual, numero: numeroAtual });
+    const r = await postarJSON('/conversas/api/apagar-conversa', { telefone: apagada, numero: numeroAtual });
     aviso('Conversa apagada: ' + r.apagadas + (r.apagadas === 1 ? ' mensagem saiu' : ' mensagens saíram') + ' do sistema.'
           + (r.ficaram ? (r.ficaram === 1 ? ' A mensagem que ainda está saindo continua na conversa.'
                                           : ' As ' + r.ficaram + ' mensagens que ainda estão saindo continuam na conversa.') : ''));
-    if (r.ficaram) { assinatura = ''; carregarConversa(false, true); } else fecharConversa();
+    if (donoDaCaixa() !== apagada) delete guardadas[apagada];  // a pessoa já abriu outro contato: a tela fica nele
+    else if (r.ficaram) { assinatura = ''; carregarConversa(false, true); } else fecharConversa();
     carregarLista(true);
   } catch (e) { alert(e.message); }
   botao.disabled = false;
@@ -587,6 +695,11 @@ el('form-nome').addEventListener('submit', async ev => {
 });
 
 if (atual) abrir(atual, numeroAtual); else carregarLista();
+// "Voltar": o navegador devolve aos campos, já com a página aberta, o que estava escrito. Sem conversa aberta, é da nova
+window.addEventListener('pageshow', () => {
+  if (atual || modoNovo) return;
+  guardadas['nova ' + novas] = caixaNaTela(); mostrarCaixa();
+});
 // Atualiza só com a aba visível (aba escondida não gasta o tráfego do banco): a conversa a cada 5 s e a lista a cada
 // 15 s, e cada vez o sistema só confere se algo mudou. A cada 5 min vem tudo de novo (lead, nomes, números).
 let voltas = 0;
@@ -596,7 +709,16 @@ setInterval(() => {
   const tudo = voltas % 60 === 0;
   if (voltas % 3 === 0) carregarLista(tudo);
   carregarConversa(false, tudo);
+  if (voltas % 24 === 0) carregarMemoria();  // a cada 2 min: a IA lê a conversa uns minutos depois da última mensagem
 }, 5000);
+// sair da tela perde o que ficou escrito e corta o arquivo que ainda está subindo: o navegador pergunta antes
+const temAlgo = dono => {
+  const caixa = dono === donoDaCaixa() ? caixaNaTela() : guardadas[dono], resto = saindo[dono] ? semOQueFoi(caixa, saindo[dono]) : caixa;
+  return !!resto.arquivo || !!resto.texto.trim() && resto.texto !== sugerido;
+};
+window.addEventListener('beforeunload', e => {
+  if (Object.values(saindo).some(m => m.arquivo) || [donoDaCaixa(), ...Object.keys(guardadas)].some(temAlgo)) e.preventDefault();
+});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') { carregarLista(); carregarConversa(false); }
 });

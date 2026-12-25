@@ -165,7 +165,11 @@ consulta de leads exige `leads.ver`, a de campanhas `campanhas.ver`, a das vagas
 `campanhas.configurar` (as telas com os quadros de vagas), e assim por diante, com o mesmo alcance
 (`agente_ferramentas.FERRAMENTAS`; "SDR Core" em `docs/ia-sdr.md`). `agente.usar` só abre o balão e a tela dele, e nasce para
 a equipe toda, também nos papéis que as marcas criaram; `agente.configurar` (nome, saudação e instruções da marca) nasce só do
-Administrador. O quadro "Certificados vencendo" do Dashboard segue a tela Vencimentos. E-mail e
+Administrador. `inteligencia.aprovar` (24/12/2026; administrador e gestor) aprova ou recusa o que a marca aprendeu e aceita o
+que o sistema recomenda; quem só tem `inteligencia.ver` lê. "Dividir com as outras marcas" pede `configuracoes.alterar`. A
+**memória do lead** segue a ficha (`leads.ver`) e as Oportunidades (`oportunidades.ver`); corrigir e pedir a leitura pedem
+`leads.editar` naquele lead, e o que passou só por um número de WhatsApp que a pessoa não abre fica escondido dela
+(`memoria.visoes`). O quadro "Certificados vencendo" do Dashboard segue a tela Vencimentos. E-mail e
 WhatsApp continuam com as regras de dono/compartilhamento de `contas_email.py` e `conexoes.py`; o "gerenciar de
 todos" e o "compartilhar de todos" viraram `email.gerenciar_todas`/`email.compartilhar_todas` e
 `whatsapp.gerenciar_todos`/`whatsapp.compartilhar_todos`. As regras de envio do WhatsApp Leads (pausas, limite por dia,

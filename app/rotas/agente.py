@@ -6,9 +6,10 @@ import json
 
 from fastapi import APIRouter, Body, Depends, Form, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import agente, autorizacao, isolamento
+from .. import agente, autorizacao, isolamento, memoria
 from ..banco import gravar_config_da_ar, obter_db
 from ..modelos import Usuario
 from ..seguranca import SemPermissao, diferencas, registrar_log, verificar_csrf
@@ -59,7 +60,11 @@ def pagina(request: Request, usuario: Usuario = Depends(usar), db: Session = Dep
     if ar and autorizacao.pode(usuario, "agente.configurar"):
         por_mes, por_dia = agente.limites(db, ar)
         dados = {"ajustes": agente.ajustes_da_marca(db, ar), "usadas": agente.usadas_no_mes(db, ar), "por_mes": por_mes,
-                 "por_dia": por_dia, "custo": agente.custo_do_mes(db, ar) if usuario.master else None,
+                 "por_dia": por_dia, "leituras_por_dia": memoria.limite_do_dia(db, ar),
+                 "lidas_hoje": memoria.lidas_hoje(db, ar),
+                 "custo": agente.custo_do_mes(db, ar) + memoria.custo_do_mes(db, ar) if usuario.master else None,
+                 "notas": agente.notas_da_marca(db, ar), "nomes_dos_motivos": {
+                     codigo: nome for lado in agente.MOTIVOS_DA_NOTA.values() for codigo, nome in lado.items()},
                  "nome_padrao": agente.NOME, "letras_das_instrucoes": agente.LETRAS_DAS_INSTRUCOES,
                  "quantos_atalhos": agente.ATALHOS_DA_MARCA, "dias_guarda": agente.DIAS_GUARDA}
     return tela(request, "agente.html", dados)
@@ -68,7 +73,7 @@ def pagina(request: Request, usuario: Usuario = Depends(usar), db: Session = Dep
 @rotas.post("/agente/configurar", dependencies=[Depends(verificar_csrf)])
 def salvar(request: Request, da_tela: str = Form("", alias="marca"), nome: str = Form(""), saudacao: str = Form(""),
            atalho: list[str] = Form([]), instrucoes: str = Form(""), limite_mes: str = Form(""), limite_dia: str = Form(""),
-           usuario: Usuario = Depends(configurar), db: Session = Depends(obter_db)):
+           limite_memoria: str = Form(""), usuario: Usuario = Depends(configurar), db: Session = Depends(obter_db)):
     ar = _marca(db)
     if ar is None:
         avisar(request, FORA_DE_UMA_MARCA, "alerta")
@@ -79,12 +84,14 @@ def salvar(request: Request, da_tela: str = Form("", alias="marca"), nome: str =
         return voltar("/agente")
     antes = agente.ajustes_da_marca(db, ar)
     antes["limite_mes"], antes["limite_dia"] = agente.limites(db, ar)
+    antes["limite_memoria"] = memoria.limite_do_dia(db, ar)
     atalhos = [t for t in (" ".join(texto.split())[:80] for texto in atalho) if t][:agente.ATALHOS_DA_MARCA]
     novos = {"agente_nome": " ".join(nome.split())[:24], "agente_saudacao": " ".join(saudacao.split())[:160],
              "agente_atalhos": json.dumps(atalhos, ensure_ascii=False) if atalhos else "",
              "agente_instrucoes": instrucoes.replace("\r\n", "\n").strip()[:agente.LETRAS_DAS_INSTRUCOES]}
     if usuario.master:  # os limites são dinheiro da plataforma
-        for chave, texto in (("agente_limite_mes", limite_mes), ("agente_limite_dia", limite_dia)):
+        for chave, texto in (("agente_limite_mes", limite_mes), ("agente_limite_dia", limite_dia),
+                             ("agente_limite_memoria", limite_memoria)):
             if texto.strip().isdecimal():
                 novos[chave] = str(min(int(texto), 100_000))
     for chave, valor in novos.items():
@@ -92,6 +99,7 @@ def salvar(request: Request, da_tela: str = Form("", alias="marca"), nome: str =
     db.flush()
     depois = agente.ajustes_da_marca(db, ar)
     depois["limite_mes"], depois["limite_dia"] = agente.limites(db, ar)
+    depois["limite_memoria"] = memoria.limite_do_dia(db, ar)
     registrar_log(db, usuario, "configurou o agente da marca", "agente", None, request=request,
                   mudancas=diferencas(antes, depois))
     db.commit()
@@ -133,6 +141,23 @@ def uma_mensagem(mensagem_id: str, usuario: Usuario = Depends(usar), db: Session
     numero = _numero(mensagem_id)
     mensagem = agente.mensagem(db, usuario, ar, numero) if ar and numero else None
     return mensagem or _erro("Esta conversa não existe mais.", 404)
+
+
+@rotas.post("/api/agente/mensagens/{mensagem_id}/nota", dependencies=[Depends(verificar_csrf)])
+def nota(mensagem_id: str, dados: dict = Body(...), usuario: Usuario = Depends(usar), db: Session = Depends(obter_db),
+         ar: int | None = Depends(marca_da_tela)):
+    """Os polegares embaixo da resposta. `boa`: true, false ou null (tirar a nota)."""
+    numero, boa, motivos = _numero(mensagem_id), dados.get("boa"), dados.get("motivos")
+    if boa not in (True, False, None):
+        return _erro("Não entendi a nota.", 400)
+    try:
+        feita = agente.notar(db, usuario, ar, numero, boa, motivos if isinstance(motivos, list) else []) \
+            if ar and numero else None
+        db.commit()
+    except IntegrityError:  # dois cliques ao mesmo tempo: a nota já está lá
+        db.rollback()
+        return _erro("Tente de novo.", 409)
+    return feita or _erro("Esta conversa não existe mais.", 404)
 
 
 @rotas.post("/api/agente/perguntar", dependencies=[Depends(verificar_csrf)])

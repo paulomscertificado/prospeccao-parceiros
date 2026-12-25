@@ -23,6 +23,8 @@ pessoa: veja a lista e as regras em [permissoes.md](permissoes.md). Sem a permis
 | `GET/POST /leads/{id}` | A G V | Ficha / salvar |
 | `POST /leads/{id}/qualificar` | A G V | Score + abordagem (IA ou regras) |
 | `POST /leads/{id}/proximo-passo` | A G V | Próximo melhor passo |
+| `GET /leads/{id}/memoria` · `POST /leads/{id}/memoria` · `POST /leads/{id}/memoria/ler` | A G V | Memória do lead: só o cartão (a ficha o troca enquanto a IA lê) · corrigir, anotar ou apagar um dado (`campo`, `valor`; vazio apaga) · ler a conversa agora. Os `POST` seguem o alcance de `leads.editar` |
+| `GET /conversas/api/memoria/{telefone}?numero=` | A G V | A faixa da memória em cima da conversa (vazia se a pessoa não vê o lead nem as Oportunidades) |
 | `POST /leads/{id}/enriquecer` | A G V | Dados públicos do site e do CNPJ |
 | `POST /leads/{id}/contato` · `/resposta` · `/nota` · `/tarefa` | A G V | Registros |
 | `POST /leads/{id}/converter` | A G V | Converte em parceiro |
@@ -48,7 +50,7 @@ pessoa: veja a lista e as regras em [permissoes.md](permissoes.md). Sem a permis
 | `POST /configuracoes/chave-agente` | Admin Master | Chave da IA do SDR Core (`chave`, ou `tirar=1`): salva e testa |
 | `GET /configuracoes` e `POST /configuracoes/...` | A | Geral, score, usuários, integrações, base da Receita, LGPD, logs; `POST /configuracoes/alertas/teste` manda o e-mail de teste dos avisos de problema |
 | `GET /portal`, `/portal/indicar`, `/portal/clientes`, `/portal/vencimentos` | P | Portal do parceiro |
-| `GET /oportunidades` · `POST /oportunidades/{id}/descartar` · `/descartar-varias` (os dois exigem `motivo`) · `/{id}/reabrir` · `/{id}/atendida` | A G V | Oportunidades (a equipe toda vê as da AR): `?ver=` novas, atendidas, descartadas ou respostas, filtros `periodo`, `temperatura`, `canal`, `classe`, `busca` |
+| `GET /oportunidades` · `POST /oportunidades/{id}/descartar` · `/descartar-varias` (os dois exigem `motivo`) · `/{id}/reabrir` · `/{id}/atendida` (`resultado` opcional) · `/{id}/resultado` | A G V | Oportunidades (a equipe toda vê as da AR): `?ver=` novas, atendidas, descartadas ou respostas, filtros `periodo`, `temperatura`, `canal`, `classe`, `busca` |
 | `POST /whatsapp/oficial/modelos` · `/modelos/atualizar` · `/modelos/teste` | A | Modelos do aviso de renovação na Meta: pedir a aprovação, atualizar a situação, aviso de exemplo (etapa 2, `docs/whatsapp-oficial.md`) |
 | `POST /api/ponte/arte-pedido/{id}` | senha da ponte | O WhatsApp Leads devolve a arte pedida (`desenhar_arte`) para o aviso pela API oficial |
 | `POST /leads/{id}/assumir` | A G V | Assumir lead (botão da ficha): vira o responsável e para toda automação (alcance de `leads.editar`) |
@@ -57,6 +59,8 @@ pessoa: veja a lista e as regras em [permissoes.md](permissoes.md). Sem a permis
 | `GET /campanhas` · `GET/POST /campanhas/nova` · `GET /campanhas/{id}` | A G V | Campanhas da IA SDR (`?pedido=` texto livre) |
 | `POST /campanhas/{id}/{acao}` | A G (aprovar/cancelar) · A G V | `aprovar`, `cancelar`, `pausar`, `retomar`, `editar-mensagem`, `remover-lead`; `numero` e `whatsapp-sozinho` (`ligar` = 1/0) só admin |
 | `GET /inteligencia` · `POST /inteligencia/sugerir-categorias` | A G V · A G | Inteligência de Prospecção |
+| `POST /inteligencia/aprendizados/{id}/{aprovar\|recusar}` · `/inteligencia/recomendacoes` (`chave`, `sim`) · `/inteligencia/compartilhar` (`sim`) | A G · A G · A | O que a marca aprendeu: decidir, aceitar o que o sistema recomenda e dividir com as outras marcas. O campo `marca` diz em que marca a tela foi aberta: se for outra, nada muda |
+| `POST /master/recomendacoes` (`chave`, `sim`) | Admin Master | Recomendar a todas as marcas o que uma aprendeu, ou parar |
 | `GET /categorias` · `POST /categorias/{id}` | A G · A | Categorias de parceiros |
 | `GET /conhecimento` · `POST /conhecimento/{id}` | A G V · A G | Base de conhecimento |
 | `GET /notificacoes` | A G V | Avisos |
@@ -79,7 +83,8 @@ marca é sempre a da sessão. Erro: `{"erro": "texto para a pessoa"}`.
 | Rota | Corpo | Resposta |
 |---|---|---|
 | `POST /api/agente/perguntar` | `{"texto", "atalho", "conversa", "pagina", "ar", "no_lugar_de"}` (`atalho` = código de uma opção pronta; `ar` = a marca em que a tela foi aberta, só para comparar; `no_lugar_de` = a resposta que falhou, no "Tentar de novo") | `{"conversa": {"id", "titulo"}, "mensagens": [pergunta, resposta]}`, na hora. A resposta da IA vem com `"situacao": "pensando"`. 409 = outra marca ou pergunta anterior em andamento; 429 = limite do dia ou do mês |
-| `GET /api/agente/mensagens/{id}` | — | `{"id", "papel", "texto", "situacao"}` (`pensando`, `pronta` ou `erro`): o balão pergunta por aqui até ficar pronta |
+| `GET /api/agente/mensagens/{id}` | — | `{"id", "papel", "texto", "situacao", "nota"}` (`pensando`, `pronta` ou `erro`): o balão pergunta por aqui até ficar pronta |
+| `POST /api/agente/mensagens/{id}/nota` | `{"boa": true, "motivos": ["longa"]}` (`boa`: `null` tira a nota) | `{"nota": {"boa", "motivos"}}` ou `{"nota": null}` |
 | `GET /api/agente/conversas` · `/conversas/{id}` | — | As conversas da pessoa nesta marca · uma delas, com as mensagens |
 | `POST /api/agente/conversas/{id}/apagar` | `{}` | `{"ok": true}` |
 

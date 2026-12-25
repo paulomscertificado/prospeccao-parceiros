@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import autorizacao, hoje as fila_hoje, ia, marca, metricas, planilhas, util
+from .. import aprendizado, autorizacao, hoje as fila_hoje, ia, marca, metricas, planilhas, util
 from ..banco import ler_config_int, obter_db
 from ..leads_servico import filtrar_por_usuario
 from ..modelos import Certificado, Cliente, Lead, Parceiro, Usuario, Venda
@@ -58,6 +58,8 @@ def dashboard(request: Request, periodo: str = "30d", vendedor: str = "",
         .limit(8)).scalars().all()
     return tela(request, "dashboard.html", {
         "fila_hoje": fila_hoje.itens(db, usuario),  # "Quem precisa de mim hoje" (auditoria P1.7)
+        "aprendizados_novos": (aprendizado.esperando(db, marca.ar_da_tela(request, usuario))
+                               if autorizacao.pode(usuario, "inteligencia.aprovar") else 0),
         "dias_lead_parado": ler_config_int(db, "dias_lead_parado", 7),
         "ind": ind, "p": p, "periodo": periodo, "graficos": graficos, "ranking": ranking[:5], "regioes": regioes,
         "vendedores_perf": vendedores, "vendedores": autorizacao.pessoas_visiveis(usuario, metricas.NUMEROS, _vendedores(db)),

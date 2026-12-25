@@ -118,6 +118,98 @@ def test_recusa_educada_com_frase_de_robo_vale_a_recusa(cliente):
         db.rollback()
 
 
+@pytest.mark.parametrize("texto", [
+    "Agradecemos o contato, mas não temos interesse na proposta.", "Agradecemos o contato, mas não estamos interessados.",
+    "Agradecemos o contato, mas no momento não há interesse"])
+def test_a_recusa_educada_com_outras_palavras_tambem_e_de_gente(texto):
+    """Ficava como robô, e a sequência continuava escrevendo para quem já tinha recusado."""
+    assert sdr.e_resposta_automatica(texto) and not sdr.e_de_robo(texto)
+    assert sdr.classificar_por_regras(texto)["interesse"] not in ("alto", "muito alto")
+
+
+@pytest.mark.parametrize("texto", [
+    "Olá! Seja bem-vindo à Exemplo Contabilidade. Escolha uma opção:\n1 - Quero abrir minha empresa\n"
+    "2 - Já tenho empresa e quero trocar de contador\n3 - Já sou cliente",
+    "Olá! Selecione uma opção:\n1 - Já possuo cadastro\n2 - Não possuo cadastro\n0 - Encerrar",
+    "Posso ajudar em algo mais?\n1 - Sim\n2 - Não, obrigado\n3 - Voltar ao menu",
+    "Olá! No momento já fechamos. Nosso horário de atendimento é de segunda a sexta, das 8h às 18h.",
+    "Agradecemos seu contato! Não queremos te deixar esperando, em breve um atendente irá falar com você.",
+    "Atendimento encerrado. Se não precisar de mais nada, agradecemos o contato!",
+    "Olá! Recebemos sua mensagem. Se não tem interesse em receber nossas novidades, responda NÃO."])
+def test_o_robo_que_fala_em_ja_tenho_ou_nao_obrigado_continua_robo(texto):
+    """Nas campanhas, a sequência continua e ninguém responde ao robô (queixa de 17/11/2026)."""
+    assert sdr.e_de_robo(texto)
+
+
+@pytest.mark.parametrize("texto, classe", [
+    ("Não temos interesse, obrigado", "SEM INTERESSE"), ("Não estou interessado", "RESPOSTA INDEFINIDA"),
+    ("Não estamos interessados no momento", "RESPOSTA INDEFINIDA"), ("Não me interessa", "RESPOSTA INDEFINIDA"),
+    ("Não tenho muito interesse", "RESPOSTA INDEFINIDA"), ("Não é interessante para nós", "RESPOSTA INDEFINIDA"),
+    ("Não temos, no momento, interesse na proposta", "RESPOSTA INDEFINIDA"),
+    ("No momento não temos interesse em parceria, mas pode mandar a proposta do certificado", "RESPOSTA INDEFINIDA"),
+    ("Não me interessa o A1, quero o A3", "RESPOSTA INDEFINIDA"),
+    ("Vocês não têm interesse em atender nossos clientes?", "RESPOSTA INDEFINIDA"),
+    ("Não tem problema, tenho interesse sim", "INTERESSADO"), ("Não tem problema tenho interesse", "INTERESSADO"),
+    ("Não, me interessa sim", "INTERESSADO"), ("Tenho muito interesse", "MUITO INTERESSADO"),
+    ("Não vi a proposta, manda de novo?", "QUER PROPOSTA"),
+    ("Não tenho interesse na parceria, mas quanto custa o A1?", "QUER PREÇO"),
+    ("Não temos interesse agora, me chama em março", "RESPOSTA INDEFINIDA"),
+    ("Não tenho interesse. Nunca mais me ligue", "SEM INTERESSE"), ("Não tenho interesse, n me chame mais", "SEM INTERESSE"),
+    ("Não tenho interesse e não quero que ninguém me ligue", "SEM INTERESSE"),
+    ("Não tenho interesse, já é a terceira vez que me chama", "SEM INTERESSE")])
+def test_nao_estou_interessado_nao_e_interesse(texto, classe):
+    """Sem a IA, "não me interessa" ficava como interessado: lead quente e "vou te passar para o nosso time". Quem recusa uma
+    coisa e pede outra também não vira Perdido: uma pessoa lê."""
+    assert sdr.classificar_por_regras(texto)["classe"] == classe
+
+
+@pytest.mark.parametrize("texto", ROBOS)
+def test_do_lead_que_ja_conversa_a_frase_de_robo_que_se_repete_nao_conta(texto):
+    """Uma pessoa também escreve "aguarde um momento": a primeira vez aparece."""
+    assert (sdr.so_robo(texto, True), sdr.so_robo(texto, False)) == (True, False)
+
+
+@pytest.mark.parametrize("texto", [
+    "Seja bem vindo Davi! Pode me mandar a tabela de preços?", "O link expirou por inatividade, manda outro por favor?",
+    "Aqui aparece selecione uma opção e não vai pra frente, o que eu faço?",
+    "O escritório agradece o seu contato. Temos interesse, pode mandar a proposta",
+    "Já separei os documentos dos clientes para agilizar o seu atendimento",
+    "Pode ligar aqui que você será atendido pela Carla do financeiro",
+    "Me passa o preço dessas opções:\n1 - A1 de 1 ano\n2 - A3 de 3 anos\n3 - Nuvem",
+    "Clientes que desejam renovar:\n1 - Padaria\n2 - Mercado\n3 - Oficina",
+    "Agradecemos o contato! Pode mandar a proposta, sim.", "Obrigada por entrar em contato! Quero renovar sim, quanto fica?",
+    "Vou ver com meu sócio e retornaremos em breve. Vocês emitem hoje?", "Estou de férias, me liga dia 10 pra gente fechar",
+    "Aguarde um momento que já te mando os documentos", "Agradecemos o contato, me chama em março",
+    "Agradecemos o contato, mas não temos interesse.", "Obrigado por entrar em contato, mas já temos parceiro.",
+    "Agradecemos o contato. Já fechamos com outra certificadora.", "Agradecemos o contato, mas dispensamos",
+    "Agradecemos o contato, está aprovado", "Obrigado por entrar em contato, o pagamento foi feito",
+    "Agradecemos o contato. Pode remover meu número da lista, por favor.", "Agradecemos o contato! Temos interesse na parceria.",
+    "Agradecemos o contato, mas por favor não entre em contato novamente", "Pare de mandar mensagem automática",
+    "Não quero mais receber mensagem automática de vocês", "Parem de me mandar mensagem automática, já falei que não quero",
+    "Isso é mensagem automática?", "Você é um chatbot?", "Quero falar com uma pessoa, não com chatbot",
+    "Não quero falar com assistente virtual, tem alguém aí?", "Aguarde um momento por favor",
+    "Recebi uma mensagem automática de vocês dizendo que vence amanhã, é isso mesmo?",
+    "Desconsidera a mensagem automática, pode mandar a proposta", "Digite o número do CNPJ que eu confiro",
+    "Retornaremos assim que o sócio decidir", "Estamos fora do horário de atendimento, mas pode falar comigo, sou o dono",
+    "Dados do cliente:\n1. João Silva\n2. 01/02/1980\n3. Recife"])
+def test_do_lead_que_ja_conversa_a_primeira_mensagem_aparece(cliente, texto):
+    """Ele já está com a equipe: a frase que o robô também usa ficava guardada como robô, e o pedido sumia do Dashboard."""
+    with sessao() as db:
+        lead = _lead(db, "Com A Equipe Teste Ltda", "81999770006")
+        lead.humano_id = db.execute(select(Usuario.id).where(Usuario.perfil == "admin")).scalars().first()
+        sdr.processar_resposta(db, lead, texto, "whatsapp")
+        db.flush()
+        modo = select(Mensagem.modo).where(Mensagem.lead_id == lead.id, Mensagem.direcao == "entrada")
+        assert db.execute(modo).scalars().all() == ["manual"]
+        db.rollback()
+
+
+@pytest.mark.parametrize("texto", ["Pare de mandar mensagem automática", "Agradecemos o contato. Pode remover meu número da lista",
+                                   "Pode mandar a proposta?"])
+def test_quem_pede_para_parar_ou_escreve_igual_duas_vezes_nao_e_robo(texto):
+    assert not sdr.so_robo(texto, True)
+
+
 def test_varias_mensagens_seguidas_de_gente_nao_viram_robo(cliente):
     """Casos reais da Renovação (16/11): "Sim" / "Bom dia" / "Vamos agendar para fazer" e, 2 minutos depois, mais
     duas mensagens; a última ficou como robô. Rajada só de robô continua sendo robô."""

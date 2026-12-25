@@ -48,6 +48,22 @@
   {% endfor %}
 </div>
 
+<div class="cartao" id="recomendacoes">
+  <h2>O que recomendar a todas as ARs</h2>
+  <p class="pequeno suave">O que uma AR aprendeu e aprovou na Inteligência pode virar recomendação para as outras, se ela
+    ligou "Dividir com as outras marcas" lá. Vai só a frase pronta, sem os números e sem dizer de quem veio, e cada AR decide
+    se usa. {{ 'Nenhuma AR ligou ainda.' if not compartilham else ('1 AR ligou.' if compartilham == 1 else compartilham ~ ' ARs ligaram.') }}</p>
+  {% if recomendacoes %}<div class="tabela-rolagem"><table>
+    <tr><th>Frase</th><th>Confiança</th><th>ARs que usam</th><th></th></tr>
+    {% for r in recomendacoes %}<tr><td>{{ r.frase }}{% if r.recomendada %} <span class="selo selo-ok">recomendada</span>{% endif %}</td>
+      <td>{{ r.confianca ~ '%' if r.confianca else '—' }}</td><td>{{ r.usam }}</td>
+      <td><form method="post" action="/master/recomendacoes" data-enviando="Salvando…"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="chave" value="{{ r.chave }}"><input type="hidden" name="sim" value="{{ '0' if r.recomendada else '1' }}">
+        <button class="btn btn-pequeno">{{ 'Parar de recomendar' if r.recomendada else 'Recomendar a todas' }}</button></form></td></tr>{% endfor %}
+  </table></div>{% elif compartilham %}<p class="suave">Ainda não há nada para recomendar: precisa ser aprovado na AR, com 90% de
+    confiança ou mais, e não pode ser algo que só serve para ela (segmento, cadência, teste A/B, preço).</p>{% endif %}
+</div>
+
 <div class="cartao">
   <h2>Nova AR</h2>
   <p class="pequeno suave">Escreva o nome da empresa: o apelido (que vai virar o endereço dela) sai do nome, sem

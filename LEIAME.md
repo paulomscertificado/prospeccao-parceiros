@@ -47,7 +47,9 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
 - Menu **Conversas**: todas as conversas do número conectado (lista à esquerda, conversa à direita), com
   busca por nome ou telefone. Escreva e aperte **Enter** para responder. **+ Nova mensagem** manda para qualquer
   celular (digite com DDD). Sai na hora pelo número que a tela mostra (para trocar, escolha outro em cima da lista);
-  quem pediu SAIR não recebe.
+  quem pediu SAIR não recebe. O que você começou a escrever para um contato, com o arquivo escolhido, espera na conversa
+  dele: dá para abrir outra e voltar (também com o celular e o nome da **+ Nova mensagem**). Se uma mensagem não sair, a
+  tela avisa de quem era. Sair da tela com algo escrito e não enviado perde o texto: o navegador pergunta antes.
   O celular aparece sempre com o 9 na frente, mesmo quando o WhatsApp entrega o número antigo sem ele; a busca
   acha o contato digitando o número com ou sem o 9.
   A tela se atualiza sozinha enquanto está aberta: mensagem nova aparece em até uns 15 segundos. Para gastar pouco
@@ -98,7 +100,7 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
   ficar em branco). A foto chega ao cliente como foto; o resto, como documento, com o nome do arquivo. Para desistir,
   clique no ✕ ao lado do nome. Na conversa, o arquivo enviado aparece com o 📄 e o nome: clique para abrir (PDF) ou
   baixar (Word, planilha...). Vale também na **+ Nova mensagem** e segue as regras do envio de texto (o número que você
-  usa, quem pediu SAIR não recebe).
+  usa, quem pediu SAIR não recebe). Sair da tela com o arquivo ainda subindo corta o envio: o navegador pergunta antes.
   **Apagar conversa** (desde 25/11/2026; toda a equipe, em todas as marcas, cada pessoa nas conversas dos números que
   vê; para tirar de alguém: Configurações > Papéis e permissões, "Apagar conversas inteiras"): abra a conversa e clique
   em **🗑️ Apagar conversa**, no alto (confirme). As
@@ -113,7 +115,8 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
   - os **números vermelhos do menu** mudam sozinhos, sem recarregar a página;
   - o **título da aba** mostra quantas novidades há, por exemplo "(3) Leads";
   - com os avisos na tela ligados, aparece um **aviso no canto da tela do computador** quando o sistema está em outra
-    aba ou minimizado. Clicar no aviso abre a conversa ou a oportunidade.
+    aba ou minimizado. Clicar no aviso abre a conversa ou a oportunidade (na tela Conversas, sem perder o que você
+    escrevia).
 
   No menu que abre ao clicar no seu nome (canto de cima, à direita) ficam dois botões: **🔊 Som ligado** (clique para desligar ou ligar de novo; ao ligar, ele toca o
   som) e **🔔 Ativar avisos na tela** (clique e escolha **Permitir** na pergunta do navegador). Se aparecer "Avisos
@@ -135,10 +138,13 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
 |---|---|
 | Encontrar escritórios numa cidade | **Prospecção**: escreva "Quero encontrar 100 escritórios contábeis em Recife" e clique em Buscar |
 | Ver e filtrar meus leads | **Leads** (lista) ou **Leads > Pipeline** (Kanban: arraste os cards) |
-| Saber com quem falar hoje | **Dashboard**, quadro **Quem precisa de mim hoje** (respostas quentes com prazo, tarefas e leads esfriando) |
+| Saber com quem falar hoje | **Dashboard**, quadro **Quem precisa de mim hoje** (respostas quentes com prazo, retornos combinados, quem escreveu de novo, tarefas e leads esfriando) |
 | Mandar a mensagem | Na Agenda ou na ficha do lead: **Copiar mensagem** ou **Abrir no WhatsApp** |
 | Registrar que o lead respondeu | Botão **Respondeu** na Agenda (cole a resposta: o sistema sugere o que responder) |
-| Qualificar e gerar abordagem | Ficha do lead: **Qualificar lead**, **Gerar abordagem com IA**, **Qual é o próximo melhor passo?** |
+| Qualificar e gerar abordagem | Ficha do lead: **Qualificar lead** e **Gerar abordagem com IA** (com o SDR Core ligado, só até ele responder: daí em diante, o próximo passo vem no cartão **Memória do lead**). Enquanto o cartão não diz, há o botão **Qual é o próximo melhor passo?** |
+| Saber o que o lead já contou e o que fazer agora | O cartão **Memória do lead**, na ficha, e a faixa em cima da conversa, em **Conversas** ("Memória dos leads", abaixo) |
+| Dizer no que deu um atendimento | **Oportunidades > Atendidas**, botão **No que deu?** |
+| Ver o que dá resultado na sua marca | **Análise > Inteligência** ("O que o sistema aprende", abaixo) |
 | Transformar em parceiro | Ficha do lead: **Converter em parceiro** (ou arraste para a coluna "Parceiro") |
 | Achar um cliente pelo nome da empresa ou do responsável | **Clientes**: digite no campo de busca uma parte do nome da empresa, do responsável (pessoa de contato), o CNPJ/CPF, o telefone ou o e-mail e clique em **Filtrar** (não liga para acento nem para maiúsculas). Abaixo da lista aparece também o que a busca achou nos certificados da **Renovação** (com o link para abrir lá) e nos **Leads** (procurando também nos sócios): cada parte só para quem pode ver aquela tela, só com os leads que a pessoa alcança e só da sua marca. O filtro de parceiro e de status vale só para a lista de clientes |
 | Registrar uma venda | **Vendas** (a comissão e o vencimento são calculados sozinhos). Valor com ponto de milhar ("1.500") vale mil e quinhentos. Os quadros do alto somam todas as vendas da seleção (a tabela mostra as 500 mais recentes e avisa). Excluir uma venda de renovação volta o certificado renovado por ela a Ativo e os lembretes dele voltam |
@@ -176,6 +182,12 @@ está usando. O mesmo agente tem uma tela inteira em **Análise > SDR Core**, co
   para quem pode criar campanhas.
 - **Em Conversas**, ele sabe qual lead está aberto e lê o fim da conversa, também o que a equipe respondeu pelo celular:
   dá para perguntar "O que eu respondo para ele?".
+- **Ele já sabe o que a marca aprendeu:** segue o que foi aprovado em **Inteligência** e usa a memória do lead. Pergunte
+  "O que está dando resultado nas nossas campanhas?".
+- **👍 e 👎 em cada resposta** (24/12/2026): diga se ajudou e, no 👎, por quê (longa, curta, errada, perdeu o contexto,
+  devia passar para uma pessoa). Ele leva a nota em conta nas próximas respostas da conversa. Quando a equipe marca muito
+  a mesma coisa, isso vira uma sugestão em Inteligência. **Errada** é diferente: para ele não repetir o erro, escreva o
+  certo em **Configurações > Base de conhecimento**, que ele lê. De quem foi cada nota não aparece.
 - **Perguntas escritas** (com a IA ligada): escreva do seu jeito. Exemplos: "Escreva um follow-up para este lead", "O
   lead disse que está caro: o que eu respondo?", "Monte uma campanha para 30 contadores em Recife", "Qual a diferença
   entre A1 e A3?". A mensagem pronta vem num quadro com o botão **Copiar**. A resposta leva alguns segundos e chega
@@ -196,8 +208,8 @@ dos leads continuam como estão.
 
 **Quanto custa:** cada pergunta escrita é paga à Anthropic (em geral, de 6 a 13 centavos de dólar; as mais longas, até
 uns 50). Cada marca começa com **300 perguntas por mês** e cada pessoa com **30 por dia**. Só o admin master muda esses
-limites, dentro da marca, em **Análise > SDR Core > Configurar o agente**, onde aparece também o gasto estimado do mês.
-As opções prontas não contam.
+limites, dentro da marca, em **Análise > SDR Core > Configurar o agente**, onde aparece também o gasto estimado do mês,
+já com a leitura das conversas ("Memória dos leads", abaixo). As opções prontas não contam.
 
 **O jeito de cada marca (administrador da marca):** em **Análise > SDR Core > Configurar o agente** dá para trocar o
 nome dele e a saudação, pôr até 2 perguntas prontas da marca e escrever o que ele precisa saber (jeito de falar,
@@ -214,8 +226,111 @@ clientes com certificado vencendo). A conversa de WhatsApp é só a dos números
 e-mail e CPF do cadastro não vão**, mas o que você escrever na pergunta vai como está: não ponha senha nem documento de
 cliente.
 
+### Memória dos leads
+
+A IA lê a conversa de cada lead e guarda o que importa, para ninguém perguntar de novo o que ele já contou (pedido de
+`<responsável>` em 23/12/2026). Funciona nas marcas com o SDR Core ligado.
+
+**O que fica guardado:** o resumo da conversa, o que o lead contou (o nome de quem responde, fornecedor de hoje, quantos
+certificados usa, do que precisa, para quando, quem decide...), as objeções e como respondemos, a intenção, o interesse, a
+urgência, o jeito de falar dele e a **próxima ação** (responder, aguardar, fazer follow-up, qualificar, agendar, passar
+para uma pessoa, encerrar...), com o motivo e a mensagem pronta. O que ele contou, as objeções e o retorno só entram com a
+frase que ele escreveu: no que ele contou, passe o mouse em cima para ver.
+
+**Onde aparece:**
+- na **ficha do lead**, no cartão **Memória do lead**. **Copiar resumo** leva tudo para quem vai atender;
+- em **Conversas**, numa faixa em cima das mensagens. **Usar** põe a mensagem sugerida na caixa de escrever: confira,
+  mude e envie;
+- em **Oportunidades**, no cartão de cada resposta nova;
+- no **balão** do SDR Core, quando você pergunta sobre o lead.
+
+**Quando a IA lê:** uns 5 minutos depois da última mensagem do lead, e mais uma vez se ele passar 3 dias sem responder à
+nossa, para sugerir como retomar. A conversa que ela acabou de ler só é lida de novo 2 horas depois. Para não esperar, clique
+em **Ler a conversa agora** na ficha. Ela lê também o que a equipe escreveu para ele, inclusive pelo celular, e as últimas
+anotações da ficha. **Telefone, e-mail, CPF e senhas não vão.** Quem pediu para sair não é lido.
+
+**Está errado ou faltou?** Na ficha, o **×** apaga um dado e **Corrigir ou anotar** guarda o certo. O que a equipe escreve
+vale até o lead dizer outra coisa.
+
+**"Me chama em março":** o lead pediu para falar depois? O sistema marca o **retorno combinado** nesse dia (ou no próximo
+dia útil), com quem cuida dele e com a mensagem pronta. Vale também para uma hora do mesmo dia ("me liga às 15h"). No dia,
+ele aparece em **Quem precisa de mim hoje**. **Nada sai sozinho:** uma pessoa confere e manda. O retorno sai da lista quando
+a equipe fala com ele no dia, e é cancelado se ele voltar ao assunto antes, recusar (ou você anotar **Não quis** nessa
+conversa), pedir para sair ou virar parceiro.
+
+**A nota do lead** (score) agora sobe e desce com a conversa: sobe quando ele responde, pergunta o preço, conta do que
+precisa ou marca reunião; desce quando tem uma objeção em aberto, recusa ou pede para sair. O que você anota em **No que
+deu?** também conta: venda sobe, **Não quis** desce. Os pesos ficam em Configurações > Score dos leads.
+
+**Quem vê:** quem abre a ficha do lead ou a conversa. Se parte da conversa passou por um número de WhatsApp que você não
+abre, o resumo dela não aparece para você, e a tela avisa.
+
+**Quanto custa:** cada conversa lida é paga à Anthropic (uns 4 centavos de dólar). Cada marca lê até **40 conversas por
+dia**. Só o admin master muda o limite, dentro da marca, em **Análise > SDR Core > Configurar o agente**; **0** desliga a
+leitura, e o que já foi guardado continua.
+
+### O que o sistema aprende
+
+Em **Análise > Inteligência**, o quadro **O que os resultados mostram** compara, todo dia, o que saiu com o que voltou nos
+últimos 180 dias: canal, segmento, abordagem, tom, horário, dia da semana, pergunta final, cadência, intervalo entre o 1º e
+o 2º contato, cada toque, objeções e as respostas da equipe, inclusive se rende mais mandar a mensagem que a IA sugeriu ou
+escrever outra (pedido de `<responsável>` em 24/12/2026). O e-mail que voltou fica fora da conta. Quem só mandou resposta de
+robô ou foi descartado por estar fora do perfil conta como quem não respondeu. Não usa IA e não tem custo.
+
+**Nada muda sozinho.** O que aparece em **Para decidir** só vale depois que um administrador ou gestor clica em **Aprovar**.
+Aprovado, o agente do balão passa a seguir. Além disso:
+- o que é de **campanha** aparece como lembrete na tela dela (Nova campanha, Empresas novas ou Renovação). Na Nova campanha, a
+  pergunta final aprovada já vem marcada (dá para trocar);
+- o que é de **conversa** (objeções, respostas da equipe) aparece em Oportunidades e vale para as mensagens que a IA sugere.
+
+**Recusar** guarda em Recusados, e dá para mudar de ideia. O texto das campanhas e os horários de envio não mudam sozinhos.
+
+**Como ler cada cartão:**
+- **Provável · confiança 92%:** a diferença dificilmente é sorte. Das comparações, só estas vão para **Para decidir** (ali
+  entram também o que a equipe mais marca nas notas do balão e as recomendações do sistema);
+- **Pode ser sorte:** fica em **Indícios**. Espere mais dados. Para a pergunta final, dá para fazer um teste A/B;
+- o cartão mostra quantas empresas foram comparadas, em quantas a opção deu certo e quando foi conferido. São 30 empresas ou
+  mais de cada lado, de 2 campanhas ou mais (nas objeções, 8 conversas), e em cada comparação a empresa conta uma vez;
+- nas conversas (objeções e respostas da equipe), diz também quantos leads de cada lado foram qualificados e quantos
+  fecharam;
+- entre campanhas diferentes, só se comparam empresas que receberam o 1º contato pelos mesmos canais (só WhatsApp, só e-mail
+  ou os dois), e os números do cartão são só delas. Senão, o tom das campanhas que saem só por e-mail pareceria pior por causa
+  do e-mail;
+- **São épocas diferentes:** uma opção foi usada num período e a outra em outro. De um mês para o outro muda muito mais do
+  que a escolha, e por isso o cartão fica em Indícios. Para saber, use as duas no mesmo período;
+- **Desde a aprovação** compara a escolha com as outras no mesmo período. Se a marca parou de usar as outras, não há com o
+  que comparar: deixe uma parte das campanhas com outra opção.
+
+**Só usou uma opção até hoje?** Em **O que ainda não dá para saber**, o sistema sugere experimentar outra pergunta final, outro
+tom ou outra cadência nas campanhas de parceria. Sem usar as duas, ele não tem o que comparar.
+
+**E se os números mudarem?** Se passarem a mostrar o contrário, o agente para de seguir e o cartão fica **fora de uso**.
+**Usar mesmo assim** mantém, e daí em diante só sai se alguém clicar em **Parar de usar**. Se a diferença só sumir, o cartão
+avisa e a escolha continua valendo até alguém parar. Aprovar outra opção da mesma escolha (outro horário, outra pergunta)
+troca a que valia.
+
+**O que mais ajuda o sistema a aprender:** dizer no que deu cada atendimento, em **Oportunidades > Atendidas** (**No que
+deu?**: Vendeu, Virou parceiro, Renovou, Combinou retorno ou Não quis). Sem isso, ele sabe quem respondeu, mas não quem
+comprou.
+
+**Teste A/B da pergunta final:** na Nova campanha, marque **Testar duas perguntas** e escolha a segunda. Metade das
+empresas recebe cada uma, por sorteio. A página da campanha diz qual trouxe mais resposta depois que todas receberam a 1ª
+mensagem e tiveram 7 dias para responder, com 30 empresas ou mais de cada lado. Não vale com as perguntas Automática e Variar
+nem com a cadência de textos prontos. É a única comparação que prova o que funciona: as outras mostram o que andou junto.
+
+**Cada campanha tem a sua memória:** na página dela, **O que esta campanha já mostrou** traz de quantas empresas abordadas
+até quantas fecharam. Com 15 empresas ou mais em cada linha, mostra também quantas responderam bem por horário, por segmento
+e, na campanha com **Variar**, por pergunta final. Vale só para ela.
+
+**Uma marca não vê o que a outra aprendeu.** Se o administrador ligar **Dividir com as outras marcas** (no fim do quadro;
+começa desligado), o admin master pode transformar um aprendizado aprovado em recomendação para todas, em **Painel master >
+O que recomendar a todas as ARs**. Vai só uma frase pronta ("Nas campanhas de parceria por WhatsApp: dar preferência ao 1º
+contato das 9h às 11h"), sem os números e sem dizer de quem veio, e cada marca decide se usa.
+
 ### Regras importantes (anti-spam e LGPD)
-- O sistema **nunca dispara mensagens sozinho**. Cada mensagem é enviada por uma pessoa.
+- **Nenhuma campanha sai sem alguém aprovar** (a não ser que o administrador desligue a aprovação em Configurações > Campanhas e
+  IA SDR). Aprovada, os e-mails e os WhatsApps dela saem sozinhos, cada um no seu horário. Fora das campanhas, quem envia é uma
+  pessoa; só a resposta "vou pedir para alguém do nosso time falar com você" pode sair sozinha, e se desliga no mesmo lugar.
 - Há **limites** de mensagens (por hora e, se ligado, por dia) e um **intervalo mínimo** entre mensagens para o mesmo
   lead (Configurações). No WhatsApp, os limites valem para **cada número** conectado. **Desde 17/11/2026 (decisão de
   `<responsável>`, que aceitou o risco de bloqueio) o limite do WhatsApp é de 100 por dia por número** (era 40), além do
@@ -272,7 +387,7 @@ ritmo dos contatos:
 | Tom | Quando usar |
 |---|---|
 | Consultivo e cordial | O padrão: apresenta a MS, explica a parceria e faz uma pergunta |
-| Pergunta curta | Começa só com uma pergunta fácil de responder (o que mais abre conversa no WhatsApp) |
+| Pergunta curta | Começa só com uma pergunta fácil de responder. Pede pouco de quem lê |
 | Conversa de parceiro | Fala como colega de mercado, os dois lados ganham (contadores, consultorias) |
 | Foco nos clientes deles | Começa pelo problema do cliente deles (certificado vencido travando tudo) |
 | Empresa da região | Mostra que a MS é Autoridade de Registro, com validação presencial ou por vídeo |
@@ -328,10 +443,10 @@ com a marca" quando ela usa.
 
 **Pergunta final (vai no fim do 1º contato):** 14 perguntas prontas em 5 tipos (descobrir como fazem hoje,
 convidar para conversar, achar a pessoa certa, mandar informação, resposta de uma palavra), **Automática** (a mais
-natural para cada empresa), **Variar** (cada empresa recebe uma pergunta de um tipo diferente, para descobrir qual
-traz mais resposta) ou **Escrever a minha**: uma caixa grande, que cresce com o texto, de até 5.000 caracteres, com o
-contador embaixo; as quebras de linha ficam como foram escritas, e clicar na caixa ou digitar já marca a opção. O texto
-entra no fim da 1ª mensagem, depois da apresentação: no WhatsApp, mensagem muito longa para quem ainda não conhece a
+natural para cada empresa), **Variar** (cada empresa recebe uma pergunta de um tipo diferente, e a página da campanha
+mostra quantas responderam bem a cada uma) ou **Escrever a minha**: uma caixa grande, que cresce com o texto, de até
+5.000 caracteres, com o contador embaixo; as quebras de linha ficam como foram escritas, e clicar na caixa ou digitar já
+marca a opção. O texto entra no fim da 1ª mensagem, depois da apresentação: no WhatsApp, mensagem muito longa para quem ainda não conhece a
 empresa parece propaganda e faz o número ser mais bloqueado. A pergunta escolhida vale em todos os tons e fecha o **1º toque de qualquer
 cadência** (menos no ritmo humanizado, que tem os textos prontos): na "Pergunta primeiro" ela é a pergunta do 1º toque e no "Convite por e-mail" ela vem antes do "Se quiser
 conversar" (até 04/12/2026, nessas duas ela ia para o 2º toque ou não aparecia). A página da campanha mostra, em
@@ -341,6 +456,8 @@ propaganda: a tela avisa antes de enviar, sem perder o que foi preenchido. A por
 no toque que ela fecha: no resto das mensagens (e nos assuntos dos e-mails), a IA continua sem citar números de
 comissão. Ao editar esse toque na página da campanha, a porcentagem passa só dentro da pergunta do jeito que ela foi
 escrita. Escreveu a sua e marcou outra opção? Ao clicar em **Pesquisar empresas**, a tela pergunta qual vale.
+Em dúvida entre duas? **Testar duas perguntas** manda cada uma para metade das empresas e mostra qual trouxe mais resposta
+("O que o sistema aprende", acima).
 
 **Sem a frase de saída no fim (desde 15/12/2026, pedido de `<responsável>`):** as mensagens de prospecção não terminam
 mais com "(Se não fizer sentido para vocês, é só me avisar que não envio mais mensagens.)" nem, no tom formal, com
@@ -491,7 +608,7 @@ preço nem comissão e não fecha parceria.
 5. Quando alguém responde com interesse, a automação para e a resposta aparece em **Oportunidades** (🔥), com o
    resumo, para a equipe toda. Quem estiver livre responde o cliente, clica em **Marcar como atendido** e segue com a
    negociação (veja **Oportunidades** abaixo).
-6. Veja em **Inteligência** qual segmento, canal e mensagem funcionam melhor.
+6. Veja em **Inteligência** o que está dando resultado ("O que o sistema aprende", na parte 3).
 
 **E-mail:** as campanhas saem do e-mail @mscertificados.com.br configurado em **Configurações > E-mail**
 (e-mail + senha de app do Google + "Enviar e-mail de teste").
@@ -501,10 +618,13 @@ momento", menu "digite 1", aviso de ausência), a IA SDR **não responde**, **n�
 continua normalmente. Desde 17/11/2026 o sistema reconhece também "X agradece sua mensagem. Não estamos disponíveis
 no momento", menus de departamento ("1 - Fiscal, 2 - Pessoal..."), "em breve você será atendido", "você foi removido
 do menu por inatividade", pesquisa de satisfação e "este canal é exclusivo para documentos". Uma recusa educada ("Agradecemos
-o contato, mas não temos interesse") continua valendo como recusa, e várias mensagens curtas seguidas de uma pessoa
-("Sim", "Bom dia", "Vamos agendar") não viram robô. O nome do atendente em negrito no começo ("*Gabi:* Boa tarde!")
-e um "Em que posso ajudar?" sozinho também não contam como robô: na dúvida, a resposta aparece como oportunidade. Além disso, a SDR responde no máximo 1 vez por dia para o mesmo contato, para nunca entrar
+o contato, mas não temos interesse", "...mas não estamos interessados") continua valendo como recusa, e várias mensagens
+curtas seguidas de uma pessoa ("Sim", "Bom dia", "Vamos agendar") não viram robô. O nome do atendente em negrito no
+começo ("*Gabi:* Boa tarde!") e um "Em que posso ajudar?" sozinho também não contam como robô: na dúvida, a resposta aparece
+como oportunidade. Além disso, a SDR responde no máximo 1 vez por dia para o mesmo contato, para nunca entrar
 numa conversa sem fim. Se o mesmo lead mandar várias mensagens, tudo fica na mesma oportunidade.
+De quem **já conversa com a equipe**, a mensagem aparece para quem cuida dele mesmo com uma frase de robô ("Agradecemos o
+contato! Pode mandar a proposta"). Só deixa de contar como ele escrevendo de novo a frase automática que se repete igual.
 
 **Minha fila (menu):** mostra os seus disparos num lugar só, em 4 abas. Clicar no **nome da empresa** (ou no nome da
 campanha logo abaixo) abre a **campanha** daquele envio, já nas mensagens daquela empresa (em destaque); o mesmo vale
@@ -559,15 +679,24 @@ ou descarta, o aviso some do sininho de todos. São 4 abas:
   responder: o **prazo é de 2 horas úteis** (horário de envio, de segunda a sexta; uma resposta das 17h30 tem prazo até
   10h do dia útil seguinte). Passou do prazo, fica vermelho. Mostra também a campanha e quem é o dono dela, o canal
   (e por qual número a mensagem saiu), o contato do cliente, o que enviamos, o que o lead respondeu e o que a IA
-  entendeu. Botões: **Marcar como atendido** (depois de responder o cliente: a resposta sai da lista e a automação do
-  lead para; o responsável pelo lead continua o mesmo), **Iniciar WhatsApp**, **Ver conversa** (abre a conversa em
+  entendeu. Se a IA já leu a conversa inteira, o cartão mostra o resumo, as objeções, a próxima ação e uma mensagem
+  sugerida. No alto da aba, **O que funciona nas conversas desta marca** traz o que foi aprovado na Inteligência. Botões:
+  **Marcar como atendido** (depois de responder o cliente: a resposta sai da lista e a automação do
+  lead para; o responsável pelo lead continua o mesmo. Se ele escreveu depois que você abriu a tela, ela mostra a mensagem
+  nova antes de tirar da lista; o mesmo vale para o **Descartar**), **Iniciar WhatsApp**, **Ver conversa** (abre a conversa em
   Conversas, pelo número em que ela está; se o cliente conversou pelo número oficial, abre a tela API Oficial) e **Descartar**: para descartar é preciso **escolher o motivo** (sem interesse, já renovou, já tem
   parceiro, resposta de robô, pessoa errada...). O motivo aparece na aba Descartadas e ensina o que ajustar nas
   campanhas.
   **Já renovou:** quando o cliente da Renovação diz que já renovou, descarte com esse motivo: o certificado dele vira
   **Renovado** na tela Renovação e os avisos que faltavam não saem mais. Se o contato tiver mais de um certificado
   ativo, o sistema avisa para marcar na tela Renovação qual foi renovado.
-- **Atendidas:** quem atendeu, quando e quanto tempo depois da resposta.
+- **Atendidas:** quem atendeu, quando e quanto tempo depois da resposta. **No que deu?** guarda o resultado com um clique
+  (Vendeu, Virou parceiro, Renovou, Combinou retorno ou Não quis) e pode ser mudado depois. Também dá para escolher na hora
+  de **Marcar como atendido**. Só anota: o parceiro, a venda e o certificado renovado continuam nas telas deles.
+  O filtro **No que deu > Falta anotar** mostra as que estão sem resultado.
+  **Não quis** encerra essa conversa e cancela o dia que ele tinha pedido para ser chamado; mudar o resultado traz o dia de
+  volta (o que já passou, só nos primeiros 7 dias). Se ele escreveu depois da última resposta da equipe, a tela mostra isso e
+  pergunta antes.
 - **Descartadas:** o que foi descartado. Descartou sem querer? O botão **Voltar para Novas** desfaz.
 - **Todas as respostas** (só administrador e gestor): tudo o que os leads responderam, inclusive "sem interesse",
   "pediu para sair" e respostas de robô.
@@ -585,6 +714,10 @@ esquecido:
 - **Respostas quentes** esperando atendimento (de toda a equipe), com o prazo de 2 horas úteis ("responder até
   10:30" ou "fora do prazo há 3 h") e o botão **Marcar como atendido** ali mesmo;
 - **Respostas para analisar** (mornas): decidir se insiste ou descarta, com o motivo;
+- **Retornos combinados:** o lead pediu para falar nesse dia. A mensagem já vem pronta: **Abrir no WhatsApp** abre a
+  conversa com ela escrita, **Já falei** tira da lista e **Adiar** muda o dia. Os dos próximos 7 dias ficam logo abaixo;
+- **Escreveram de novo:** leads que a equipe já atende e que mandaram a última mensagem, sem resposta, nos últimos 14 dias.
+  **Já respondi** tira da lista;
 - **Suas tarefas** de hoje e as atrasadas (reuniões, ligações, follow-ups; os toques das campanhas ficam na Minha fila);
 - **Leads esfriando:** os seus, em conversa (respondeu, interessado, assumido, reunião, negociação), sem nada
   acontecer há 7 dias ou mais e sem nada agendado. Cada um tem três botões:
@@ -1279,9 +1412,10 @@ arte (quadro 4 da Renovação) manda só o texto.
 que tem o acesso ao servidor, opção **2 = sistema na internet** (pede o apelido da marca e uma senha; ele entra no
 servidor, exporta lá e traz o arquivo fechado para `dados\exportacoes`; mande a senha por outro caminho). Para apagar
 uma marca que saiu da plataforma, **apagar_ar.bat**, opção 2, que só funciona depois de exportar no mesmo dia e pede
-para digitar o apelido e SIM. As conversas da equipe com o SDR Core (o balão) não vão no arquivo, porque são de quem
-escreveu, e saem quando a marca é apagada. A AR MS nunca é apagada por ele. A opção 1 (padrão) usa o banco de teste. Até
-04/12/2026 a opção da internet mexia no banco antigo, de reserva, e não no sistema no ar.
+para digitar o apelido e SIM. As conversas da equipe com o SDR Core (o balão) e as notas às respostas dele não vão no
+arquivo, porque são de quem escreveu, e saem quando a marca é apagada. A memória dos leads vai. A AR MS nunca é
+apagada por ele. A opção 1 (padrão) usa o banco de teste. Até 04/12/2026 a opção da internet mexia no banco antigo, de
+reserva, e não no sistema no ar.
 
 ### Configurações organizadas por assunto
 
@@ -1437,7 +1571,7 @@ permissão, a conta para de enviar na hora.
 | Onde envio os WhatsApps da campanha? | Dentro da campanha aprovada, em **WhatsApp de hoje**: um botão por mensagem, sai pelo seu número |
 | "... ainda não conectou um WhatsApp do Grupo Certy" ou "... não tem um e-mail do Grupo Certy" (admin master) | A campanha ou o lead é dessa marca, e o que é de uma marca só sai por um número e um e-mail dela. Na página da campanha, use **Passar esta campanha para uma pessoa do Grupo Certy**. Ou tenha os dois: adicione um número dessa marca em **WhatsApp > Meu WhatsApp** e cadastre um e-mail dentro dela, ou peça para alguém de lá compartilhar os dela com você |
 | "Escolha de quem é a campanha: uma pessoa do Grupo Certy" (admin master) | Você está fazendo uma campanha dessa marca, e ela sai pelo WhatsApp e pelo e-mail de uma pessoa de lá. Escolha a pessoa em **De quem é a campanha** e clique de novo. Lista vazia: cadastre alguém da marca em Configurações > Usuários |
-| "Nada foi mudado: esta tela tinha sido aberta em outra marca" (Empresas novas, Renovação, Configurações > Geral, Marca, Score, Feriados e quadro da Assertiva, e Permissões > Módulos; admin master) | A sua entrada na marca acabou (2 horas) ou foi trocada em outra aba, e a tela ainda era a de antes. Nada foi gravado, importado, buscado nem enviado. Confira de qual marca é a tela agora e faça de novo. Em Configurações > LGPD e dados o aviso é "Nada foi anonimizado", pelo mesmo motivo |
+| "Nada foi mudado: esta tela tinha sido aberta em outra marca" (Empresas novas, Renovação, Configurações > Geral, Marca, Score, Feriados e quadro da Assertiva, e Permissões > Módulos; admin master) | A sua entrada na marca acabou (2 horas) ou foi trocada em outra aba, e a tela ainda era a de antes. Nada foi gravado, importado, buscado nem enviado. Confira de qual marca é a tela agora e faça de novo. Em Configurações > LGPD e dados o aviso é "Nada foi anonimizado" e, na Nova campanha, "Nada foi criado", pelo mesmo motivo |
 | "Escolha quem é o dono das campanhas diárias" (Empresas novas) | A busca automática está ligada, mas ninguém da marca foi escolhido para assinar. Escolha a pessoa no passo 4 e clique em **Salvar configuração** |
 | Como testo uma campanha antes de aprovar? | Na campanha, cartão **Testar antes de aprovar**: escolha a campanha e o canal (WhatsApp ou e-mail); as mensagens chegam no SEU e-mail/WhatsApp com "[TESTE]" (o WhatsApp sai pelo número escolhido na campanha ou por um seu, da marca dela). Nenhum lead recebe nada e não conta nos limites |
 | Testei e o e-mail chegou só em texto. O HTML não funciona? | Funciona: o **1º e-mail** sai só em texto (com a arte "do 2º toque em diante" e com o e-mail com a marca). No teste, escolha **Todos os 4 toques**: o 1º chega em texto e os outros com a arte. A tela do teste avisa isso. Se a campanha foi criada com o **Visual** em "Só texto (sem visual)", nenhum e-mail leva a arte (só o e-mail com a marca, se estiver ligado) |
@@ -1456,6 +1590,8 @@ permissão, a conta para de enviar na hora.
 | "Já houve uma mensagem para este lead há menos de 20 horas" | Controle de frequência: contate amanhã |
 | "Este número já fez 20 contatos frios hoje" | Proteção contra bloqueio: o resto sai amanhã (ou por outro número). O teto fica em Configurações > Geral |
 | "Este número está com os contatos frios pausados até amanhã" | 3 pessoas pediram para sair hoje: revise o texto e a lista da campanha. Amanhã volta sozinho |
+| A **Memória do lead** está vazia | A IA lê uns 5 minutos depois que o lead escreve, até 40 conversas por dia em cada marca, e só com o SDR Core ligado. Na ficha, clique em **Ler a conversa agora**: se não der, a tela diz por quê. Quem já é parceiro só é lido quando alguém pede |
+| Nada aparece em **Para decidir** (Inteligência) | É normal com poucos envios: ali só entra a diferença que dificilmente é sorte. **O que ainda não dá para saber** mostra quanto falta de cada lado. Para haver o que comparar, use duas opções (de pergunta, tom ou cadência) no mesmo período, em mais de uma campanha |
 | "Aguardando: o toque anterior desta empresa ainda não saiu" | O toque anterior da empresa está parado (atrasado mais de 2 dias ou sem WhatsApp). Envie o anterior na Minha fila ou cancele-o: os próximos voltam a sair sozinhos |
 | "Nenhum cliente para avisar agora" (Renovação) | Ninguém com certificado vencendo nos próximos 30 dias fora de campanha. Importe o relatório de renovação mais recente |
 | "Não achei a coluna Vencimento na planilha" | O arquivo não é o Relatório de renovação. Exporte de novo no sistema da certificadora e importe o .xlsx |

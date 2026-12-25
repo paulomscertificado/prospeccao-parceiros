@@ -272,10 +272,11 @@ def exportar(origem, ar_id: int, destino) -> dict[str, int]:
     configurações e as entradas do Admin Master nela. É o que a AR recebe quando pede os dados ou sai da plataforma
     (LGPD: a AR é a controladora dos dados). Nada da plataforma nem de outra AR vai junto."""
     from .banco import Base
-    from .modelos import ConversaAgente, MensagemAgente, Tenant
+    from .modelos import ConversaAgente, MensagemAgente, NotaAgente, Tenant
 
-    # as conversas com o SDR Core são de quem escreveu (só a pessoa vê); os leads e as campanhas vão nas outras tabelas
-    ficam = {ConversaAgente.__tablename__, MensagemAgente.__tablename__}
+    # as conversas com o SDR Core e as notas às respostas dele são de quem escreveu (as telas nunca dizem de quem foi a
+    # nota); os leads e as campanhas vão nas outras tabelas
+    ficam = {ConversaAgente.__tablename__, MensagemAgente.__tablename__, NotaAgente.__tablename__}
     Base.metadata.create_all(destino)
     contagem = {}
     with origem.connect() as o, destino.begin() as d:

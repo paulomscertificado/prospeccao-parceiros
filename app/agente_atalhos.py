@@ -58,6 +58,17 @@ def contatar_hoje(c: Consultas, _pagina: str) -> str:
                                                                        else "") for i in esperam["lista"][:MOSTRAR]]
         partes.append("**Comece por quem respondeu e espera a equipe:**\n" + "\n".join(linhas)
                       + _resto(esperam["total"], len(linhas), "/oportunidades", "Oportunidades"))
+    retornos, de_novo = d["retornos_combinados_ate_hoje"], d["escreveram_de_novo_e_esperam"]
+    if retornos["total"]:
+        linhas = [f"- {_empresa(i)}: " + ("era para " if i.get("atrasado") else "hoje, ") + i["dia"]
+                  + (f". Ele disse \"{_simples(i['como_ele_falou'])}\"" if i.get("como_ele_falou") else "")
+                  + (f" ({_simples(i['motivo'])})" if i.get("motivo") else "") for i in retornos["lista"][:MOSTRAR]]
+        partes.append("**Retornos combinados, com a mensagem já pronta no Dashboard:**\n" + "\n".join(linhas)
+                      + _resto(retornos["total"], len(linhas), "/", "Dashboard"))
+    if de_novo["total"]:
+        linhas = [f"- {_empresa(i)}: espera há {i['espera_ha']}" for i in de_novo["lista"][:MOSTRAR]]
+        partes.append("**Escreveram de novo e ninguém respondeu:**\n" + "\n".join(linhas)
+                      + _resto(de_novo["total"], len(linhas), "/", "Dashboard"))
     if tarefas["total"]:
         linhas = [f"- {i['quando']}: {_simples(i.get('o_que') or 'tarefa')}" + (f" ({_empresa(i)})" if i.get("empresa") else "")
                   for i in tarefas["lista"][:MOSTRAR]]
@@ -69,7 +80,7 @@ def contatar_hoje(c: Consultas, _pagina: str) -> str:
         partes.append("**Leads seus que estão esfriando:**\n" + "\n".join(linhas)
                       + _resto(esfriando["total"], len(linhas), "/", "Dashboard"))
     if not partes:
-        return "Ninguém espera por você agora: sem resposta nova, tarefa de hoje nem lead esfriando."
+        return "Ninguém espera por você agora: sem resposta nova, retorno combinado, tarefa de hoje nem lead esfriando."
     return "\n\n".join(partes)
 
 
@@ -173,7 +184,7 @@ def vencimentos(c: Consultas, _pagina: str) -> str:
 
 def resumir_lead(c: Consultas, pagina: str) -> str:
     d = c.lead(lead_da_pagina(pagina))
-    lead, op = d["lead"], d.get("ultima_resposta_dele") or {}
+    lead, op, guardado = d["lead"], d.get("ultima_resposta_dele") or {}, d.get("memoria") or {}
     onde = ", ".join(x for x in (lead.get("segmento"), lead.get("cidade")) if x)
     linhas = [f"**{_simples(lead['empresa'])}**" + (f" ({_simples(onde)})" if onde else ""),
               f"- Situação: {lead['situacao']}, nota {lead.get('nota', 0)}" + (f" ({lead['potencial']})" if lead.get("potencial")
@@ -182,11 +193,23 @@ def resumir_lead(c: Consultas, pagina: str) -> str:
         linhas.append(f"- Responsável: {_simples(lead['responsavel'])}")
     if lead.get("pediu_para_sair"):
         linhas.append("- **Pediu para não receber mensagens.** Não mande mais nada.")
+    if guardado:
+        linhas.append(f"- Etapa da conversa: {guardado['etapa_da_conversa']}"
+                      + (f", interesse {guardado['interesse'].lower()}" if guardado.get("interesse") else ""))
+    if guardado.get("resumo"):
+        linhas.append(f"- O que já se sabe: {_simples(guardado['resumo'])}")
+    if guardado.get("o_que_ele_ja_contou"):
+        linhas.append("- Ele já contou: " + "; ".join(f"{nome.lower()}: {_simples(valor)}"
+                                                      for nome, valor in guardado["o_que_ele_ja_contou"].items()))
     if op.get("texto"):
         linhas.append(f"- Última resposta ({op['quando']}): \"{_simples(op['texto'])[:220]}\"")
-    if op.get("objecoes"):
+    if guardado.get("objecoes"):
+        linhas.append("- Objeções: " + "; ".join(f"{o['objecao'].lower()} ({o['situacao']})" for o in guardado["objecoes"]))
+    elif op.get("objecoes"):
         linhas.append(f"- Objeções: {_simples(op['objecoes'])}")
-    if op.get("proximo_passo_sugerido"):
+    if guardado.get("proxima_acao"):
+        linhas.append(f"- Próxima ação: {_simples(guardado['proxima_acao'])}")
+    elif op.get("proximo_passo_sugerido"):
         linhas.append(f"- Próximo passo: {_simples(op['proximo_passo_sugerido'])}")
     if not op:  # não respondeu a campanha nenhuma, mas pode ter conversado com a equipe pelo WhatsApp
         trocadas = [m for chave in ("conversa_no_whatsapp_da_mais_nova_para_a_mais_velha",

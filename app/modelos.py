@@ -662,6 +662,7 @@ class Lead(DaAR, Base):
     motivo_perda: Mapped[str] = mapped_column(String(200), default="")
     observacoes: Mapped[str] = mapped_column(Text, default="")
     qualificacao: Mapped[str] = mapped_column(Text, default="")  # JSON da última qualificação
+    sinais: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON: o que ele fez na conversa (score.SINAIS)
     vendedor_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True, index=True)
     parceiro_id: Mapped[int | None] = mapped_column(ForeignKey("parceiros.id"), nullable=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora, index=True)
@@ -808,6 +809,8 @@ class Campanha(DaAR, Base):
     objetivo: Mapped[str] = mapped_column(String(200), default="Encontrar parceiros")
     tom: Mapped[str] = mapped_column(String(30), default="consultivo")
     cta: Mapped[str] = mapped_column(String(config.CTA_MAXIMO), default="")  # pergunta final (200 até 04/12, 500 até 07/12/2026)
+    # teste A/B (23/12/2026): a pergunta que a outra metade das empresas recebe no lugar da `cta` (sdr.metade_do_teste)
+    cta_b: Mapped[str | None] = mapped_column(String(config.CTA_MAXIMO), nullable=True)
     # gerando → aguardando_aprovacao → ativa → concluida | cancelada | erro
     status: Mapped[str] = mapped_column(String(30), default="ativa", index=True)
     etapa: Mapped[str] = mapped_column(String(200), default="")
@@ -1047,7 +1050,9 @@ class Oportunidade(DaAR, Base):
     interesse: Mapped[str] = mapped_column(String(60), default="")
     proximo_passo: Mapped[str] = mapped_column(String(250), default="")
     status: Mapped[str] = mapped_column(String(20), default="nova", index=True)  # nova, assumida, descartada
-    motivo: Mapped[str] = mapped_column(String(80), default="")  # por que foi descartada (config.MOTIVOS_DESCARTE)
+    motivo: Mapped[str] = mapped_column(String(80), default="")  # da descartada, o porquê (config.MOTIVOS_DESCARTE);
+    # da atendida, no que deu, se alguém anotou (config.RESULTADOS_ATENDIMENTO)
+    motivo_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # até quando vale o que anotaram na atendida
     responsavel_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
     assumida_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora, index=True)
@@ -1114,6 +1119,109 @@ class UsoAgente(DaAR, Base):
     cache_lida: Mapped[int] = mapped_column(Integer, default=0)
     saida: Mapped[int] = mapped_column(Integer, default=0)
     custo: Mapped[int] = mapped_column(Integer, default=0)  # estimativa em milionésimos de dólar (agente_ia.PRECOS)
+
+
+class NotaAgente(DaAR, Base):
+    """O que a pessoa achou de uma resposta do SDR Core (os polegares do balão; pedido da Maria em 23/12/2026, "feedback
+    humano"). Só códigos, sem texto da conversa: a nota fica quando a conversa é apagada e serve para o aprendizado da
+    marca (app/aprendizado.py)."""
+    __tablename__ = "agente_notas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mensagem_id: Mapped[int | None] = mapped_column(ForeignKey("agente_mensagens.id", ondelete="SET NULL"),
+                                                    nullable=True, unique=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), index=True)
+    boa: Mapped[bool] = mapped_column(Boolean, default=True)
+    motivos: Mapped[str] = mapped_column(String(200), default="")  # códigos de agente.MOTIVOS_DA_NOTA: "|longa|contexto|"
+    pedido: Mapped[str] = mapped_column(String(30), default="")  # a opção pronta que gerou a resposta (vazio = pergunta escrita)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora, index=True)
+
+
+class MemoriaLead(DaAR, Base):
+    """O que as conversas com um lead já mostraram (app/memoria.py; pedido da Maria em 23/12/2026, "cada lead deve possuir
+    uma memória comercial persistente"): os fatos que ele contou, as objeções, o resumo e o próximo passo. Uma por lead, da
+    marca dele. Quem escreve é a IA, em segundo plano, depois que a conversa para; a equipe corrige na ficha. Sem telefone,
+    e-mail nem CPF. Sai com o lead, na anonimização e em "Apagar conversa" (LGPD)."""
+    __tablename__ = "memorias_lead"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id", ondelete="CASCADE"), unique=True)
+    resumo: Mapped[str] = mapped_column(Text, default="")
+    assunto: Mapped[str] = mapped_column(String(120), default="")
+    # códigos das listas de memoria.py
+    intencao: Mapped[str] = mapped_column(String(30), default="")
+    sentimento: Mapped[str] = mapped_column(String(20), default="")
+    interesse: Mapped[str] = mapped_column(String(20), default="")
+    urgencia: Mapped[str] = mapped_column(String(20), default="")
+    tom: Mapped[str] = mapped_column(String(20), default="")
+    # JSON [{campo, valor, frase, quando, de, conexao}]: de = lead ou equipe; conexao = o número de WhatsApp, quando a
+    # mensagem só existe na cópia das conversas dele (quem não abre o número não vê o fato)
+    fatos: Mapped[str] = mapped_column(Text, default="")
+    objecoes: Mapped[str] = mapped_column(Text, default="")  # JSON [{tipo, frase, quando, situacao, abordagem, conexao}]
+    produtos: Mapped[str] = mapped_column(Text, default="")  # JSON [nome]
+    acao: Mapped[str] = mapped_column(String(20), default="")  # a próxima ação que a IA sugeriu
+    acao_texto: Mapped[str] = mapped_column(Text, default="")
+    acao_motivo: Mapped[str] = mapped_column(Text, default="")
+    mensagem: Mapped[str] = mapped_column(Text, default="")  # a próxima mensagem para o lead: uma pessoa confere e manda
+    # JSON [{quando, usou}]: a primeira mensagem da equipe depois de cada sugestão era a da IA (com ou sem retoques)?
+    sugestoes: Mapped[str] = mapped_column(Text, default="")
+    # retorno que o lead pediu ("me chama em março"): o dia, a tarefa criada (sem chave: ela pode sair) e o pedido dele
+    # (a hora, o começo da mensagem, que diz se é o mesmo pedido, o prazo como ele falou e o porquê)
+    retorno_em: Mapped[date | None] = mapped_column(Date, nullable=True)
+    retorno_tarefa_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    retorno_pedido_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    retorno_chave: Mapped[str] = mapped_column(String(100), default="")
+    retorno_hora: Mapped[str] = mapped_column(String(5), default="")  # a da tarefa, para saber se alguém mexeu nela
+    retorno_hora_dele: Mapped[str] = mapped_column(String(5), default="")  # a que ele pediu; vazia se não disse
+    retorno_periodo: Mapped[str] = mapped_column(String(80), default="")
+    retorno_motivo: Mapped[str] = mapped_column(Text, default="")
+    # JSON [id]: os números de WhatsApp com mensagens que só existem na cópia das conversas e que a IA leu (quem não abre
+    # um deles não vê o resumo)
+    numeros: Mapped[str] = mapped_column(Text, default="")
+    lida_ate: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # a conversa já lida vai até aqui
+    reler: Mapped[bool] = mapped_column(Boolean, default=False)  # escrevemos depois da leitura e ele não respondeu
+    pedida_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # alguém pediu a leitura agora
+    erros: Mapped[int] = mapped_column(Integer, default=0)  # leituras seguidas sem resposta que preste
+    espera_ate: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=agora)
+
+
+class UsoMemoria(DaAR, Base):
+    """Quantas conversas a IA leu para a memória dos leads em cada dia e quanto custou, por marca: o limite do dia e o
+    gasto do mês da tela do agente saem daqui."""
+    __tablename__ = "memoria_uso"
+    __table_args__ = (UniqueConstraint("tenant_id", "dia", name="uq_memoria_uso_dia"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dia: Mapped[date] = mapped_column(Date, index=True)
+    leituras: Mapped[int] = mapped_column(Integer, default=0)
+    entrada: Mapped[int] = mapped_column(Integer, default=0)  # tokens
+    saida: Mapped[int] = mapped_column(Integer, default=0)
+    custo: Mapped[int] = mapped_column(Integer, default=0)  # estimativa em milionésimos de dólar (agente_ia.PRECOS)
+
+
+class Aprendizado(DaAR, Base):
+    """Um padrão que os resultados de uma marca mostraram (app/aprendizado.py; pedido da Maria em 23/12/2026, "aprendizado
+    não é alteração automática"): só vale para o agente depois que alguém aprova na tela Inteligência. Só contas e códigos:
+    nada do que os leads escreveram. Uma linha por marca (chave "resumo") guarda as contas do dia."""
+    __tablename__ = "aprendizados"
+    __table_args__ = (UniqueConstraint("tenant_id", "chave", name="uq_aprendizado_chave"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chave: Mapped[str] = mapped_column(String(160))  # o que foi comparado: o mesmo padrão não aparece duas vezes
+    tipo: Mapped[str] = mapped_column(String(20), default="")
+    campanha_id: Mapped[int | None] = mapped_column(ForeignKey("campanhas.id", ondelete="SET NULL"), nullable=True)
+    titulo: Mapped[str] = mapped_column(String(200), default="")
+    texto: Mapped[str] = mapped_column(Text, default="")
+    sugestao: Mapped[str] = mapped_column(Text, default="")
+    numeros: Mapped[str] = mapped_column(Text, default="")  # JSON com as contas
+    confianca: Mapped[int] = mapped_column(Integer, default=0)  # em %
+    firme: Mapped[bool] = mapped_column(Boolean, default=False)  # falso = indício: entre tantas comparações, pode ser sorte
+    status: Mapped[str] = mapped_column(String(12), default="novo", index=True)  # novo, aprovado, recusado
+    vale: Mapped[bool] = mapped_column(Boolean, default=True)  # falso = os números mostram o contrário: saiu de uso
+    # veio de uma recomendação do sistema para todas as marcas, e os números desta ainda não confirmaram
+    do_sistema: Mapped[bool] = mapped_column(Boolean, default=False)
+    decidido_por_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    decidido_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime, default=agora)  # a última vez que os números confirmaram
 
 
 class TentativaErrada(Base):

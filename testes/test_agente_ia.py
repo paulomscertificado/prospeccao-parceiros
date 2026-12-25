@@ -9,7 +9,7 @@ import httpx2
 import pytest
 from sqlalchemy import func, select
 
-from app import agente, agente_ferramentas, agente_ia, agente_instrucoes, arquivo_env, config, ia, leads_servico
+from app import agente, agente_ferramentas, agente_ia, agente_instrucoes, arquivo_env, config, ia, leads_servico, memoria
 from app.banco import agora, gravar_config, gravar_config_da_ar, ler_config, sessao
 from app.modelos import (ConversaAgente, ExcecaoPermissao, Lead, LogAuditoria, Mensagem, MensagemAgente, Tarefa, Trava,
                          UsoAgente)
@@ -350,6 +350,58 @@ def test_resposta_cortada_recusada_ou_vazia(marcas, robo):  # noqa: F811
         assert db.execute(select(UsoAgente.perguntas)).scalars().all() == [6]  # foram pagas
 
 
+# ---------------------------------------------------------------- a leitura no formato fixo (a memória dos leads)
+def test_a_leitura_volta_no_formato_pedido_ou_nao_vale(robo):
+    robo.fila = [_resposta('{"resumo": "ok"}', input_tokens=100, output_tokens=20)]
+    uso = agente_ia.Uso()
+    assert agente_ia.ler_em_json("Leia.", "{}", memoria.ESQUEMA, uso) == {"resumo": "ok"}
+    pedido = robo.pedidos[0]
+    assert pedido["output_config"] == {"effort": "low", "format": {"type": "json_schema", "schema": memoria.ESQUEMA}}
+    assert pedido["system"] == "Leia." and pedido["messages"] == [{"role": "user", "content": "{}"}]
+    assert pedido["fallbacks"] == "default" and "tools" not in pedido and "thinking" not in pedido
+    assert (uso.entrada, uso.saida, uso.custo) == (100, 20, 100 * 4 + 20 * 20)
+    # o modelo reserva assumiu no meio: a leitura inteira é a última
+    robo.fila = [_resposta('{"resumo": "o', '{"resumo": "da reserva"}')]
+    assert agente_ia.ler_em_json("Leia.", "{}", memoria.ESQUEMA, agente_ia.Uso()) == {"resumo": "da reserva"}
+    # cortada, recusada ou fora do formato: foi paga, não vale, e não é problema do serviço
+    for resposta in (_resposta('{"resumo": "o', parou="max_tokens"), _resposta('{"resumo": "o', parou="refusal"),
+                     _resposta('{"resumo": "o', parou="schema_enforcement_failed"), _resposta("Aqui está."), _resposta()):
+        robo.fila, uso = [resposta], agente_ia.Uso()
+        with pytest.raises(agente_ia.SemResposta) as erro:
+            agente_ia.ler_em_json("Leia.", "{}", memoria.ESQUEMA, uso)
+        assert not erro.value.motivo and uso.saida == 5
+    robo.fila = [_erro(anthropic.BadRequestError, 400, "Schema is too complex for compilation.")]
+    with pytest.raises(agente_ia.SemResposta) as erro:  # este é: os administradores são avisados
+        agente_ia.ler_em_json("Leia.", "{}", memoria.ESQUEMA, agente_ia.Uso())
+    assert "too complex" in erro.value.motivo
+
+
+def test_o_formato_da_leitura_segue_as_regras_da_ia():
+    """O que ela não aceita vira erro 400 em toda leitura, e só apareceria no ar: campo opcional ou solto num objeto, anyOf
+    junto com outra regra, limite de tamanho. E a lista pode parar no 1º item se ele terminar num texto comprido."""
+    def conferir(regra, onde):
+        if "anyOf" in regra:
+            assert set(regra) == {"anyOf"}, onde
+            for opcao in regra["anyOf"]:
+                conferir(opcao, onde)
+        elif regra["type"] == "object":
+            assert set(regra) == {"type", "properties", "required", "additionalProperties"}, onde
+            assert regra["additionalProperties"] is False and regra["required"] == list(regra["properties"]), onde
+            for nome, dela in regra["properties"].items():
+                conferir(dela, f"{onde}.{nome}")
+        elif regra["type"] == "array":
+            assert set(regra) == {"type", "items"}, onde
+            conferir(regra["items"], f"{onde}[]")
+            if regra["items"]["type"] == "object":
+                ultima = list(regra["items"]["properties"].values())[-1]
+                assert ultima["type"] == "integer" or "enum" in ultima, onde
+        else:
+            assert set(regra) in ({"type"}, {"type", "enum"}) and regra["type"] in ("string", "integer", "null"), onde
+            assert len(set(regra.get("enum", ()))) == len(regra.get("enum", ())), onde
+
+    conferir(memoria.ESQUEMA, "leitura")
+
+
 # ---------------------------------------------------------------- quando a IA falha
 @pytest.mark.parametrize("erro,vezes,texto,motivo", [
     (_erro(anthropic.AuthenticationError, 401), 1, agente_ia.INDISPONIVEL, "chave da IA está errada"),
@@ -536,3 +588,19 @@ def test_o_nome_e_as_instrucoes_da_marca_chegam_a_ia(marcas, robo):  # noqa: F81
     _responde(_logar(marcas.ms_admin))
     da_ms = robo.pedidos[-1]["system"][1]["text"]
     assert "Certinha" not in da_ms and "renovar com antecedência" not in da_ms
+
+
+def test_a_nota_vai_junto_da_pergunta_seguinte(marcas, robo):  # noqa: F811
+    robo.fila = [_resposta("Uma resposta enorme."), _resposta("Mais curta.")]
+    c = _logar(marcas.ms_admin)
+    primeira = _responde(c, "Como respondo?")
+    pagina = c.get("/agente").text
+    c.post(f"/api/agente/mensagens/{primeira['id']}/nota", json={"boa": False, "motivos": ["longa"]},
+           headers={"X-CSRF-Token": csrf_de(pagina), "X-Marca": str(marcas.ms_admin.ar)})
+    _responde(c, "E agora?", conversa=primeira["conversa"])
+    contextos = [json.loads(p["messages"][-1]["content"][0]["text"].split(": ", 1)[1]) for p in robo.pedidos]
+    assert "feedback" not in contextos[0]
+    assert contextos[1]["feedback"] == [{"resposta": "a última", "nota": "não gostou", "motivos": ["Muito longa"]}]
+    outra = _responde(c, "Outra conversa")  # a nota é daquela conversa
+    assert "feedback" not in json.loads(robo.pedidos[-1]["messages"][-1]["content"][0]["text"].split(": ", 1)[1])
+    assert outra["conversa"] != primeira["conversa"]

@@ -8,14 +8,14 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import (autorizacao, cadencias, campanhas, config, ia, leads_servico, marca, mensagens, planilhas, prospeccao,
-                score, sdr, util)
-from ..banco import agora, obter_db
+from .. import (aprendizado, autorizacao, cadencias, campanhas, config, ia, leads_servico, marca, memoria, mensagens,
+                planilhas, prospeccao, score, sdr, util)
+from ..banco import agora, config_da_ar, obter_db
 from ..integracoes import email_smtp, whatsapp_cloud
 from ..leads_servico import filtrar_por_usuario, historico, pode_ver
 from ..modelos import Busca, Cadencia, Campanha, Categoria, Historico, Lead, Mensagem, Tarefa, Template, Usuario
 from ..seguranca import exige, registrar_log, ve_tudo, verificar_csrf
-from ..web import avisar, tela, voltar
+from ..web import avisar, pedaco, tela, voltar
 
 rotas = APIRouter()
 POR_PAGINA = 50
@@ -253,6 +253,17 @@ async def novo(request: Request, usuario: Usuario = Depends(exige("leads.criar")
     return voltar(f"/leads/{lead.id}")
 
 
+def _cartao_da_memoria(db: Session, lead: Lead, usuario: Usuario) -> dict:
+    """O cartão "Memória do lead" (templates/_memoria_ficha.html). Com o módulo do agente desligado, `memoria` é None e a
+    ficha mostra o resumo de antes."""
+    ficha_ = memoria.ficha(db, usuario, lead)
+    marcado = db.get(Tarefa, ficha_["retorno"]["tarefa_id"]) if ficha_ and ficha_["retorno"] else None
+    return {"lead": lead, "memoria": ficha_, "pode_editar": autorizacao.pode(usuario, "leads.editar", lead),
+            "pode_mexer_no_dia": marcado is not None and autorizacao.pode(usuario, "tarefas.editar", marcado),
+            "parecidas": aprendizado.parecidas(db, lead) if autorizacao.pode(usuario, "inteligencia.ver") else None,
+            "handoff": sdr.resumo_handoff(db, lead) if (lead.automacao_pausada or lead.humano_id) else None}
+
+
 def _contexto_lead(db: Session, lead: Lead, usuario: Usuario) -> dict:
     total, potencial, detalhes = score.calcular(db, lead)
     segmento = lead.categoria.codigo if lead.categoria else ""
@@ -268,7 +279,9 @@ def _contexto_lead(db: Session, lead: Lead, usuario: Usuario) -> dict:
     tarefas = db.execute(select(Tarefa).where(Tarefa.lead_id == lead.id).order_by(Tarefa.data, Tarefa.hora)).scalars().all()
     ar = lead.tenant_id or cadencias.marca_da_campanha(db, usuario)
     return {
-        "lead": lead, "detalhes_score": detalhes, "historico": itens, "tarefas": tarefas, "mensagens": prontas,
+        # quem só vê o lead (ex.: o funcionário, no lead de um vendedor) não vê os botões de mexer (`pode_editar`,
+        # revisão de 04/12/2026)
+        **_cartao_da_memoria(db, lead, usuario), "detalhes_score": detalhes, "historico": itens, "tarefas": tarefas, "mensagens": prontas,
         "qualificacao": json.loads(lead.qualificacao) if lead.qualificacao else None,
         "vendedores": _vendedores(db), "bloqueio_whatsapp": mensagens.bloqueio_de_envio(db, lead, "whatsapp"),
         "bloqueio_email": mensagens.bloqueio_de_envio(db, lead, "email"),
@@ -278,10 +291,7 @@ def _contexto_lead(db: Session, lead: Lead, usuario: Usuario) -> dict:
         "perfil": score.perfil_de(lead),
         "categorias": db.execute(select(Categoria).order_by(Categoria.prioridade)).scalars().all(),
         "sdr_msgs": (json.loads(lead.qualificacao).get("sdr") if lead.qualificacao else None),
-        "handoff": sdr.resumo_handoff(db, lead) if (lead.automacao_pausada or lead.humano_id) else None,
         "agora_": agora(), "ve_tudo_": autorizacao.ve_tudo(usuario, "leads.ver"),
-        # quem só vê o lead (ex.: o funcionário, no lead de um vendedor) não vê os botões de mexer (revisão de 04/12/2026)
-        "pode_editar": autorizacao.pode(usuario, "leads.editar", lead),
         "pode_assumir": autorizacao.pode(usuario, "leads.editar", lead, sem_dono=True),  # a regra da rota /assumir
     }
 
@@ -290,6 +300,43 @@ def _contexto_lead(db: Session, lead: Lead, usuario: Usuario) -> dict:
 def ficha(request: Request, lead_id: int, usuario: Usuario = Depends(exige("leads.ver")), db: Session = Depends(obter_db)):
     lead = _lead(db, lead_id, usuario, "leads.ver")
     return tela(request, "lead.html", _contexto_lead(db, lead, usuario))
+
+
+@rotas.get("/leads/{lead_id:int}/memoria")
+def cartao_da_memoria(request: Request, lead_id: int, usuario: Usuario = Depends(exige("leads.ver")),
+                      db: Session = Depends(obter_db)):
+    """Só o cartão: a ficha o busca de novo enquanto a IA lê a conversa (static/app.js)."""
+    contexto = _cartao_da_memoria(db, _lead(db, lead_id, usuario, "leads.ver"), usuario)
+    if contexto["memoria"] is None:
+        raise HTTPException(404)
+    return pedaco(request, "_memoria_ficha.html", contexto)
+
+
+@rotas.post("/leads/{lead_id:int}/memoria/ler", dependencies=[Depends(verificar_csrf)])
+def ler_a_conversa(request: Request, lead_id: int, usuario: Usuario = Depends(exige("leads.editar")),
+                   db: Session = Depends(obter_db)):
+    """"Ler a conversa agora": a leitura roda em segundo plano, e o cartão se atualiza quando ela termina."""
+    lead = _lead(db, lead_id, usuario)
+    motivo = memoria.pedir(db, lead) if memoria.ligada(db, lead.tenant_id) else "A memória está desligada nesta marca."
+    db.commit()
+    if motivo:
+        avisar(request, motivo, "alerta")
+    else:
+        memoria.em_segundo_plano(memoria.rodada)
+    return voltar(f"/leads/{lead_id}#handoff")
+
+
+@rotas.post("/leads/{lead_id:int}/memoria", dependencies=[Depends(verificar_csrf)])
+def corrigir_a_memoria(request: Request, lead_id: int, campo: str = Form(...), valor: str = Form(""),
+                       usuario: Usuario = Depends(exige("leads.editar")), db: Session = Depends(obter_db)):
+    """A equipe corrige, anota ou apaga (vazio) um dado do lead. Vale até ele dizer outra coisa."""
+    lead = _lead(db, lead_id, usuario)
+    if campo not in memoria.FATOS or lead.anonimizado or not memoria.ligada(db, lead.tenant_id):
+        raise HTTPException(404)
+    nome = memoria.corrigir(db, lead, usuario, campo, valor)
+    db.commit()
+    avisar(request, f"{nome}: {'guardado' if valor.strip() else 'apagado'}.")
+    return voltar(f"/leads/{lead_id}#handoff")
 
 
 @rotas.post("/leads/{lead_id:int}", dependencies=[Depends(verificar_csrf)])
@@ -391,12 +438,17 @@ def enriquecer(request: Request, lead_id: int, usuario: Usuario = Depends(exige(
 
 @rotas.post("/leads/{lead_id:int}/contato", dependencies=[Depends(verificar_csrf)])
 def contato(request: Request, lead_id: int, canal: str = Form(...), descricao: str = Form(""),
-            usuario: Usuario = Depends(exige("leads.editar")), db: Session = Depends(obter_db)):
+            voltar_para: str = Form(""), ate: str = Form(""), usuario: Usuario = Depends(exige("leads.editar")),
+            db: Session = Depends(obter_db)):
     lead = _lead(db, lead_id, usuario)
+    do_painel = voltar_para == "/#hoje"  # "Já respondi", no quadro do Dashboard
+    if aviso := memoria.escreveu_depois(db, lead, ate):  # a resposta era para a mensagem que a tela mostrava
+        avisar(request, aviso, "alerta")
+        return voltar(voltar_para if do_painel else f"/leads/{lead_id}")
     leads_servico.registrar_contato(db, lead, canal, descricao or f"Contato por {config.CANAIS.get(canal, canal)}.", usuario)
     db.commit()
     avisar(request, "Contato registrado.")
-    return voltar(f"/leads/{lead_id}")
+    return voltar(voltar_para if do_painel else f"/leads/{lead_id}")
 
 
 @rotas.post("/leads/{lead_id:int}/resposta", dependencies=[Depends(verificar_csrf)])
@@ -470,6 +522,8 @@ def opt_out(request: Request, lead_id: int, desfazer: str = Form(""), usuario: U
     if desfazer and autorizacao.pode(usuario, "leads.liberar_contato"):
         lead.opt_out, lead.opt_out_em = False, None
         historico(db, lead.id, "lgpd", "Opt-out desfeito (o contato autorizou novamente).", usuario)
+        with config_da_ar(db, lead.tenant_id):
+            score.atualizar(db, lead)
         avisar(request, "Opt-out desfeito.")
     else:
         leads_servico.registrar_opt_out(db, lead, usuario, "registrado pelo vendedor")

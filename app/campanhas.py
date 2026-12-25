@@ -348,7 +348,7 @@ def etapa_gerar(campanha_id: int, _usuario_id, estado: dict, prazo: float) -> bo
     if fase == "mensagens":
         with sessao() as db:
             camp = db.get(Campanha, campanha_id)
-            cta, tom, usuario_id = camp.cta, camp.tom, camp.usuario_id
+            cta, cta_b, tom, usuario_id = camp.cta, camp.cta_b, camp.tom, camp.usuario_id
             cad = db.get(Cadencia, camp.cadencia_id) if camp.cadencia_id else cadencia_sdr(db)
             # a pergunta final escolhida fecha o 1º toque da cadência, seja ele qual for (04/12/2026)
             primeiro = cadencias.angulo_do_primeiro_toque(cad)
@@ -358,9 +358,11 @@ def etapa_gerar(campanha_id: int, _usuario_id, estado: dict, prazo: float) -> bo
             _anotar(campanha_id, f"Montando os toques de {len(escolhidos)} empresas com os textos prontos...")
         else:
             _anotar(campanha_id, f"Escrevendo mensagens únicas para {len(escolhidos)} empresas...")
+            com_a_outra = sdr.metade_do_teste(campanha_id, escolhidos) if cta_b else set()  # teste A/B
             with ThreadPoolExecutor(max_workers=4) as grupo:
                 for lote, _ in trabalhos.em_lotes(escolhidos, len(textos), 4, prazo):
-                    for lead_id, msgs in grupo.map(lambda i: _mensagens(i, usuario_id, cta, tom, primeiro), lote):
+                    for lead_id, msgs in grupo.map(lambda i: _mensagens(
+                            i, usuario_id, cta_b if i in com_a_outra else cta, tom, primeiro), lote):
                         textos[str(lead_id)] = msgs
                     _anotar(campanha_id, f"Escrevendo mensagens: {len(textos)} de {len(escolhidos)}...")
             if len(textos) < len(escolhidos):

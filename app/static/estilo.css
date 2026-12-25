@@ -224,7 +224,7 @@ form.inline { display: inline; }
 /* ---------- Formulários ---------- */
 label { display: block; font-size: .8rem; font-weight: 600; color: #344054; margin-bottom: 4px; }
 input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=time],
-input[type=url], input[type=search], select, textarea {
+input[type=url], input[type=search], input[type=tel], select, textarea {
   width: 100%; padding: 8px 10px; border: 1px solid #cfd6df; border-radius: 8px; font: inherit; background: #fff; color: var(--texto); }
 textarea { min-height: 90px; resize: vertical; }
 input:focus, select:focus, textarea:focus { outline: 2px solid #9cc1e6; border-color: var(--azul); }
@@ -244,6 +244,24 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #9cc1e6; border-c
 .aviso-erro { background: var(--erro-claro); color: var(--erro); border-color: #f4c7c1; }
 .aviso-alerta { background: var(--alerta-claro); color: #8a5a10; border-color: #f5dfa8; }
 .aviso-info { background: var(--azul-claro); color: var(--azul); border-color: #c9dbee; }
+/* O que os resultados da marca mostram (_aprendizados.html, tela Inteligência) e o teste A/B (campanha.html): 23/12/2026 */
+.aprendizado { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; border: 1px solid var(--borda); border-left: 4px solid var(--azul); border-radius: 10px;
+  padding: 10px 14px; margin: 8px 0; }
+.aprendizado.em-uso { border-left-color: var(--verde); }
+.aprendizado.recusado { border-left-color: var(--borda); }
+.aprendizado.indicio { border-left-style: dashed; }
+.aprendizado-medida { color: var(--suave); }
+.aprendizado-alerta { color: #8a5a10; }
+.aprendizado details > summary { cursor: pointer; color: var(--azul); }
+.aprendizado-topo { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.aprendizado-decidir { align-items: center; margin-top: 4px; }
+.aprendizado-mais { margin: 12px 0; }
+.aprendizado-mais > summary { cursor: pointer; font-weight: 600; }
+.teste-ab { display: grid; gap: 8px; margin: 0 0 10px; }
+.teste-ab .lado { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; border: 1px solid var(--borda); border-radius: 10px;
+  padding: 8px 12px; overflow-wrap: anywhere; }
+.teste-ab .lado.melhor { border-color: var(--verde); background: var(--verde-claro); }
+.teste-ab p { margin: 0; }
 /* Avisos de uma ação (salvar, testar, enviar...): presos no alto da tela, para aparecerem mesmo quando a página pula
    para um quadro mais embaixo (#âncora); o × fecha e os de sucesso somem sozinhos (app.js). Pedido da Maria em
    19/11/2026: o erro do teste da API oficial ficava fora da vista. */
@@ -598,3 +616,34 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--foco); bord
   .capacidade > summary { flex-wrap: wrap; }
   .capacidade-canais { grid-template-columns: 1fr; }
 }
+
+/* Memória do lead (templates/_memoria.html e _memoria_ficha.html): ficha, Oportunidades e Conversas */
+.mem-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.mem-topo h2 { margin: 0; }
+.mem-selos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mem-selos .selo, .mem-faixa .selo { white-space: normal; overflow-wrap: anywhere; }
+.mem-acao { border-left: 3px solid var(--cta); background: var(--cta-claro); border-radius: 0 10px 10px 0; padding: 10px 14px;
+  margin: 10px 0 14px; font-size: .9rem; }
+.mem-acao .mensagem { background: #fff; }
+.mem-grande { font-size: .84rem; }
+.mem-retorno { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; }
+.mem-adiar { display: inline-block; }
+.mem-adiar form { display: flex; gap: 6px; margin-top: 6px; }
+.mem-adiar input { width: auto; }
+.mem-fatos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.mem-fatos li { background: #f7f9fc; border: 1px solid var(--borda); border-radius: 8px; padding: 3px 8px; }
+.mem-x { border: 0; background: none; color: var(--suave); cursor: pointer; font-size: 1rem; line-height: 1; padding: 2px 4px; }
+.mem-x:hover, .mem-x:focus-visible { color: var(--erro); }
+.mem-pe { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 14px; }
+.mem-pe details[open] { flex-basis: 100%; }
+.mem summary.btn, .mem-adiar summary.btn { list-style: none; }
+.mem summary.btn::-webkit-details-marker, .mem-adiar summary.btn::-webkit-details-marker { display: none; }
+.mem select[name=campo] { width: auto; }
+.mem input[name=valor] { width: auto; flex: 1; min-width: 180px; }
+.mem-faixa { border-bottom: 1px solid var(--borda); background: var(--cta-claro); padding: 8px 14px; font-size: .86rem; }
+.mem-faixa summary { cursor: pointer; }
+.mem-faixa .mem-mais { color: var(--azul); text-decoration: underline; white-space: nowrap; }
+.mem-faixa[open] .mem-mais { display: none; }
+.mem-faixa-corpo { max-height: 30vh; overflow: auto; margin-top: 8px; }
+.mem-faixa-corpo p { margin: 4px 0; }
+.mem-usar { border-bottom: 1px solid var(--borda); padding: 8px 14px; font-size: .86rem; background: #fff; }

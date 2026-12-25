@@ -10,8 +10,8 @@
 |---|---|---|
 | Lead Discovery | `app/base_receita.py`, `app/prospeccao.py` | Base local da Receita com as empresas ativas das categorias (CNAE + palavras no nome); OSM e Google Places opcionais |
 | Lead Enrichment | `app/pesquisa.py` | Lê até 6 páginas públicas do site, BrasilAPI (sócios), sinais por regras e **perfil do parceiro** (IA só com o texto lido) |
-| Lead Scoring | `app/score.py` | 12 critérios configuráveis, score 0–100+, potencial e **fit** (Muito alto … Sem fit) |
-| AI SDR | `app/sdr.py` | Canal, mensagens únicas (4 ângulos), classificação de respostas (15 classes), handoff, notificações |
+| Lead Scoring | `app/score.py` | 13 critérios configuráveis, score 0–100+, potencial e **fit** (Muito alto … Sem fit); um deles é o comportamento na conversa |
+| AI SDR | `app/sdr.py` | Canal, mensagens únicas (4 ângulos), classificação de respostas (17 classes), handoff, notificações |
 | Campaign Manager | `app/campanhas.py` | Pedido em texto → campanha → **aprovação** → fila; fim de cadência ("Sem resposta") |
 | Email | `app/integracoes/email_smtp.py`, `email_imap.py` | Envio pela fila (com limites) e leitura das respostas (IMAP) |
 | WhatsApp conectado | `app/integracoes/whatsapp_leads.py` + `sdr.enviar_whatsapp_conectado` / `sincronizar_whatsapp_conectado` | Usa o número conectado no sistema WhatsApp Leads (fila com pausas, horário e limite; respostas e opt-out voltam sozinhos) |
@@ -19,7 +19,9 @@
 | CRM | `app/config.py` (status), pipeline | Novo → Pesquisando → Abordagem criada → Contatado → Aguardando resposta → Respondeu → Interessado → Humano assumiu → Reunião → Negociação → Parceiro → Parceiro ativo / Perdido |
 | Calendar | `app/agenda_horarios.py` | Horários livres = expediente do responsável − reuniões marcadas − feriados dele (nunca inventa horário) |
 | Human Handoff | `Oportunidade`, `/oportunidades` | Tela "Oportunidades" (Novas, Atendidas, Descartadas, Todas as respostas), a equipe toda vê; botão **Marcar como atendido**, avisos |
-| Analytics | `app/metricas.py` (`inteligencia`) | Painel "Inteligência de Prospecção", ranking de segmentos, sugestões |
+| Memória dos leads | `app/memoria.py` | A IA do SDR Core lê a conversa de cada lead e guarda o que ele contou, as objeções, o retorno pedido e a próxima ação ("Memória dos leads", abaixo) |
+| Analytics | `app/metricas.py` (`inteligencia`) | Painel "Inteligência de Prospecção", ranking de segmentos |
+| Aprendizado | `app/aprendizado.py`, `app/aprendizado_contas.py` | O que os resultados de cada marca mostram, com a confiança; só vale depois de aprovado ("O que a marca aprende", abaixo) |
 | Knowledge Base | tabela `base_conhecimento`, `/conhecimento` | O que a SDR pode responder sozinha (cada marca, a dela) |
 | Partner Management | módulo Parceiros (já existente) | Parceiros, vendas, comissão, vencimentos |
 | Rotinas | `app/rotinas.py` | Fila (1 min), respostas por e-mail (5 min), vencimentos e fim de cadência (1 h) |
@@ -47,9 +49,9 @@ não canceladas; `_buscar_candidatos` busca mais fundo na base, até `MAXIMO_BUS
 Fila: e-mail automático (limites) · WhatsApp automático só p/ quem já conversou (resto com 1 clique) · LinkedIn com 1 clique
         │
         ▼
-Resposta (webhook WhatsApp · IMAP · registro manual) ──► IA classifica (15 classes)
+Resposta (webhook WhatsApp · IMAP · registro manual) ──► IA classifica (17 classes)
         ├─ Interesse ──► PARA a automação ──► 🔥 OPORTUNIDADE ──► aviso ao responsável ──► humano assume
-        ├─ Objeção / já tem parceiro / não é o responsável ──► oportunidade "morna" para o humano decidir
+        ├─ Objeção / já tem parceiro / não é o responsável / me chama depois ──► oportunidade "morna" para o humano decidir
         ├─ Sem interesse ──► Perdido (Sem interesse)
         └─ Opt-out ──► bloqueio permanente
 Sem resposta após o último toque + N dias (o prazo da marca) ──► Perdido (Sem resposta). Não insiste.
@@ -149,6 +151,8 @@ escreve as campanhas e lê as respostas: este só conversa com a equipe, só lê
 | Opções prontas, por regras, sem IA | `app/agente_atalhos.py` |
 | O que a IA sabe: regras globais, a marca, o contexto | `app/agente_instrucoes.py` |
 | A conversa com a Anthropic: consultas, tempo, custo, erros | `app/agente_ia.py` |
+| A memória de cada lead ("Memória dos leads", abaixo) | `app/memoria.py` |
+| O que os resultados da marca ensinaram ("O que a marca aprende", abaixo) | `app/aprendizado.py`, `app/aprendizado_contas.py` |
 | Tela `/agente` e endereços do balão | `app/rotas/agente.py`, `templates/_agente.html`, `static/agente.js` |
 
 **Separação das marcas** (da especificação: validar no servidor, "não confiar somente no prompt"):
@@ -186,7 +190,14 @@ dos próximos 7 dias, e abre só os que mostra.
 **Custo:** modelo `claude-opus-5-6` com esforço baixo (`AGENTE_MODELO` troca). As instruções e as ferramentas são iguais
 para todos e ficam no cache da IA: não ponha nelas data, nome nem nada que mude a cada pergunta. O gasto de cada pessoa
 por dia fica em `agente_uso`, também quando a pergunta termina em erro; o preço de tabela está em `agente_ia.PRECOS`.
-Limites: `agente_limite_mes` (300 por marca) e `agente_limite_dia` (30 por pessoa), só do Admin Master.
+Limites, só do Admin Master: `agente_limite_mes` (300 perguntas por marca), `agente_limite_dia` (30 por pessoa) e
+`agente_limite_memoria` (40 conversas lidas por dia e por marca). O gasto do mês na tela soma as perguntas e as leituras.
+
+**Notas da equipe** (24/12/2026): 👍 ou 👎 embaixo de cada resposta, com o motivo (`agente.MOTIVOS_DA_NOTA`), em
+`agente_notas`. Vão com a próxima pergunta da mesma conversa (`feedback`, no contexto) e entram nas contas da marca: o
+mesmo motivo muitas vezes vira uma sugestão na Inteligência (`aprendizado_contas.DAS_NOTAS`). "Resposta incorreta" não: ela não
+diz o que está errado, e por isso o balão e a tela do agente mandam escrever o certo na Base de conhecimento, que ele lê (as
+`PERGUNTAS_DA_BASE`, 40, mais novas). Só códigos, sem texto; a tela nunca diz de quem foi a nota.
 
 **Chave:** `AGENTE_API_KEY` liga a IA só para ele; vazia, vale a `ANTHROPIC_API_KEY` (`docs/configuracao.md`). Sem
 nenhuma, ficam as opções prontas. O servidor roda duas cópias do sistema: a chave salva vale na hora para quem
@@ -197,6 +208,178 @@ pergunta e em até 30 s nas telas. Falha do serviço (chave, crédito, queda) 3 
 `.claude/agents/sdr-core.md`. Testes: `testes/test_agente.py`, `testes/test_agente_vagas.py` e `testes/test_agente_ia.py`
 (com uma IA de mentira: nenhum teste chama a de verdade).
 
+## Memória dos leads (24/12/2026)
+
+Pedido de `<responsável>` ("cada lead deve possuir uma memória comercial persistente"). `app/memoria.py`, tabela
+`memorias_lead` (uma linha por lead, da marca dele). Existe nas marcas com o módulo do agente ligado.
+
+**Quando a IA lê.** O relógio chama `do_relogio` a cada 2 minutos, e a leitura roda numa thread (`rodada`, uma cópia do
+sistema por vez). Entra a conversa em que o lead escreveu e que parou há `PAUSA` (5 min), no máximo `POR_MARCA` (2) por
+rodada; o mesmo lead só volta depois de `DESCANSO` (2 h); as paradas há mais de `RECENTE` (2 dias) usam no máximo metade do
+limite do dia. "Ler a conversa agora", na ficha, passa na frente. A conversa em que ficamos sem resposta volta uma vez para a
+IA depois de `DIAS_ATE_COBRAR` (3 dias): ela lê o que a equipe escreveu e sugere como retomar (`cuidar`; é uma leitura paga
+como as outras).
+
+Se a IA cai, ninguém tenta por `MINUTOS_SEM_IA` (30), e o pedido de "Ler a conversa agora" continua valendo. A conversa que
+ela não conseguiu ler espera 1, 6 e 24 h e, na 4ª vez, só volta com mensagem nova. A que a API recusou sem ler
+(`agente_ia.PEDIDO_RECUSADO`) espera o mesmo e depois volta 1 vez por dia; nenhuma das duas segura as outras. Falha repetida
+avisa os administradores (`memoria_ia`, em `alertas.py`).
+
+**O que ela recebe** (`_pedido`): as últimas 60 mensagens (`conversa`: os envios e as respostas do sistema, a cópia do
+WhatsApp, onde está o que a equipe escreveu no celular, e o número oficial, sem repetir a mesma), o cadastro sem contatos, a
+campanha, os certificados, a memória de antes, o que a equipe corrigiu, as últimas anotações dela na ficha (`_anotacoes`, sem
+as que têm senha) e o que a marca aprovou sobre responder. Ficam de fora senha, PIN, PUK, a resposta que a equipe descartou
+como robô (`_do_robo_descartado`) e a frase automática que se repete igual na conversa (`sdr.so_robo`). Na primeira vez ela
+entra, porque uma pessoa também escreve "Agradecemos o contato! Pode mandar a proposta" ou uma lista por números, e quem lê
+(`INSTRUCOES`) não tira nada da automação. Se dois leads da marca têm o mesmo telefone, a cópia do WhatsApp não entra: não dá
+para saber de quem é a conversa.
+
+**O que o código confere** (`_guardar`): fato, objeção e retorno só entram com a frase que o lead escreveu (`_achar_frase`);
+fora das listas (`FATOS`, `OBJECOES`, `ACOES`...), não entra. O que a equipe corrige vale até o lead dizer outra coisa numa
+mensagem mais nova.
+
+**O que é conta, e não IA:** a etapa da conversa (`etapa`), a próxima ação que aparece (`proxima_acao`) e o resultado. Nada
+disso muda a situação do lead: a ficha só oferece "Mudar status para…".
+
+**Quem vê** é decidido só em `memoria.visoes`: se parte da conversa passou só por um número que a pessoa não abre, ela não vê
+o resumo nem o que saiu dali. Tela nova que mostre a memória passa por ali (`visao`, `ficha`, `para_a_ia`).
+
+**O retorno que o lead pediu** ("me chama em março"): `_marcar_retorno` cria uma `Tarefa` `followup` com `angulo="retorno"`,
+para quem cuida do lead, no dia (ou no próximo dia útil), com a mensagem pronta. Nada envia sozinho. Não marca se a equipe já
+tem algo com ele nesses dias (até `JUNTO_DO_DIA`, 3) ou encerrou a conversa depois do pedido (`_encerraram`; se ela desfizer, a
+IA lê de novo e marca). O "me liga às 15h" lido depois das 15h ainda é marcado, para hoje, se ninguém falou com ele na hora.
+Enquanto está marcado, a reserva e a retenção da LGPD esperam.
+- **Cai** quando ele recusa, pede para sair ou vira parceiro (`cancelar_retorno`), volta ao assunto antes do dia
+  (`_voltou_ao_assunto`), pede outra data, ou quando a equipe descarta a resposta dele com um motivo que encerra a conversa
+  (`descartaram`; "resposta de robô" só derruba o que o robô criou, e devolve o dia que a mensagem dele tinha derrubado) ou
+  anota "Não quis" nela (`sdr.anotar_resultado`; o dia que ele pediu mais de 3 dias depois de ser atendido é de outra conversa,
+  e fica). Desfazer o descarte ou mudar o resultado devolve o dia (`desfizeram`), a não ser que ele já tenha pedido outro ou
+  voltado ao assunto. O dia que já passou só volta nos primeiros 7 dias (`DIAS_DO_ENGANO`): semanas depois, a conversa é outra.
+  Tarefa em que alguém mexeu no dia ou na hora não é trocada.
+- **Fecha sozinho** quando a equipe fala com ele no dia ou depois (`cuidar`, de hora em hora). Se ele disse a hora, vale a
+  conversa até 60 minutos antes dela (`ADIANTADO`); se pediu já dentro desses 60 minutos, só a partir da hora: o "combinado!"
+  de logo depois não é a ligação (`_ja_e_o_retorno`).
+- **Muda de mãos** com o lead: `quem_cuida` é quem o assumiu, quem atendeu a última resposta, o vendedor, o dono da campanha
+  ou um chefe da marca, o primeiro que abre a ficha dele e é da marca (o Admin Master que assumiu o lead não é).
+
+**"No que deu?" e quem espera resposta:** o resultado anotado vale para a conversa até onde a equipe respondeu
+(`Oportunidade.motivo_em`), com a última palavra dele logo depois ("ok, vou ver", até `CONVERSA_NOVA`, 3 dias). O que ele
+escreveu além disso continua esperando alguém. No "Não quis", a última palavra dele só entra se estava na tela de quem anotou (a
+tela pergunta antes). O cartão de um atendimento antigo não mexe na conversa do mais novo. "Marcar como atendido", "Descartar" e
+"Já respondi" mandam até que mensagem a tela mostrava (`ate`): se ele escreveu depois e ninguém respondeu, a tela mostra a nova
+e nada muda (`escreveu_depois`).
+
+**A nota do lead:** a leitura guarda em `leads.sinais` o que ele fez na conversa (`score.SINAIS`), e o critério "Comportamento
+na conversa" (peso 25, de -100% a 100%) refaz a nota sem mexer em `atualizado_em`. Quem já tinha respondido teve a nota
+refeita uma vez, na publicação (`score.incluir_a_conversa_uma_vez`). O "No que deu?" também refaz (`refazer_nota`): quem fechou
+sobe; "Não quis" desce, até ele voltar a falar. Abrir o e-mail não entra: o sistema não mede isso.
+
+**Custo:** `memoria_uso`, por marca e dia; cerca de US$ 0,04 por conversa. Testes: `testes/test_memoria*.py` e
+`testes/test_conversas_rascunho.py` (com uma IA de mentira).
+
+## O que a marca aprende (24/12/2026)
+
+Pedido de `<responsável>` ("aprendizado não é alteração automática", "não confundir correlação com certeza"). As contas são
+de `app/aprendizado_contas.py`, sem IA; guardar, mostrar, decidir e usar são de `app/aprendizado.py`. Tabela `aprendizados`:
+uma linha por padrão (`chave` = tipo, escopo e opção) e uma com as contas do dia (`resumo`).
+
+**O ciclo:** uma vez por dia (`cuidar`; a marca que falhou tenta de novo de hora em hora), as contas comparam o que saiu com
+o que voltou em 180 dias. O padrão aparece na Inteligência com a confiança; alguém com `inteligencia.aprovar` aprova ou
+recusa; o aprovado passa a valer e continua sendo medido.
+
+**Depois de aprovado:** o que os números desmentem sai de uso (`vale`), a não ser que alguém clique em "Usar mesmo assim"
+(`mesmo_assim`: daí em diante, só sai se uma pessoa tirar). A diferença que só sumiu continua em uso, e o cartão avisa
+(`_ressalva`, a mesma frase no cartão, na Nova campanha e no que o agente lê). Aprovar outra opção da mesma comparação
+(`_comparacao`) troca a que valia: a pergunta final é uma escolha só, e o horário também (a hora e a metade do dia).
+
+**O recusado** não volta a pedir decisão pelos mesmos números. Só a pergunta final volta, se um teste A/B terminado depois da
+decisão mostrar outra vez (`_uma_de_cada_pergunta`). As decisões e a conta do dia da mesma marca esperam uma pela outra
+(`_uma_por_vez`, que trava a linha da marca no PostgreSQL).
+
+**"Desde a aprovação"** (`_medir_os_aprovados`) compara o aprovado com as outras opções no mesmo período, com o mínimo da
+comparação de cada lado (30 empresas; 8 conversas numa objeção, 15 respostas num toque); só daí sai "confirmam" ou "não
+confirmam". Se a marca parou de usar as outras, a tela mostra o que ela tinha antes, sem veredito: de um mês para o outro muda
+muito mais do que a escolha. O aprovado só sai de uso se os 180 dias mostrarem o contrário ou se ele perder desde a aprovação e
+já não se destacar no total (`aprendizado._contra`).
+
+**O que conta como resultado** (`_o_que_voltou`, `_boa`): cada empresa conta uma vez, pela primeira campanha de cada tipo,
+depois de 7 dias para responder. Resposta boa é de gente e não foi recusa; "já temos parceiro" é uma objeção, e a conversa
+pode seguir (nas contas, `recusa_ou_sai(texto, False)`). Não entram a resposta de robô (nem a que uma pessoa descartou com
+esse motivo) e o e-mail para um endereço que não existe; o descarte por "Fora do perfil" ou "contato errado"
+(`NEUTROS_DO_DESCARTE`) não é resposta boa nem recusa. Interesse, qualificação e fechamento saem do que a equipe fez, do que
+a IA entendeu da conversa e do que foi anotado em "No que deu?" (`Oportunidade.motivo`, `config.RESULTADOS_ATENDIMENTO`), 30
+dias depois do 1º contato. Nas conversas (objeção, resposta da equipe, mensagem da IA), o cartão diz quantos leads de cada
+lado foram qualificados e fecharam (`_no_que_deram`; contam também o "Combinou retorno" e o lead que a equipe levou adiante no
+funil); quem decide a confiança continua sendo a resposta. Quem comprou continua como venda, mesmo que recuse outra oferta
+depois. A resposta é creditada ao último toque no canal em que ela veio. Nas respostas à equipe, "não, obrigado" só é recusa se
+ela ofereceu alguma coisa: quando a última pergunta dela foi "precisa de mais alguma coisa?" (`de_cortesia`; o "tudo bem?" ou
+"qualquer coisa me chama, tá?" que vem depois não conta) é despedida, e "não preciso, só o e-CNPJ" é escolha; "não precisamos
+desse serviço" é recusa (`_recusou`). Contar despedida como recusa fazia parecer que perguntar atrapalha.
+
+**Cuidados de cada comparação:**
+- **o canal do 1º contato** vale pelo plano (`Caso.planejados`: quem responde logo por um nem chega a receber pelo outro). A
+  campanha em que um dos canais não saiu para quase todas (o WhatsApp que espera o clique de alguém) fica fora dessa comparação
+  (`Caso.sem_canal`). Nas cadências da equipe, que não têm ângulo, são um contato só os toques do mesmo dia (`_mesmo_toque`);
+- **os mesmos canais** (`Ponto.canais`, `_comparaveis`): entre campanhas diferentes, só entram na conta as empresas que
+  receberam o 1º contato por canais que os dois lados usaram (só WhatsApp, só e-mail ou os dois), com o mínimo de empresas e de
+  campanhas de cada lado em cada um, e a opção precisa ganhar também dentro de cada um. Quem recebe os dois tem mais um jeito de
+  responder, e isso não é mérito do tom nem da cadência: quem diz isso é a comparação do canal. O cartão mostra só as empresas
+  que entraram e avisa quando outras ficaram de fora. A opção que saiu por outros canais não entra, e as outras se comparam sem
+  ela. Se não sobra o que comparar, "O que ainda não dá para saber" diz isso, e o aprovado continua como estava;
+- **o que é da campanha inteira** (tom, pergunta final, cadência, intervalo) só é comparado entre as empresas abordadas pelo
+  canal que mais traz resposta. No tom, na pergunta e no intervalo, vale a resposta por qualquer canal do 1º contato: a que vem
+  pelo canal que só entra no 2º toque é mérito da cadência, que conta todas (`_no_canal`). No ensaio de 24/12/2026, um tom das
+  campanhas que saem só por e-mail parecia oito vezes pior, e quase toda a diferença era do canal e da época;
+- **épocas diferentes:** se a maior parte de um lado saiu depois da maior parte do outro (`_epocas`, `OUTRA_EPOCA`), o cartão diz
+  isso e não passa de indício: a diferença pode ser do período;
+- **o intervalo até o 2º contato** é o que saiu (a cadência pode ter mudado depois), sem contar como espera maior o fim de
+  semana e o feriado (`_esperas`), e só entre quem ainda não tinha respondido, contado em dias úteis: na campanha da sexta, quem
+  lê no trabalho só responde na segunda;
+- **a objeção**, só depois de 7 dias; **a mensagem que a IA sugeriu** contra a que a pessoa escreveu (`_no_lugar_da_ia`), por
+  `MemoriaLead.sugestoes`, que guarda só a hora e qual das duas foi;
+- **quem só usou uma opção** (`experimentar`, em `_comparar`): sem outra para comparar, a pergunta final, o tom e a cadência das
+  campanhas de parceria entram no alto de "O que ainda não dá para saber" com a sugestão de experimentar outra. Quem já começou
+  a usar outra, mesmo que há poucos dias, não recebe a sugestão.
+
+**A confiança** (`_comparar`, `_chance`, `_firmes`) é a chance de a diferença não ser sorte, já com quatro descontos: a
+campanha (a hora boa pode ser só a campanha boa), quantos lados e quantas comparações foram feitos no dia, e a conta refeita
+todo dia (`REVISOES`). Precisa de 30 empresas de cada lado, de 2 campanhas ou mais (menos no A/B e nas conversas), e 5
+respostas boas no melhor (nas objeções, 8 conversas; no toque que mais faz recusar, 15 respostas; no que quase não traz nada,
+60 empresas). Quando cada campanha tem um lado só, só é firme com 3 campanhas de cada lado. Com `FIRME` (90%) ou mais, vai
+para "Para decidir"; de 50% a 89% é indício.
+
+**Quanto ela erra** (simulado em 24 e 25/12/2026: seis meses de envios de mentira, contas todo dia):
+- sem nenhuma diferença de verdade, 7% das marcas viram algum engano como firme (4 em 60); num dia qualquer, 0,4%;
+- teste A/B com duas perguntas iguais: 4% a 10% terminam dizendo que uma ganhou, conforme o tamanho;
+- o que ela enxerga: um A/B de 5% contra 15% de resposta, com 100 empresas de cada lado, fica firme em 77% das vezes. O que
+  muda de campanha para campanha (tom, cadência, segmento) é mais difícil: com o dobro de resposta, só ficou firme em 19 de 40
+  marcas em seis meses, quando o e-mail quase não traz resposta (11 de 40, quando traz tanto quanto o WhatsApp). Nas outras,
+  ficou em Indícios ou nem apareceu;
+- aprovado e pior de verdade: saiu de uso sozinho em todas as vezes. Aprovado sem diferença nenhuma: saiu em 6 de cada 10 (em
+  4, se a marca só usou o aprovado).
+
+Mudou uma conta? Simule de novo antes de publicar.
+
+**Quatro níveis** (vale o mais específico): o lead (`memoria`); a campanha (`da_campanha`: "O que esta campanha já mostrou",
+na página dela, por horário, segmento e, com "Variar", por pergunta final; nunca vira regra); a marca (o aprovado); e o
+sistema (`recomendacoes`: `docs/white-label.md`, "O que cada marca aprende").
+
+**Onde o aprovado vale:** no SDR Core (`para_a_ia`, os 12 mais novos), nas conversas (`para_as_conversas`: Oportunidades e a
+mensagem que a IA sugere) e na tela de cada campanha (`para_a_campanha`, `_aprendeu.html`): Empresas novas e Renovação só têm
+o lembrete do topo; a Nova campanha tem também o selo nas opções e a pergunta final aprovada já marcada. Usar ou não a
+mensagem que a IA sugere (`DA_MENSAGEM_DA_IA`) é só para a equipe: a IA não lê. Não muda sozinho texto de campanha, cadência
+nem horário, e não entra no pedido da IA das campanhas.
+
+**Teste A/B da pergunta final** (`Campanha.cta_b`, `sdr.metade_do_teste`): duas perguntas, sorteadas por empresa. Não vale com
+"Automática", "Variar" nem com os textos prontos. É a única comparação que mostra a causa. O resultado só sai depois que todas
+receberam o 1º contato e tiveram 7 dias (`_do_teste`): olhando todo dia, uma das duas sempre parece melhor. A pergunta final é
+uma escolha só, venha de um teste ou das campanhas (`aprendizado.PERGUNTA`): a que ganhou um teste é conferida depois no conjunto
+das campanhas (`como_se_mede`).
+
+Comparação nova: uma função em `BLOCOS`, o texto em `sugerir` e, se puder ser recomendada a todas, a frase em `geral` (nada do
+que a marca escreveu pode sair por ali). A regra que o agente segue está em "Aprendizado", nas `INSTRUCOES` e no
+`.claude/agents/sdr-core.md`: mude nas duas. Testes: `testes/test_aprendizado*.py`.
+
 ## 6. Segurança
 
 Perfis e permissões (aprovação de campanha só administrador/gestor), CSRF, sessão com expiração, senhas com
@@ -206,9 +389,9 @@ chaves só no `.env`, automação para imediatamente em "Assumir lead".
 ## 7. Conformidade
 
 - **WhatsApp:** a política do WhatsApp Business exige opt-in para mensagens iniciadas pela empresa pela API.
-  Por isso o primeiro contato por WhatsApp com quem não autorizou é **assistido** (a SDR prepara, a pessoa
-  envia com um clique). A API oficial é usada para templates aprovados (contatos com opt-in) e para responder
-  dentro da janela de 24 h aberta pela mensagem do lead.
+  Por isso a API oficial é usada para templates aprovados (contatos com opt-in) e para responder dentro da janela de
+  24 h aberta pela mensagem do lead. O primeiro contato com quem não autorizou sai pelo número conectado no WhatsApp
+  Leads, depois que alguém aprova a campanha.
 - **E-mail:** contato B2B com base no legítimo interesse, com descadastro em todo e-mail (`List-Unsubscribe` +
   "responda SAIR"), limites por hora/dia/domínio e horário comercial.
 - **LGPD:** origem e fonte de cada lead, base legal, opt-out com bloqueio permanente (pela resposta: desde 15/12/2026 a prospecção não oferece a saída no texto), exclusão, retenção,
@@ -260,7 +443,11 @@ de 09/11, quando as devoluções passaram a ser tratadas). O que mudou:
 - Menu de opções: 3+ linhas começando com o número da opção (`OPCAO_DE_MENU`: "1 - Fiscal", "*2* *-* Pessoal",
   "3) Contábil", "4️⃣ RH"; hora como "16:00" não conta).
 - Recusa educada vale a recusa: com a classe de regras SEM INTERESSE ou JÁ POSSUI PARCEIRO, a frase de robô não conta
-  ("Agradecemos o contato, mas não temos interesse" → Sem interesse, sai da sequência).
+  ("Agradecemos o contato, mas não temos interesse" → Sem interesse, sai da sequência). Desde 24/12/2026, também "não estamos
+  interessados", "não há interesse" e "não me interessa" (`_SEM_INTERESSE`): sem a IA, ficam para uma pessoa ler. Antes, a
+  palavra fazia de algumas delas um lead interessado.
+- Sem a IA, quem diz duas coisas ("não temos interesse na parceria, mas manda a proposta", "não precisamos agora, me chama em
+  março") fica como RESPOSTA INDEFINIDA, para uma pessoa ler: nem lead quente, nem Perdido (24/12/2026).
 - `_rajada_de_mensagens` não vale quando alguma mensagem dos últimos 10 min foi de gente (`modo` diferente de "robo"):
   dois clientes da Renovação escrevendo em várias mensagens curtas tinham ficado como robô.
 - `email_validacao.texto_de_devolucao` reconhece também "** Entrega incompleta **", "** Caixa de entrada do
@@ -284,8 +471,9 @@ Valem para mensagens que chegam sozinhas (WhatsApp e e-mail). Uma resposta regis
 continua sendo classificada.
 - **Parceiro ou lead com alguém da equipe** (`sdr.com_humano`: assumido, Reunião, Negociação, Parceiro; ou com
   registro em `parceiros`): `_mensagem_para_o_humano` só registra e avisa quem cuida (1 aviso a cada 2 h por lead;
-  pedido para parar avisa sempre). Não classifica, não responde, não volta a etapa e não marca opt-out sozinha
-  ("cancelar a indicação do João" não vira opt-out). `rotinas.responder_automaticamente` também recusa esses leads.
+  pedido para parar avisa sempre). A frase automática que se repete fica anotada como de robô (`so_robo`): não conta como
+  ele escrevendo de novo. Não classifica, não responde, não volta a etapa e não marca opt-out sozinha ("cancelar a indicação
+  do João" não vira opt-out). `rotinas.responder_automaticamente` também recusa esses leads.
 - **Só mídia** (`[áudio]`, `[imagem]`, `[documento]`... sem legenda, `SO_MIDIA`): `_so_midia` para a sequência, não
   responde e cria uma oportunidade morna "Ouvir o áudio no WhatsApp e responder".
 - Uma resposta quente nunca volta a etapa do lead (só vai para Interessado se ele estiver antes disso).
@@ -506,7 +694,7 @@ marcado e, com mais de 2 dias de atraso, o toque parava esperando o clique.
   (`vagas.da_campanha(db, camp)`: vagas do número da campanha + empresas/WhatsApps dos rascunhos e `quando_cabem`).
   O cartão Hoje diz de que hora em diante conta: `resumo` dá `hoje` e `desde` (`primeiro_minuto`: o primeiro minuto
   com vaga a partir de agora + `FOLGA_AGORA`; no almoço, a volta dele; "" = não cabe mais nada hoje), e o cartão
-  mostra "a partir das 13:30" (pedido da Maria em 17/12/2026; o quadro de e-mail faz o mesmo).
+  mostra "a partir das 13:30" (pedido de `<responsável>` em 17/12/2026; o quadro de e-mail faz o mesmo).
 - Testes: `testes/test_vagas.py`.
 
 ## Vagas de e-mail da marca (25/11/2026)
@@ -810,8 +998,9 @@ empresas, com as MESMAS colunas da `base_receita`, para reaproveitar `base_recei
 - `rotas/sdr.py`, `GET /oportunidades`: abas `?ver=novas|atendidas|descartadas|respostas` (`ABAS_OPORTUNIDADES`;
   os endereços antigos `?ver=tratadas` e `?ver=assumidas` abrem Atendidas, `ABAS_ANTIGAS`; Todas as respostas só com
   `oportunidades.respostas`).
-  Filtros `periodo` (`PERIODOS_OP`, regra em `_no_periodo_op`), `temperatura`, `canal`, `classe` (só respostas:
-  `_classe_op` agrupa a `classificacao_resposta` do lead) e `busca` (nome da empresa, sem acento). Cada botão mostra
+  Filtros `periodo` (`PERIODOS_OP`, regra em `_no_periodo_op`), `temperatura`, `canal`, `resultado` (só atendidas:
+  `RESULTADOS_OP`, com "Falta anotar"), `classe` (só respostas: `_classe_op` agrupa a `classificacao_resposta` do lead) e
+  `busca` (nome da empresa, sem acento). Cada botão mostra
   quantos há com os outros filtros aplicados (`quantos`); `url_op(...)` monta os links (padrão fica fora do endereço).
 - Leitura leve: busca só as colunas usadas nos filtros (até `LIMITE_OLHADOS` = 3000, as mais recentes), filtra aqui e
   carrega os registros completos só do que aparece (`LIMITE_CARTOES` = 50 cartões em Novas, `LIMITE_LINHAS` = 200
@@ -828,6 +1017,12 @@ empresas, com as MESMAS colunas da `base_receita`, para reaproveitar `base_recei
   `POST /oportunidades/{id}/atendida` (ver abaixo). Todas conferem `oportunidades.ver` (sem alcance desde 16/11/2026:
   a equipe toda trata as da AR; de outra AR: 404 pelo isolamento); `voltar_para` só aceita caminho do próprio sistema
   (`_destino_seguro`).
+- No que deu (24/12/2026): `POST /oportunidades/{id}/resultado` e o campo `resultado` do "Marcar como atendido"
+  (`sdr.anotar_resultado`) guardam em `Oportunidade.motivo` um dos `config.RESULTADOS_ATENDIMENTO`. Só anota: o parceiro,
+  a venda e o certificado continuam nas telas deles, e o aviso diz onde (a venda, com o módulo Vendas ligado). É a base do
+  aprendizado. Em Novas, o cartão mostra a memória do lead (`memoria.visoes`) e o alto da aba, o que foi aprovado sobre
+  responder (`aprendizado.para_as_conversas`).
+- Classe nova, `PEDIU PARA CHAMAR DEPOIS` (morna), que só a IA dá: "me chama mês que vem" não é recusa.
 - Testes: `testes/test_oportunidades_tela.py`.
 
 ## Oportunidades da equipe toda e motivo "Já renovou" (16/11/2026)
@@ -1054,6 +1249,9 @@ para editar ou refazer campanha."
   mornas, tarefas da pessoa de hoje e atrasadas (`Tarefa.tipo != "prospeccao"`; os toques ficam na Minha fila), leads
   da pessoa (`vendedor_id` ou `humano_id`) em `STATUS_COM_HUMANO` sem histórico há `dias_lead_parado` dias e sem
   tarefa pendente de hoje em diante ("esfriando") e `metricas.parceiros_parados`.
+- Com o SDR Core ligado (24/12/2026, `hoje._da_memoria`): **Retornos combinados** (a tarefa `retorno` de hoje, atrasada ou
+  dos próximos 7 dias, com a mensagem pronta) e **Escreveram de novo** (a última mensagem é do lead, nos últimos 14 dias, e ele
+  não está em Oportunidades > Novas). Quem pode aprovar vê também quantos aprendizados esperam a decisão.
 - Prazo: `hoje.prazo_para_assumir` = 2 horas úteis (`somar_horas_uteis`, com `horario_envio_inicio/fim`, segunda a
   sexta, sem feriados). A tela Oportunidades usa o mesmo prazo no selo ("responder até 10:30" / "fora do prazo") e no
   número "Fora do prazo". Meta da auditoria: mediana até atender abaixo de 2 h úteis (era 18,6 h).

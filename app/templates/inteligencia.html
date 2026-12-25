@@ -23,10 +23,11 @@
   <div class="kpi"><div class="rotulo">Receita gerada</div><div class="valor">{{ ind.receita|moeda }}</div></div>
 </div>
 
-<div class="cartao" id="sugestoes"><h2>O que os dados dizem</h2>
-  <ul>{% for s in sugestoes %}<li>{{ s }}</li>{% endfor %}</ul>
+<div class="cartao" id="sugestoes"><h2>O que os resultados mostram</h2>
+  {% if aprendizados %}{% include "_aprendizados.html" %}
+  {% else %}<p class="suave">Os números são de cada marca: entre numa pelo <a href="/master">Painel master</a> para ver o que ela aprendeu. O que recomendar a todas também fica lá.</p>{% endif %}
   {% if pode('categorias.sugerir') %}
-  <form method="post" action="/inteligencia/sugerir-categorias"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-ia" {{ 'disabled title="Configure a IA no .env"' if not ia_ligada }}>IA: sugerir novas categorias de parceiros</button></form>{% endif %}
+  <form method="post" action="/inteligencia/sugerir-categorias" style="margin-top:12px"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-ia" {{ 'disabled title="Configure a IA no .env"' if not ia_ligada }}>IA: sugerir novas categorias de parceiros</button></form>{% endif %}
   {% if sugestoes_ia %}
   <table style="margin-top:10px"><tr><th>Categoria sugerida</th><th>Motivo</th><th>Potencial</th><th>Estratégia</th><th></th></tr>
   {% for s in sugestoes_ia %}<tr><td><b>{{ s.nome }}</b></td><td class="pequeno">{{ s.motivo }}</td><td>{{ s.potencial }}</td><td class="pequeno">{{ s.estrategia }}</td>
@@ -36,10 +37,10 @@
 
 <div class="cartao"><h2>Ranking de segmentos</h2>
   <div class="grade">
-    {% for chave, titulo, campo in [("resposta","Melhor segmento por taxa de resposta","taxa_resposta"),("reunioes","Melhor segmento por reuniões","reunioes"),("parceiros","Melhor segmento por parceiros","parceiros"),("receita","Melhor segmento por receita","receita")] %}
+    {% for chave, titulo, campo in [("reunioes","Melhor segmento por reuniões","reunioes"),("parceiros","Melhor segmento por parceiros","parceiros"),("receita","Melhor segmento por receita","receita")] %}
     <div class="kpi"><div class="rotulo">🥇 {{ titulo }}</div>
       {% if rankings[chave] %}<div class="valor" style="font-size:1.05rem">{{ rankings[chave].nome }}</div>
-        <div class="detalhe">{{ rankings[chave][campo]|pct if campo == 'taxa_resposta' else (rankings[chave][campo]|moeda if campo == 'receita' else rankings[chave][campo]) }}</div>
+        <div class="detalhe">{{ rankings[chave][campo]|moeda if campo == 'receita' else rankings[chave][campo] }}</div>
       {% else %}<div class="detalhe">Ainda sem dados suficientes</div>{% endif %}</div>
     {% endfor %}
   </div>
@@ -53,9 +54,9 @@
 
 <div class="grade-3">
   {% for titulo, linhas in [("Por canal", por_canal), ("Por abordagem (ângulo)", por_angulo), ("Por campanha", por_campanha)] %}
-  <div class="cartao"><h2>{{ titulo }}</h2><table><tr><th></th><th class="num">Enviadas</th><th class="num">Respondidas</th><th class="num">Taxa</th></tr>
+  <div class="cartao"><h2>{{ titulo }}</h2><div class="tabela-rolagem"><table><tr><th></th><th class="num">Enviadas</th><th class="num">Respondidas</th><th class="num">Taxa</th></tr>
     {% for l in linhas %}<tr><td>{{ l.nome }}</td><td class="num">{{ l.enviadas }}</td><td class="num">{{ l.respondidas }}</td><td class="num">{{ l.taxa_resposta|pct }}</td></tr>
-    {% else %}<tr><td colspan="4" class="vazio">Sem mensagens.</td></tr>{% endfor %}</table></div>
+    {% else %}<tr><td colspan="4" class="vazio">Sem mensagens.</td></tr>{% endfor %}</table></div></div>
   {% endfor %}
 </div>
 

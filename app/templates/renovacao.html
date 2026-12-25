@@ -10,6 +10,7 @@
   <div><h1>Renovação</h1>
     <div class="suave">Avisa os clientes {{ marca.frase('de') }} antes de o certificado digital vencer: {{ quando }}, pelo WhatsApp e pelo e-mail.</div></div>
 </div>
+{% include "_aprendeu.html" %}
 {% for c in campanhas if c.status == 'aguardando_aprovacao' %}
 <div class="aviso aviso-alerta" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
   <div><b>Campanha esperando aprovação:</b> {{ c.nome }} ({{ contatos_por_campanha.get(c.id, 0) }} contatos).
