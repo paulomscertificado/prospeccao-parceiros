@@ -108,7 +108,7 @@ A migração é automática ao abrir o sistema (colunas novas e status antigos �
   e continua proibida de citar percentuais fora dela.
 - Mensagem nunca genérica para todos: cada empresa recebe texto com os fatos dela; sem fatos, a abordagem
   genérica pede o responsável por parcerias (como definido pela MS).
-- Opt-out é detectado por regras antes da IA (não depende dela).
+- Opt-out é detectado por regras antes da IA (não depende dela): o que conta como pedido está em "Pedido para sair", abaixo.
 - **Sem frase de saída** (15/12/2026, pedido de `<responsável>`, com a foto de um WhatsApp: "tire essa fala no final das
   mensagens"): as mensagens de prospecção não terminam mais com "(Se não fizer sentido para vocês, é só me avisar que
   não envio mais mensagens.)" nem, no tom formal, com "(Caso não seja de interesse, basta responder esta mensagem e não
@@ -495,6 +495,39 @@ de 09/11, quando as devoluções passaram a ser tratadas). O que mudou:
   "boa tarde, em que posso ajudar?". Na dúvida, a mensagem continua aparecendo como oportunidade.
 Conferência com os dados reais (só leitura): das 199 mensagens recebidas em 30 dias, 88 ficam como robô e 111 como gente; das 42 oportunidades de 14 dias, as 22 de robô deixariam de aparecer e as 20 de gente continuam.
 Teste: `testes/test_respostas_de_robo.py` (textos reais com nomes trocados: 32 de robô, 33 de gente).
+
+**Gente com frase de robô (25/12/2026).** Nas campanhas, a leitura usa `sdr.robo_com_certeza`, porque para o robô a sequência
+continua. "Agradecemos o contato", "estou de férias", "mensagem automática" e parecidas (`_GENTE_TAMBEM_ESCREVE`) não provam nada
+sozinhas: tirando do texto o que um robô também diria (`_CONVERSA_DE_ROBO`: "como podemos ajudar?", "em breve retornaremos"), não
+pode sobrar sinal de gente (`_SINAL_DE_GENTE`: uma pergunta, "mas", "me chama", um pedido). As outras frases da lista, o menu de
+opções, o agente de IA e o aviso de e-mail não entregue continuam sendo de robô.
+- **Na dúvida a IA lê**, e ela sabe dizer que é um robô (a sequência continua, sem oportunidade); com a IA desligada ou com erro, uma
+  pessoa lê. Quem fala em sair nunca é robô, nem quando a IA diz que é.
+- `e_de_robo` (parece robô, com certeza ou não) é das contas do aprendizado; `e_resposta_automatica` não mudou, porque os limites de
+  envio também a usam.
+
+## Pedido para sair
+
+`app/pedido_de_saida.py` decide sozinho, para as campanhas, para quem já está com a equipe e para o número oficial
+(`mensagens.pede_opt_out` é a mesma função). Até 25/12/2026 qualquer "sair" contava, e a empresa ia para Perdido sem ter pedido.
+- **Sai na hora, sem a IA** (`pede`): a palavra sozinha ou com cortesia ("SAIR", "sair por favor", "boa tarde, sair"), "quero sair",
+  "gostaria de sair", "como faço para sair?", "me tirem da lista", "favor retirar meu contato", "não quero receber mais", "parem de
+  mandar mensagem" e parecidos, mesmo com uma frase de robô junto ("Agradecemos o contato. Favor nos remover da lista").
+- **Não é pedido**: "sair" em outra conversa ("quanto vai sair o A1?", que é pergunta de preço; "vou sair agora, me liga amanhã";
+  "quando sair o certificado do sócio"), "cancelar" ou "remover" outra coisa ("cancelar a reunião") e não querer uma coisa só
+  (`_OUTRA_COISA`: "não me mande boleto", "não manda áudio, escreve").
+- **Na dúvida** (`fala_em_sair`): quem fala em sair, parar ou ser retirado sem um pedido claro nunca é robô, nem quando a IA diz que
+  é: para o robô a sequência continuaria. A sequência para, e a IA ou uma pessoa lê.
+- **O menu do robô** (`robo_oferece_a_saida`): "0 - Sair", "digite SAIR para encerrar", "[SAIR] encerrar atendimento". Quem fala é o
+  robô da empresa: é resposta automática, e a sequência continua. Só o número com a palavra ("0 - sair") é a pessoa respondendo.
+- **No e-mail** (`email_imap.sem_citacao`): vale só o que a pessoa escreveu. A nossa mensagem embaixo é cortada em qualquer formato
+  ("Em ... escreveu:", "De:", "*De:*", "From:", linhas com ">", encaminhada, anexada), e o nosso rodapé ("Descadastre-se") sai mesmo
+  sem nenhum deles. A frase dele que começa como a citação ("Em 23/12 às 10:05 recebi mais um e-mail...") fica. O texto escrito
+  embaixo da citação também é lido, e o aviso legal da assinatura ("se recebeu por engano, apague este e-mail") não é pedido. O
+  e-mail novo com o assunto SAIR, que alguns programas mandam pelo `List-Unsubscribe`, é um pedido.
+- O pedido para parar um aviso da Renovação continua só daquela renovação (`docs/renovacao.md`).
+Conferido no servidor, numa cópia isolada e só com contagens: veja o `docs/historico.md`, 25/12/2026.
+Teste: `testes/test_leitura_da_resposta.py` (frases inventadas: as que saem, as que não saem, robôs, gente e formatos de e-mail).
 
 ## Quando a IA não classifica (correções de risco, out/2026)
 

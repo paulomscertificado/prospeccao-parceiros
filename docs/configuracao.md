@@ -248,7 +248,7 @@ Boas práticas: comece com poucos e-mails por dia (ex.: 20) e aumente aos poucos
 prospecção fria em volume alto prejudica a reputação do domínio.
 
 ### Descadastro
-Todo e-mail sai com "responda SAIR" e o cabeçalho `List-Unsubscribe`. Com o sistema publicado na internet
+Todo e-mail sai com "responda SAIR" e o cabeçalho `List-Unsubscribe` (a resposta vazia com o assunto SAIR também conta). Com o sistema publicado na internet
 (`URL_PUBLICA` com https), o rodapé ganha um **link de descadastro de 1 clique** e o Gmail/Outlook mostram o
 botão "Cancelar inscrição" (exigência do Gmail para quem envia em volume).
 

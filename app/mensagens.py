@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from . import util
 from .banco import agora, ler_config, ler_config_int
 from .modelos import Lead, Mensagem, Template, Usuario
+from .pedido_de_saida import pede as pede_opt_out  # noqa: F401 ("SAIR" e os outros pedidos para parar)
 
 VARIAVEIS = {
     "nome": "Primeiro nome do responsável",
@@ -299,24 +300,3 @@ def registrar(db: Session, lead_id: int | None, canal: str, corpo: str, usuario:
                    erro=erro, criado_em=agora(), campanha_id=campanha_id, angulo=angulo, categoria_id=categoria_id)
     db.add(msg)
     return msg
-
-
-PALAVRAS_SAIR = {"sair", "parar", "pare", "cancelar", "descadastrar", "remover", "stop",
-                 "nao quero receber", "não me mande mais"}
-
-
-# Pedidos para parar no meio do texto (comparados sem acento e em minúsculas)
-FRASES_SAIR = [
-    "nao enviem mais", "nao envie mais", "nao mandem mais", "nao mande mais", "parem de enviar", "pare de enviar",
-    "parem de mandar", "pare de mandar", "nao quero receber", "nao quero mais receber", "nao desejo receber",
-    "nao autorizo", "nao entre em contato", "nao entrem em contato", "nao entrem mais em contato",
-    "nao me procure", "nao nos procure", "remova meu numero", "remover meu numero", "remova nosso numero",
-    "tirem meu numero", "tire meu numero", "retire meu numero", "retirem meu numero", "me tira da lista",
-    "me tire da lista", "nao me chame mais", "nao chamem mais",
-]
-
-
-def pede_opt_out(texto: str) -> bool:
-    t = util.chave_texto(texto)
-    return (any(t == p or t.startswith(p + " ") for p in map(util.chave_texto, PALAVRAS_SAIR)) or "descadastr" in t
-            or any(f in t for f in FRASES_SAIR))

@@ -387,6 +387,12 @@ contato das 9h às 11h"), sem os números e sem dizer de quem veio, e cada marca
   conversa pelo QR ou, sem ela, todas. O descadastro pelo link do e-mail vale para a marca que mandou. **Exceção, a
   Renovação** (desde 26/11/2026): o SAIR em resposta a um aviso de renovação para só os avisos **daquela renovação**
   (veja Renovação).
+- **O que conta como pedido para sair** (desde 25/12/2026): "SAIR", "quero sair da lista", "como faço para sair?", "me tirem
+  da lista", "não quero receber mais", "parem de mandar mensagem" e parecidos saem na hora, sem depender da IA. A mesma
+  palavra em outro assunto ("quanto vai sair o A1?", "vou sair agora, me liga amanhã", "cancelar a reunião") não tira
+  ninguém da lista: a sequência para, e a IA ou uma pessoa lê. O menu do robô da empresa ("0 - Sair", "digite SAIR para
+  encerrar") conta como resposta de robô. No e-mail vale só o que a pessoa escreveu, não a nossa mensagem que vem embaixo.
+  Quem fala em sair nunca é tratado como robô: na dúvida, alguém lê.
 - **Mesmo celular em várias empresas** (ex.: o do contador): a resposta vai para a empresa que recebeu o último
   WhatsApp pela mesma conversa. A resposta ao número oficial é de quem recebeu o último aviso por ele; a dos números
   QR, de quem recebeu o último WhatsApp por eles. O pedido para sair, escrito com qualquer palavra, olha o aviso dessa
@@ -654,8 +660,11 @@ do menu por inatividade", pesquisa de satisfação e "este canal é exclusivo pa
 o contato, mas não temos interesse", "...mas não estamos interessados") continua valendo como recusa, e várias mensagens
 curtas seguidas de uma pessoa ("Sim", "Bom dia", "Vamos agendar") não viram robô. O nome do atendente em negrito no
 começo ("*Gabi:* Boa tarde!") e um "Em que posso ajudar?" sozinho também não contam como robô: na dúvida, a resposta aparece
-como oportunidade. Além disso, a SDR responde no máximo 1 vez por dia para o mesmo contato, para nunca entrar
-numa conversa sem fim. Se o mesmo lead mandar várias mensagens, tudo fica na mesma oportunidade.
+como oportunidade. Desde 25/12/2026, a pessoa que escreve uma frase de robô ("Você é um chatbot?", "Estou de férias, me
+chama em janeiro", "Agradecemos o contato, quanto custa o A1?") também não conta como robô. Quando não dá para ter
+certeza, a IA lê a mensagem antes: se for mesmo de um robô, a sequência continua; com a IA desligada, uma pessoa lê. Além
+disso, a SDR responde no máximo 1 vez por dia para o mesmo contato, para nunca entrar numa conversa sem fim. Se o mesmo
+lead mandar várias mensagens, tudo fica na mesma oportunidade.
 De quem **já conversa com a equipe**, a mensagem aparece para quem cuida dele mesmo com uma frase de robô ("Agradecemos o
 contato! Pode mandar a proposta"). Só deixa de contar como ele escrevendo de novo a frase automática que se repete igual.
 

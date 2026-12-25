@@ -110,7 +110,8 @@ começou a montar o portfólio pela conta dessa pessoa (passo a passo abaixo); n
   `sent/delivered/read/failed` → `Mensagem.status` (`enviada/entregue/lida/falhou`, com o erro), só na mensagem da
   marca do número, e `atualizar_entrega` só na da conta. O mesmo evento mandado de novo pela Meta (mesmo `wamid`, já
   em `mensagens_oficiais`) não é tratado outra vez, e a resposta entra com o `wamid` em `Mensagem.id_externo`.
-  Mensagem recebida: "SAIR" (`mensagens.pede_opt_out`) dá opt-out só nos leads do telefone na AR da conta do número
+  Mensagem recebida: "SAIR" e os outros pedidos claros (`mensagens.pede_opt_out`, a mesma decisão das campanhas:
+  `docs/ia-sdr.md`, "Pedido para sair") dão opt-out só nos leads do telefone na AR da conta do número
   (decisão do dono em 05/12/2026; antes valia para todas as ARs, e uma marca tirava das listas os contatos das outras
   com um SAIR para o número dela), menos quando responde a um aviso
   de renovação: se o último WhatsApp que saiu por ESTE número para o telefone foi um aviso de renovação

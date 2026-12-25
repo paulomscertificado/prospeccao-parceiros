@@ -254,3 +254,23 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
     era tentada de novo a cada 5 minutos, por até 3 dias, com a IA a cada vez. Agora o símbolo sai, e a resposta entra;
   - o histórico do lead dizia só "Mensagem enviada pela tela Conversas", mesmo quando ela não saía. Agora outra linha diz que
     não saiu, e por quê, também quando o número não tem WhatsApp. A linha do envio fica.
+- 25/12/2026, a pedido de `<responsável>`: a leitura da resposta não tira mais da lista, nem trata como robô, quem não pediu para
+  sair (`app/pedido_de_saida.py`; `docs/ia-sdr.md`, "Pedido para sair"):
+  - "sair" em outra conversa ("quanto vai sair o A1?", "vou sair agora, me liga amanhã") mandava o lead para Perdido. Agora a
+    sequência para, e a IA ou uma pessoa lê;
+  - a opção de saída do menu de um robô ("0 - Sair", "digite SAIR") tirava a empresa da lista: aconteceu com 3. Agora conta como
+    resposta automática;
+  - na resposta por e-mail, o nosso "Descadastre-se" citado num formato que o corte não conhecia ("*De:*", "From:", só o rodapé)
+    virava pedido para sair. Agora vale só o que a pessoa escreveu, em cima ou embaixo da nossa mensagem;
+  - nas campanhas, a pessoa com uma frase de robô ("Você é um chatbot?", "Estou de férias, me chama em janeiro", "Agradecemos o
+    contato, quanto custa o A1?") era tomada por robô e continuava recebendo a sequência. Agora só conta como robô o que
+    nenhuma pessoa escreveria (`sdr.robo_com_certeza`): na dúvida a IA lê e, sem ela, uma pessoa;
+  - pedidos claros que esperavam a IA saem na hora: "me tirem da lista", "favor retirar meu contato", "para de me mandar
+    mensagem", também com uma frase de robô junto (que fazia a sequência continuar). O e-mail vazio com o assunto SAIR, que
+    alguns programas mandam pelo botão de cancelar inscrição, só virava um aviso para a equipe e agora conta;
+  - quem fala em sair nunca é robô, nem quando a IA diz que é: na dúvida, alguém lê;
+  - achado junto: um e-mail com milhares de linhas em branco deixava a leitura da caixa parada por quase um minuto;
+  - conferido no servidor, numa cópia isolada, sem internet e só com contagens: das 888 respostas guardadas, 17 contavam como
+    pedido para sair. 13 continuam contando, e as outras 4 eram menus de robô. Dos 32 leads que já tinham saído da lista, os 14
+    que escreveram pedindo continuariam saindo; só os 3 dos menus, não. Das 214 que contavam como robô, 185 continuam, e 29 a IA
+    passa a ler antes.

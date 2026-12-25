@@ -37,6 +37,7 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   `docs/ia-sdr.md`).
 - `app/rotinas.py`: o relógio (rodada a cada minuto e rotina de hora). `app/trabalhos.py`: tarefas longas em etapas.
 - `app/sdr.py` (IA SDR e envio de WhatsApp), `app/ia.py` (Anthropic), `app/mensagens.py` (limites e registro de envios).
+  `app/pedido_de_saida.py`: a única decisão do que é um pedido para sair (campanhas, equipe e número oficial).
 - SDR Core, o agente do balão (conversa com a equipe, só lê): `app/agente.py` (conversas, limites, a pergunta em segundo
   plano), `app/agente_ferramentas.py` (o que ele consulta), `app/agente_atalhos.py` (opções prontas, sem IA),
   `app/agente_instrucoes.py` (o que a IA sabe), `app/agente_ia.py` (Anthropic), `templates/_agente*.html`,
@@ -206,6 +207,10 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - As filas e as vagas leem `Tarefa.data`/`hora`; `vagas.replanejar` regrava data e hora dos atrasados de hora em hora.
 - O planejador de vagas conta pelo ritmo (6 por hora no horário de envio), não pelos limites por dia do número (total e
   contatos frios) nem pelo da campanha, que a fila respeita: o que passa disso sobra para o dia seguinte.
+- Leitura da resposta (`pedido_de_saida.py`, `sdr.robo_com_certeza`): para o robô a sequência continua, então nas campanhas só conta
+  como robô o que nenhuma pessoa escreveria, e nunca quem fala em sair; na dúvida, a IA lê e, sem ela, uma pessoa. Mudou uma frase?
+  Rode `testes/test_leitura_da_resposta.py` e compare a versão no ar com a nova nas respostas de verdade, só no servidor e só com
+  contagens. `sdr.e_resposta_automatica` é também dos limites de envio: não mude nela por causa da leitura.
 - Consulta nova para o SDR Core: em `agente_ferramentas.py`, com a permissão da tela que mostra o dado, `_da_marca` em
   toda consulta e `limpo` em todo texto livre (telefone, e-mail e CPF não vão para a IA). Nada de data ou nome em
   `INSTRUCOES`: o que muda a cada pergunta desfaz o cache e encarece.

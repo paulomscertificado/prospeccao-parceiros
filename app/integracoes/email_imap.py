@@ -15,8 +15,9 @@ from datetime import datetime, timedelta, timezone
 from email.errors import HeaderParseError
 from email.header import decode_header, make_header
 from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
 
-from .. import config
+from .. import config, pedido_de_saida
 
 log = logging.getLogger(__name__)
 
@@ -51,32 +52,159 @@ def _decodificar(parte) -> str:
     return texto.replace("\x00", "")
 
 
+class _Html(HTMLParser):
+    """As linhas de um e-mail em HTML. O que está dentro de <blockquote> (a mensagem citada) ganha ">", como no texto puro."""
+    QUEBRA = {"p", "div", "br", "hr", "tr", "td", "th", "table", "li", "ul", "ol", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6"}
+    FORA = {"style", "script", "head", "title"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.linhas, self.citada, self.fora, self.nosso_link = [""], [], 0, False
+
+    def _quebrar(self):
+        self.linhas.append("> " if any(self.citada) else "")
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.FORA:
+            self.fora += 1
+        elif tag == "body":  # <head> que ninguém fechou
+            self.fora = 0
+        elif tag == "a":
+            self.nosso_link = "descadastrar" in (dict(attrs).get("href") or "")  # "Não quero mais receber e-mails" é o nosso rodapé
+        elif tag == "blockquote":  # sem borda é só o texto dele recuado
+            self.citada.append(not re.search(r"border\s*:\s*(?:none|0)", dict(attrs).get("style") or "", re.I))
+        if tag in self.QUEBRA:
+            self._quebrar()
+
+    def handle_endtag(self, tag):
+        if tag in self.FORA:
+            self.fora = max(0, self.fora - 1)
+        elif tag == "a":
+            self.nosso_link = False
+        elif tag == "blockquote" and self.citada:
+            self.citada.pop()
+        if tag in self.QUEBRA:
+            self._quebrar()
+
+    def handle_data(self, dados):
+        if not self.fora and not self.nosso_link:
+            self.linhas[-1] += re.sub(r"\s+", " ", dados)
+
+
+def _texto_do_html(html: str) -> str:
+    leitor = _Html()
+    leitor.feed(html)
+    leitor.close()
+    texto = "\n".join(linha.strip() for linha in leitor.linhas if linha.strip(" >"))
+    if not texto and leitor.fora:  # um <title> ou <style> que ninguém fechou engoliu tudo: melhor ler com sobras do que perder
+        texto = re.sub(r"[^\S\n]+", " ", re.sub(r"<[^>]*>", " ", html)).strip()
+    return texto
+
+
+def _partes_do_texto(msg):
+    """As partes do e-mail, sem os arquivos e sem a nossa mensagem quando ela vem anexada inteira (message/rfc822)."""
+    if msg.get_content_maintype() == "multipart":
+        for parte in msg.get_payload() if msg.is_multipart() else []:
+            yield from _partes_do_texto(parte)
+    elif "attachment" not in str(msg.get("Content-Disposition")):
+        yield msg
+
+
 def _texto(msg) -> str:
-    if msg.is_multipart():
-        for parte in msg.walk():
-            if parte.get_content_type() == "text/plain" and "attachment" not in str(parte.get("Content-Disposition")):
-                return _decodificar(parte)
-        for parte in msg.walk():
-            if parte.get_content_type() == "text/html":
-                html = _decodificar(parte)
-                return re.sub(r"<[^>]+>", " ", html)
-        return ""
-    return _decodificar(msg)
+    if not msg.is_multipart():
+        texto = _decodificar(msg)
+        return _texto_do_html(texto) if msg.get_content_type() == "text/html" else texto
+    for tipo, ler in (("text/plain", str), ("text/html", _texto_do_html)):
+        for parte in _partes_do_texto(msg):
+            if parte.get_content_type() == tipo:
+                texto = ler(_decodificar(parte))
+                if _ESCRITO.search(texto):  # há programa que manda a parte em texto vazia e escreve só no HTML
+                    return texto
+    return ""
+
+
+# algo escrito, nem que seja "👍" ou "?": não conta o que sobra do nosso rodapé e da linha que separa a citação
+_ESCRITO = re.compile(r"[^\s.\-\u2013\u2014_*|<>()\[\]\u200b-\u200f\u2060\ufeff]|\.\.|\u2026")
+# Onde começa a nossa mensagem citada, como cada programa de e-mail escreve
+_CITACAO = re.compile(
+    r"^\s*(?:>|"
+    r"[-_]{2,} ?(?:Original|Mensagem (?:[Oo]riginal|[Ee]ncaminhada)|Forwarded|Em |On )|"
+    r"[*_]{0,2}(?:De|From)[*_]{0,2} ?:[*_]{0,2}(?:\s|$)|"  # Outlook: "De:", "*De:*" (negrito) e "From:"
+    r"Citando .+:$)")
+_PEDACO_DO_RODAPE = re.compile(r"/descadastrar/|descadastre-se|\b1 clique|nossos e-?mails|palavra SAIR e|removeremos seu contato", re.I)
+
+
+def _cabecalho(linhas: list[str], i: int) -> int:
+    """Quantas linhas ocupa o "Em 25/12/2026 10:12, Fulano <email> escreveu:" que começa aqui (o Gmail quebra em duas ou três), ou 0.
+    "Em 23/12 às 10:05 recebi mais um e-mail de vocês" é ele escrevendo."""
+    if re.match(r"\s*(?:Em|On) [^\d]{0,60}\d", linhas[i]):
+        for n in range(1, 5):
+            if i + n > len(linhas) or not linhas[i + n - 1].strip():
+                break
+            junto = " ".join(linha.strip()[:300] for linha in linhas[i:i + n])
+            if re.search(r"<[^<>]*>\s*(?:escreveu|wrote)\s*:|\b(?:escreveu|wrote)\s*:[\s>*]*$", junto):
+                return n
+    return 0
+
+
+def _marcar_a_citacao(linhas: list[str]) -> list[str]:
+    """O cabeçalho da citação ganha ">", como o resto dela."""
+    marcadas, i = [], 0
+    while i < len(linhas):
+        n = _cabecalho(linhas, i)
+        marcadas += ["> " + linha for linha in linhas[i:i + n]] or [linhas[i]]
+        i += n or 1
+    return marcadas
+
+
+def _embaixo(linhas: list[str]) -> str:
+    """O que ele escreveu embaixo ou no meio da nossa mensagem citada: as linhas sem ">", ou o que vem depois do nosso rodapé."""
+    if any(re.match(r"\s*>", linha) for linha in linhas):
+        dele = "\n".join(linha for linha in linhas if not _CITACAO.match(linha) and not _PEDACO_DO_RODAPE.search(linha))
+    else:
+        partes = pedido_de_saida.NOSSO_RODAPE.split("\n".join(linhas))
+        dele = partes[-1] if len(partes) > 1 else ""
+    return dele.strip()
+
+
+# em cima da citação só tem "Respondi abaixo" ou a assinatura do celular: a resposta está embaixo
+_VEJA_EMBAIXO = re.compile(r"\b(?:abaixo|embaixo)\b|\A\W*(?:enviado (?:d[oe]|via)|sent from|obter o outlook|get outlook)\b[^\n]*\Z", re.I)
+_DESPEDIDA = re.compile(r"(?:Atenciosamente|Att|Abraços|Obrigad[oa])[,.!]?", re.I)
+
+
+def _sem_o_fim(texto: str) -> str:
+    """Sem os traços que separam a citação e sem a assinatura padrão sozinha no fim ("Atenciosamente,"), que não ajuda a entender a
+    resposta. Linha por linha: numa busca só, um e-mail com milhares de linhas em branco parava o sistema."""
+    linhas = texto.splitlines()
+    while linhas and not linhas[-1].strip().strip("-_"):
+        linhas.pop()
+    if len(linhas) > 1 and _DESPEDIDA.fullmatch(linhas[-1].strip()):
+        linhas.pop()
+    return "\n".join(linhas).strip()
 
 
 def sem_citacao(texto: str) -> str:
-    """Corta o histórico citado ("Em ... escreveu:", linhas com ">") e deixa só a resposta nova."""
-    linhas = []
-    for linha in texto.splitlines():
-        if re.match(r"^\s*>", linha) or re.match(r"^\s*(Em .+escreveu|On .+wrote|-----Original|De:\s)", linha):
-            break
-        # Gmail quebra "Em dom., 25 de out. de 2026 às 17:42, Fulano <\nemail> escreveu:" em duas linhas
-        if re.match(r"^\s*(Em|On) .{0,80}\d{1,2}:\d{2}", linha):
-            break
-        linhas.append(linha)
-    resposta = "\n".join(linhas).strip()
-    # assinatura padrão sozinha no fim ("Atenciosamente,") não ajuda a entender a resposta
-    return re.sub(r"\n+\s*(Atenciosamente|Att|Abraços|Obrigad[oa])[,.!]?\s*$", "", resposta, flags=re.I).strip()
+    """Só o que a pessoa escreveu: corta a nossa mensagem citada ("Em ... escreveu:", "*De:*", linhas com ">") e o nosso rodapé,
+    que tem "Descadastre-se" e virava pedido para sair (25/12/2026). Quem escreveu só embaixo da citação também é lido, e quem
+    respondeu com ">" em tudo também, se não for a nossa mensagem."""
+    linhas = _marcar_a_citacao(texto.splitlines())
+    corte = next((i for i, linha in enumerate(linhas) if _CITACAO.match(linha)), len(linhas))
+    pedacos = map(_sem_o_fim, pedido_de_saida.NOSSO_RODAPE.split("\n".join(linhas[:corte])))
+    dele = "\n\n".join(p for p in pedacos if _ESCRITO.search(p))
+    if not dele or _VEJA_EMBAIXO.search(dele):
+        dele = f"{dele}\n\n{_sem_o_fim(_embaixo(linhas[corte:]))}".strip()
+    if _ESCRITO.search(dele) or not re.match(r"\s*>", texto) or pedido_de_saida.NOSSO_RODAPE.search(texto):
+        return dele
+    return sem_citacao(re.sub(r"(?m)^\s*>[>\s]*", "", texto))
+
+
+def _resposta(msg) -> str:
+    """O texto da resposta. O botão "cancelar inscrição" de alguns programas manda um e-mail vazio, ou com um aviso automático, e o
+    assunto SAIR (o que o nosso cabeçalho List-Unsubscribe pede): vale também o assunto que ele escreveu."""
+    texto, assunto = sem_citacao(_texto(msg)), _assunto(msg.get("Subject", ""))
+    if pedido_de_saida.pede(assunto) and (not texto or not re.match(r"\s*(?:re|res|enc|fwd?)\s*:", assunto, re.I)):
+        return f"{assunto}\n\n{texto}".strip()
+    return texto
 
 
 DIAS_DE_LEITURA = 3
@@ -180,7 +308,7 @@ def ler_respostas(emails_de_leads: set[str], enviados: set[str] | None = None, j
                     _, conteudo = caixa.fetch(num, "(BODY.PEEK[])")
                     msg = email.message_from_bytes(conteudo[0][1])
                     achados.append({"de": remetente, "assunto": _assunto(msg.get("Subject", "")),
-                                    "texto": sem_citacao(_texto(msg))[:4000], "message_id": message_id,
+                                    "texto": _resposta(msg)[:4000], "message_id": message_id,
                                     "responde_a": responde_a})
                     if len(achados) >= maximo:
                         break

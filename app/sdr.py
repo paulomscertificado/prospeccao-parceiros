@@ -19,7 +19,7 @@ import re
 
 from sqlalchemy import func, select, update
 
-from . import config, ia, mensagens, util
+from . import config, ia, mensagens, pedido_de_saida, util
 from .banco import agora, ler_config, sem_frase_de_saida
 from .leads_servico import cancelar_tarefas_de_prospeccao, historico, mudar_status, registrar_opt_out
 from .modelos import Campanha, Conhecimento, Lead, Mensagem, Notificacao, Oportunidade, Parceiro, Tarefa, Usuario
@@ -406,11 +406,13 @@ _SEM_INTERESSE = re.compile(
     r"(?<!\w)(?<!se )(?<!se voce )(?<!caso )(?:nao|n) (?:(?:ha|tem|temos|tenho|vejo|vemos|estou|estamos|to|me|nos|e|seria)"
     r"(?:,? (?:mais|muito|nenhum|nada|qualquer|tanto|no momento|por enquanto|agora|hoje))*,? )?interess")
 
+_QUANTO_SAI = re.compile(  # "quanto vai sair o A1?", "sairia por quanto?", "sai mais barato se fizer 5?"
+    r"(?<!\w)(?:(?:quanto|qto|qnt)(?: \w+){0,2} sai(?:r|ria)?\b|sai(?:r|ria)? (?:por )?(?:quanto|qto|qnt)\b|sai(?:r|ria)? mais (?:barato|em conta))")
+
 # cada classe com as palavras dela, ou com uma função que lê o texto
 REGRAS_RESPOSTA = [
-    ("OPT-OUT", ["sair", "remova", "remover meu", "nao quero receber", "não quero receber", "pare de", "parem de",
-                 "descadastr", "nao me mande", "não me mande", "nao quero contato", "não quero contato"]),
-    ("QUER PREÇO", ["quanto custa", "qual o valor", "qual valor", "preço", "preco", "tabela de"]),
+    # o pedido para sair (OPT-OUT) é do pedido_de_saida.py
+    ("QUER PREÇO", ["quanto custa", "qual o valor", "qual valor", "preço", "preco", "tabela de", _QUANTO_SAI.search]),
     ("QUER PROPOSTA", ["proposta", "manda as condi", "quais as condi", "condições", "condicoes"]),
     ("QUER REUNIÃO", ["reuni", "marcar uma conversa", "agendar", "call", "videochamada", "vamos conversar",
                       "podemos conversar", "quero conversar", "bora conversar", "vamos marcar", "pode marcar"]),
@@ -447,8 +449,8 @@ def _classe(t: str, fora: tuple = ()) -> str:
 def classificar_por_regras(texto: str) -> dict:
     """Sem a IA. Quem diz duas coisas ("não temos interesse na parceria, mas manda a proposta", "não precisamos agora, me chama
     em março") fica para uma pessoa ler: nem lead quente, nem Perdido."""
-    t = util.chave_texto(texto)
-    classe = _classe(t)
+    t = pedido_de_saida.texto_dele(texto)
+    classe = "OPT-OUT" if mensagens.pede_opt_out(texto) else _classe(t)
     if classe in ("QUER PROPOSTA", "MUITO INTERESSADO", "INTERESSADO") and _SEM_INTERESSE.search(t) \
             or classe == "SEM INTERESSE" and _ME_CHAMA.search(t):
         classe = "RESPOSTA INDEFINIDA"
@@ -549,12 +551,17 @@ ASSINATURA_DE_AGENTE = re.compile(r"^[ \t\r\n]*[\u200e\u200f\u200b]+[ \t\r\n]*\*
 _AUTOMATICAS, _FRACAS = ([util.chave_texto(f) for f in frases] for frases in (FRASES_AUTOMATICAS, FRASES_AUTOMATICAS_FRACAS))
 
 
-def e_resposta_automatica(texto: str) -> bool:
-    """Parece mensagem de robô/chatbot/agente de IA/ausência (e não de uma pessoa)?"""
+def _agente_ou_devolucao(texto: str) -> bool:
+    """Agente de IA, ou aviso de e-mail não entregue que chegou como resposta."""
     from . import email_validacao
 
-    if ASSINATURA_DE_AGENTE.match(texto or "") or email_validacao.texto_de_devolucao(texto):
-        return True  # agente de IA, ou aviso de e-mail não entregue que chegou como resposta
+    return bool(ASSINATURA_DE_AGENTE.match(texto or "")) or email_validacao.texto_de_devolucao(texto)
+
+
+def e_resposta_automatica(texto: str) -> bool:
+    """Parece mensagem de robô/chatbot/agente de IA/ausência (e não de uma pessoa)?"""
+    if _agente_ou_devolucao(texto):
+        return True
     t = util.chave_texto(texto)
     if any(f in t for f in _AUTOMATICAS):
         return True
@@ -569,13 +576,63 @@ def _menu_de_opcoes(texto: str) -> bool:
 def recusa_ou_sai(texto: str, ja_tem: bool = True) -> bool:
     """A pessoa recusou ou pediu para parar, mesmo com uma frase de robô junto ("Agradecemos o contato, mas não temos
     interesse"). `ja_tem`: "já temos parceiro" também conta."""
-    t = util.chave_texto(texto)
+    t = pedido_de_saida.texto_dele(texto)
     return mensagens.pede_opt_out(texto) or bool(_SEM_INTERESSE.search(t)) \
         or _classe(t, () if ja_tem else ("JÁ POSSUI PARCEIRO",)) in ("OPT-OUT", "SEM INTERESSE", "JÁ POSSUI PARCEIRO")
 
 
 def e_de_robo(texto: str) -> bool:
-    return e_resposta_automatica(texto) and not recusa_ou_sai(texto)
+    """A mensagem parece de um robô? Quem recusa ou fala em sair fica para alguém ler."""
+    return (e_resposta_automatica(texto) or pedido_de_saida.robo_oferece_a_saida(texto)) and not recusa_ou_sai(texto) \
+        and not pedido_de_saida.fala_em_sair(texto)
+
+
+# Nas campanhas, a pessoa que escrevia uma frase de robô era tomada por robô, e a sequência continuava (25/12/2026): "Você é um
+# chatbot?", "Estou de férias, me chama em janeiro", "Agradecemos o contato, quanto custa o A1?". Estas frases não provam nada sozinhas
+_GENTE_TAMBEM_ESCREVE = re.compile(
+    r"agradec|por entrar em contato|recebemos|aguarde um|retornaremos|automatic|assistente virtual$|chatbot|horario|no momento nao|estou |digite 1|"
+    r"seja |sera atendid|disponive|avalia\b|canal|protocolo|inatividade|encerrado|finalizado")
+_SO_DE_ROBO = [f for f in _AUTOMATICAS if not _GENTE_TAMBEM_ESCREVE.search(f)]
+# o que o robô escreve junto com palavras de gente ("não", "mas", "por favor", "?"): sai do texto antes de procurar gente nele
+_RETORNA = r"(?:retorn|respond|atend|cham|entrar|falar|ligar)"
+_CONVERSA_DE_ROBO = re.compile("|".join((
+    r"\baguard\w+(?: \w+){0,4},? por (?:favor|gentileza)(?= ?(?:[.!]|$))",
+    r"\b(?:eu )?sou (?:[oa] |uma? )?(?:\w+,? )?(?:(?:[oa]|su?a|uma?) )?(?:robo|chatbot|bot|assistente)\b",
+    r"\b(?:mas|porem)(?= (?:no momento|estamos fora|nao se|fique|deixe|retorn|respond))",
+    r"\btudo (?:bem|bom)(?: com (?:voces?|vcs?))?\b ?\??",
+    r"\b(?:como|(?:em|no) que)(?: \w+)? (?:posso|podemos|poderemos|poder\w+)(?: (?:te|lhe|a|ser))? ?"
+    r"(?:ajud|auxili|atend|util)\w*(?: (?:voces?|hoje))? ?\??",
+    r"\b(?:qual(?: e)?|inform\w+|digit\w+|deix\w+|escrev\w+|descrev\w+|envi\w+|mand\w+|me diga)(?: \w+){0,3} "
+    r"(?:nome|assunto|cpf|cnpj|duvidas?|mensagem|recado|solicitacao|demanda|motivo)\b"
+    r"(?: (?:completo|do|da|de|e|o|a|seu|sua|contato|empresa|para que|possamos))* ?\??",
+    r"\bnao (?:e possivel|estamos|estou|posso|podemos|consigo|conseguimos|estar\w+|teremos|havera|temos|ha)(?: \w+){0,4}? (?:disponive|atend|respond|"
+    r"expediente|funcion|online)\w*",
+    r"\bnao (?:se preocupe|respond\w+ (?:a )?(?:est[ae] |ess[ae] )?(?:mensagem|e-?mail)|(?:atend|receb)\w+ ligac\w+|"
+    r"atend\w+ (?:aos?|n[ao]s?|sabado|domingo))\b",
+    rf"\b(?:(?:mas|porem|e|que|pois) )?(?:ja|logo|em breve|brevemente|assim que(?: \w+){{1,4}}?|o mais \w+ possivel),?(?: \w+){{0,4}}? {_RETORNA}\w*",
+    r"\b(?:por favor|por gentileza|favor),? (?:aguard|inform|deix|digit|selecion|escolh|descrev|acess|entr\w+ em contato|lig(?:ue|ar)|nao respond)\w*",
+    r"\b(?:precisamos d[aeo]|para (?!de\b|com\b)\w+|(?:eu )?meu nome e|voces? gostaria\w*|gostaria de (?:ser atendid|falar com (?:qual|quem))\w*|"
+    r"(?:caso|se)(?: (?:voces?|ainda|ja))? nao \w+)\b",
+)))
+_SINAL_DE_GENTE = re.compile("|".join((
+    r"\?|\b(?:mas|porem|contudo|entretanto|no entanto|so que|ja que|pois|porque|pq|nao|n|nem|nunca|sem|nada|ninguem|chega|basta|tempo)\b",
+    r"\b(?:peco|pedi(?:mos)?|solicit(?:o|amos|ei)|gentileza|favor|queiram?|podem?|poderia\w*|da pra|tem como|consegu\w+|ess[ae]s mensage\w+)\b",
+    r"\b(?:quer(?:o|emos|ia|endo)|preciso|precisamos|precisando|buscando|gost\w+|prefer\w+|dispens\w+|vou|vamos|tenho|temos|ja|"
+    r"ach(?:o|ei|amos)|interess\w+|fech(?:ei|amos)|trabalh(?:o|amos)|somos|sou|eu|me|meu|minha|comigo|passei|vi|vimos|entend\w+|parece|resolv\w+)\b",
+    r"\b(?:k{2,}|(?:rs)+|ne|e que|pra|pro|ta|to|vcs|voces|cara|querid[ao]|blz|show|top|legal|otimo|combinado)\b",
+    r"\b(?:(?:tir|remov|retir[ae]|apag|exclu(?!siv)|risc|par[ae]|vaz|mand|fal[ae]|lig[ae]|tent|cancel)\w*|(?:volto|somem?|sumam?|sumir|a gente)\b)",
+    r"\b(?:parceir\w*|parceria|certificad\w*|comiss\w+|contador\w*|soci[oa]s?|propost\w+|renov\w+|preco|custo)\b",
+)))
+
+
+def robo_com_certeza(texto: str) -> bool:
+    """Nas campanhas, em que para o robô a sequência continua: é de robô e não tem nada que uma pessoa escreveria? Na dúvida a IA lê
+    (ela também sabe dizer que é robô) e, sem ela, uma pessoa."""
+    if not e_de_robo(texto):
+        return False
+    t, sem_opcoes = pedido_de_saida.texto_dele(texto), " ".join(pedido_de_saida.frases_dele(texto))
+    return not t or pedido_de_saida.robo_oferece_a_saida(texto) or _agente_ou_devolucao(texto) or any(f in t for f in _SO_DE_ROBO) \
+        or bool(sem_opcoes) and not _SINAL_DE_GENTE.search(_CONVERSA_DE_ROBO.sub(" ", sem_opcoes))
 
 
 def so_robo(texto: str, repetida: bool) -> bool:
@@ -608,7 +665,7 @@ def _rajada_de_mensagens(db, lead: Lead) -> bool:
 def classificar_resposta(db, lead: Lead, texto: str) -> dict:
     regras = classificar_por_regras(texto)
     # recusa educada ("Agradecemos o contato, mas não temos interesse") é de gente: vale a recusa, não a frase de robô
-    if not recusa_ou_sai(texto) and (e_resposta_automatica(texto) or _rajada_de_mensagens(db, lead)):
+    if robo_com_certeza(texto) or not recusa_ou_sai(texto) and not pedido_de_saida.fala_em_sair(texto) and _rajada_de_mensagens(db, lead):
         regras.update(classe=config.CLASSE_AUTOMATICA, interesse="nenhum", fonte="regras",
                       resumo="Resposta automática (robô/chatbot ou ausência) do lado da empresa.",
                       proximo_passo="Nada: a SDR não responde robô; a sequência continua")
@@ -625,7 +682,11 @@ def classificar_resposta(db, lead: Lead, texto: str) -> dict:
         "certificados digitais.\n"
         f"Classes possíveis: {', '.join(config.CLASSES_RESPOSTA)}.\n"
         f"Use {config.CLASSE_AUTOMATICA} quando a mensagem for de robô/chatbot/URA/ausência (ex.: 'recebemos sua "
-        "mensagem, aguarde', menu de opções, horário de atendimento), e não de uma pessoa.\n"
+        "mensagem, aguarde', menu de opções, horário de atendimento), e não de uma pessoa. Quem pergunta se fala com um robô, ou "
+        "avisa que está de férias e pede para chamar depois, é uma pessoa.\n"
+        "Use OPT-OUT só quando a pessoa pede para não receber mais mensagens, sair da lista ou ter o contato apagado, mesmo com uma "
+        "frase de robô junto. A palavra 'sair' em outro assunto ('quanto vai sair o A1?', 'vou sair agora, me liga amanhã', 'quando "
+        "sair o certificado') e a opção 'sair' do menu de um robô não são esse pedido.\n"
         f"Use {config.CLASSE_CHAMAR_DEPOIS} quando ela não recusa, mas pede para falar em outra época (ex.: 'me chama mês "
         "que vem', 'me procura em março'). Se marcou para já (hoje, amanhã), é QUER LIGAÇÃO ou QUER REUNIÃO.\n"
         "resumo: 1–2 frases para o time humano (só com o que a pessoa disse e o que sabemos da empresa). "
@@ -637,6 +698,8 @@ def classificar_resposta(db, lead: Lead, texto: str) -> dict:
     try:
         dados = ia.perguntar(db, pedido, ESQUEMA_RESPOSTA, max_tokens=1500)
         dados["fonte"] = "ia"
+        if dados["classe"] == config.CLASSE_AUTOMATICA and pedido_de_saida.fala_em_sair(texto):
+            dados["classe"] = "RESPOSTA INDEFINIDA"  # na dúvida uma pessoa lê: para um robô a sequência continuaria
         return dados
     except ia.ErroDaIA as erro:
         log.warning("Classificação por IA falhou: %s", erro)
