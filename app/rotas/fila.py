@@ -546,17 +546,18 @@ async def enviar_agora(request: Request, tid: int, usuario: Usuario = Depends(ex
         return voltar(str(form.get("voltar_para") or "/fila"))
     canal = str(form.get("canal") or "")
     canal = canal if canal in ("email", "whatsapp") else ""
-    texto = str(form.get("texto") or "").strip()
+    texto, saiu = str(form.get("texto") or "").strip(), False
     if texto and canal:  # popup do Histórico: o texto editado vale para este reenvio
-        campanhas.editar_texto_do_canal(t, canal, texto[:5000], str(form.get("assunto") or ""))
+        saiu = campanhas.editar_texto_do_canal(db, t, canal, texto[:5000], str(form.get("assunto") or ""))
     # o e-mail sai na hora (SMTP): fora do laço de eventos, para não parar as outras telas enquanto espera a internet
     erro = await run_in_threadpool(campanhas.enviar_toque_agora, db, t, usuario, canal)
+    fora = campanhas.FORA_DO_TESTE if saiu else ""
     if erro:
-        avisar(request, f"Não saiu: {erro}", "alerta")
+        avisar(request, f"Não saiu: {erro}{fora}", "alerta")
     else:
         registrar_log(db, usuario, f"disparou_campanha_{t.canal}", "campanha", camp.id,
                       f"1 envio manual ({lead.empresa if lead else ''})", request)
-        avisar(request, "Mensagem colocada na fila do WhatsApp." if t.canal == "whatsapp" else "E-mail enviado.")
+        avisar(request, ("Mensagem colocada na fila do WhatsApp." if t.canal == "whatsapp" else "E-mail enviado.") + fora)
     db.commit()
     return voltar(str(form.get("voltar_para") or "/fila"))
 
@@ -631,8 +632,9 @@ async def editar_mensagem(request: Request, tid: int, usuario: Usuario = Depends
     if not texto.strip():
         avisar(request, "A mensagem não pode ficar vazia.", "erro")
         return voltar(destino)
-    campanhas.editar_texto_do_canal(t, canal, texto[:5000], str(form.get("assunto") or ""))
+    saiu = campanhas.editar_texto_do_canal(db, t, canal, texto[:5000], str(form.get("assunto") or ""))
     registrar_log(db, usuario, "editou_mensagem", "tarefa", t.id, f"{canal} ({lead.empresa if lead else ''})", request)
-    avisar(request, f"Mensagem de {'e-mail' if canal == 'email' else 'WhatsApp'} alterada.")
+    avisar(request, f"Mensagem de {'e-mail' if canal == 'email' else 'WhatsApp'} alterada."
+                    + (campanhas.FORA_DO_TESTE if saiu else ""))
     db.commit()
     return voltar(destino)

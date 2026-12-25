@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
 
 from .. import (agenda_horarios, aprendizado, aprendizado_contas, autorizacao, cadencias, campanhas, config, hoje as fila_hoje, ia, marca,
-               memoria, metricas, sdr, textos_prontos, util, vagas, vagas_email, visual)
+               memoria, metricas, sdr, textos_prontos, util, vagas, vagas_email, versoes, visual)
 from ..banco import agora, gravar_config_da_ar, ler_config, obter_db
 from ..leads_servico import historico, limpar_campos
 from ..modelos import (Cadencia, Campanha, Categoria, Conhecimento, Lead, Mensagem, Notificacao, Oportunidade, Tarefa,
@@ -695,7 +695,8 @@ def _contexto_da_tela_nova(db: Session, usuario: Usuario, dono: Usuario, base: s
         "categorias": db.execute(select(Categoria).where(Categoria.ativa.is_(True)).order_by(Categoria.prioridade)).scalars().all(),
         "cadencias": lista, "cadencia_sdr": campanhas.cadencia_sdr(db), "ia_ligada": ia.disponivel(),
         "cadencias_prontas": [c.id for c in prontas],
-        "previas_prontas": {c.id: textos_prontos.previa(db, dono, c) for c in prontas},  # os textos de cada uma
+        "previas_prontas": {c.id: textos_prontos.previa(db, dono, c, aprendeu["texto"]) for c in prontas},  # os textos de cada uma
+        "versoes_prontas": {c.id: _versoes_da_tela(c, aprendeu["texto"], corrigindo) for c in prontas},
         "visuais": visual.disponiveis(db, "sdr"),
         "email_html_liberado": visual.html_da_marca_ligado(db), "envio": visual.envio_da_campanha(db, envio_de),
         "whatsapp_sozinho_padrao": ler_config(db, "whatsapp_sozinho_padrao") != "0",
@@ -759,6 +760,29 @@ def _cta_da_tela(cta: str | None, campo: str = "cta") -> dict:
     if not cta or cta == config.CTA_VARIAR or cta in config.CTAS:
         return {f"{campo}_marcada": cta, f"{campo}_livre": ""}
     return {f"{campo}_marcada": "__minha__", f"{campo}_livre": cta}
+
+
+def _versoes_da_tela(cadencia: Cadencia, aprovado: dict, camp: Campanha | None = None) -> dict:
+    """O teste A/B do 1º contato no ritmo dos textos prontos (25/12/2026): a versão A é o texto que já sairia, e a B, a
+    segunda, que uma pessoa escreve. Na campanha que está sendo corrigida, as duas que ela tinha."""
+    angulo, texto = textos_prontos.primeiro_contato(cadencia, aprovado)
+    escritas = versoes.em_teste(camp)
+    if escritas and escritas["angulo"] != angulo:
+        escritas = None
+    return {"testar": escritas is not None, "da_equipe": textos_prontos.TEXTOS[angulo], "a": (escritas or {}).get("a") or texto,
+            "b": (escritas or {}).get("b") or {}}
+
+
+def _versoes_do_formulario(form, cadencia: Cadencia, aprovado: dict, canais: list[str]) -> tuple[str, str]:
+    """(o valor de Campanha.versoes, o que impede o teste). Cada ritmo tem os seus campos: valem os do escolhido. Sem o teste,
+    vale o texto que já sairia, e não o que ficou escrito na tela."""
+    angulo, a = textos_prontos.primeiro_contato(cadencia, aprovado)
+    if not form.get(f"teste_versoes_{cadencia.id}"):
+        return versoes.guardar(angulo, a), ""
+    a, b = ({"texto": str(form.get(f"{letra}_texto_{cadencia.id}") or "").strip()[:5000],
+             "assunto": str(form.get(f"{letra}_assunto_{cadencia.id}") or "").strip()[:200]} for letra in versoes.LETRAS)
+    falta = versoes.o_que_falta(a, b, canais)
+    return ("", falta) if falta else (versoes.guardar(angulo, a, versoes.que_sai(a, b, canais)), "")
 
 
 def _cta_do_formulario(form, campo: str = "cta") -> str:
@@ -867,6 +891,12 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         avisar(request, "Para o teste A/B, escolha duas perguntas finais diferentes. A primeira não pode ser a "
                         "\"Automática\" nem a \"Variar\".", "erro")
         return voltar(de_volta)
+    escritas = None  # o 1º contato do ritmo dos textos prontos, em uma versão ou em duas
+    if prontos:
+        escritas, falta = _versoes_do_formulario(form, escolhida, aprendizado.para_a_campanha(db, ar)["texto"], canais)
+        if falta:
+            avisar(request, falta, "erro")
+            return voltar(de_volta)
     if any(p and p != config.CTA_VARIAR and not sdr.pergunta_segura(p) for p in (cta, cta_b)):  # porcentagem pode (14/12/2026)
         avisar(request, "A pergunta final não pode ter valores em R$, desconto, exclusividade, contrato nem frase "
                         "de propaganda. Escreva de outro jeito.", "erro")
@@ -886,7 +916,7 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         "quantidade": max(1, min(util.para_int(form.get("quantidade")) or util.para_int(form.get("quantidade_outra")) or 20, 500)),
         "canais": ",".join(canais), "objetivo": str(form.get("objetivo") or "Encontrar parceiros")[:200],
         "tom": str(form.get("tom")) if str(form.get("tom")) in config.TONS else "consultivo",
-        "cta": cta[:config.CTA_MAXIMO], "cta_b": cta_b[:config.CTA_MAXIMO] or None, "cadencia_id": cadencia_id,
+        "cta": cta[:config.CTA_MAXIMO], "cta_b": cta_b[:config.CTA_MAXIMO] or None, "versoes": escritas, "cadencia_id": cadencia_id,
         # só um número do dono (regra de 13/11/2026), da marca da campanha
         "conexao_id": _numero_escolhido(db, usuario, form, dono, ar),
         "inicio": util.para_data(form.get("inicio")) or date.today(),
@@ -899,12 +929,14 @@ async def criar_campanha(request: Request, usuario: Usuario = Depends(exige("cam
         onde += f", em nome de {dono.nome}"
     if corrigida:
         camp = corrigida
-        antes = {campo: getattr(camp, campo) for campo in valores}
+        mudou = diferencas({campo: getattr(camp, campo) for campo in valores}, valores)
+        if "versoes" in mudou:  # os textos inteiros não cabem no registro
+            mudou["versoes"] = ["com teste A/B" if (versoes.ler(v) or {}).get("b") else "sem teste" for v in mudou["versoes"]]
         for campo, valor in valores.items():
             setattr(camp, campo, valor)
         camp.status, camp.erro, camp.etapa, camp.so_fixo = "gerando", "", "", ""
         registrar_log(db, usuario, "corrigiu_campanha", "campanha", camp.id, f"{camp.nome}: montada de novo com {onde}",
-                      request, mudancas=diferencas(antes, valores))
+                      request, mudancas=mudou)
         avisar(request, "Campanha corrigida: ela está sendo montada de novo com as novas escolhas.")
     else:
         camp = Campanha(pedido=str(form.get("pedido", ""))[:2000], status="gerando",
@@ -1036,6 +1068,7 @@ def ver_campanha(request: Request, cid: int, usuario: Usuario = Depends(exige("c
         "dono": db.get(Usuario, camp.usuario_id) if camp.usuario_id else None,
         "c": camp, "resumo": resumo, "nomes_categorias": nomes, "sozinha": sozinha,
         "teste_ab": sozinha["teste"] if sozinha else aprendizado_contas.resultado_do_teste([], camp),
+        "teste_versoes": sozinha["versoes"] if sozinha else aprendizado_contas.resultado_das_versoes(db, camp),
         "rodando": camp.status == "gerando", "pode_aprovar": pode_gerenciar,
         "aprovador": db.get(Usuario, camp.aprovado_por_id) if camp.aprovado_por_id else None,
         "caminho": area[0] if area else request.url.path,
@@ -1206,6 +1239,7 @@ def _acao_campanha(request: Request, cid: int, acao: str, usuario: Usuario, db: 
                 avisar(request, "A mensagem tem termos que a SDR não pode usar (valores, % fora da pergunta final da "
                                 "campanha, desconto, exclusividade, contrato ou frases de spam). Ajuste o texto.", "erro")
             else:
+                antes = campanhas.texto_do_canal(t, "whatsapp") + campanhas.texto_do_canal(t, "email")
                 t.mensagem, t.assunto = novo, str(form.get("assunto", t.assunto))[:200]
                 outro = str(form.get("outro_modelo", "")).strip()
                 if outro and regra(outro):
@@ -1217,7 +1251,9 @@ def _acao_campanha(request: Request, cid: int, acao: str, usuario: Usuario, db: 
                     t.mensagem_email, t.assunto_email = t.mensagem, t.assunto
                 else:
                     t.mensagem_whatsapp = t.mensagem
-                avisar(request, "Mensagens atualizadas.")
+                depois = campanhas.texto_do_canal(t, "whatsapp") + campanhas.texto_do_canal(t, "email")
+                saiu = campanhas.mudou_de_verdade(antes, depois) and versoes.escrita_a_mao(db, t)
+                avisar(request, "Mensagens atualizadas." + (campanhas.FORA_DO_TESTE if saiu else ""))
     elif acao == "trocar-canal":
         t = db.get(Tarefa, util.para_int(form.get("tarefa_id")) or 0)
         if t and t.campanha_id == cid and t.status in ("rascunho", "pendente") and t.canal in ("email", "whatsapp"):

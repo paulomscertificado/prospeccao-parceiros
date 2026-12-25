@@ -144,19 +144,21 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
             campanha_id: int | None = None, mensagens_sdr: dict | None = None, canais: list[str] | None = None,
             status_tarefa: str = "pendente", cta: str = "", tom: str = "consultivo",
             foco_whatsapp: bool = False, datas_por_lead: dict | None = None, permitir_em_andamento: bool = False,
-            hora_minima: str = "", hora_maxima: str = "", feriados: frozenset = frozenset()) -> dict:
+            hora_minima: str = "", hora_maxima: str = "", feriados: frozenset = frozenset(),
+            letras: dict[int, str] | None = None) -> dict:
     """Cria as tarefas da cadência para cada lead. Pula quem tem opt-out, está encerrado, foi assumido
     por um humano ou já tem uma cadência em andamento.
 
     Passos com canal "auto" (cadência da IA SDR): o canal sai da prioridade configurada e a mensagem é a
     do ângulo do passo (mensagens_sdr[lead_id][angulo], ou geradas na hora). status_tarefa="rascunho"
-    deixa tudo esperando a aprovação da campanha."""
+    deixa tudo esperando a aprovação da campanha. `letras` = a versão do 1º contato de cada lead (app/versoes.py)."""
     # Campanha da IA SDR: só e-mail e WhatsApp (ligação é o usuário quem faz, por conta própria)
     da_ia = bool(campanha_id) and mensagens_sdr is not None
-    from . import campanhas, conexoes, sdr, textos_prontos, visual
+    from . import campanhas, conexoes, sdr, textos_prontos, versoes, visual
     from .modelos import Campanha
 
     campanha = db.get(Campanha, campanha_id) if campanha_id else None
+    escritos = versoes.ler(campanha.versoes) if campanha is not None else None
 
     mensagens_sdr = mensagens_sdr or {}
     primeiro = angulo_do_primeiro_toque(cadencia)  # o toque que termina na pergunta final escolhida (cta)
@@ -193,6 +195,7 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
             campanhas.passar_empresa(db, lead, responsavel, usuario,
                                      f" (entrou na campanha \"{campanha.nome}\")" if campanha is not None else "", usuario)
             responsavel = usuario
+        letra = (letras or {}).get(lead.id)  # a mesma em todos os toques dela, no WhatsApp e no e-mail
         dia_anterior = None
         # Renovação (app/renovacao.py): a data de cada aviso vem pronta, contada do vencimento do certificado do
         # contato (None = aviso que não cabe mais antes do vencimento)
@@ -228,7 +231,8 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
                     canal = "whatsapp"  # só fixo: WhatsApp a pesquisar (o time acha o número e cadastra na campanha)
                 if passo.angulo in textos_prontos.ANGULOS:
                     # ritmo humanizado (15/12/2026): o texto pronto da equipe, sem IA, tom nem pergunta final
-                    msg = textos_prontos.mensagem(db, lead, responsavel, passo.angulo)
+                    msg = textos_prontos.mensagem(db, lead, responsavel, passo.angulo,
+                                                  versoes.do_toque(escritos, letra, passo.angulo))
                 else:
                     if lead.id not in mensagens_sdr:
                         mensagens_sdr[lead.id] = sdr.mensagens_por_regras(db, lead, responsavel, cta, tom, primeiro)
@@ -280,7 +284,7 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
                     tipo="prospeccao", lead_id=lead.id, passo_id=passo.id, campanha_id=campanha_id,
                     usuario_id=responsavel.id if responsavel else None, canal=canal_extra, data=data_extra,
                     hora=hora_extra, acao=f"Contato por {canal_extra}", angulo=passo.angulo or "", status=status_tarefa,
-                    com_visual=com_visual, **extra,
+                    versao=letra, com_visual=com_visual, **extra,
                 ))
                 resultado["tarefas"] += 1
             db.add(Tarefa(
@@ -288,7 +292,7 @@ def aplicar(db: Session, cadencia: Cadencia, leads: list[Lead], usuario: Usuario
                 usuario_id=responsavel.id if responsavel else None, canal=canal, data=data,
                 hora=hora, acao=passo.acao or f"Contato por {canal}",
                 assunto=assunto, mensagem=corpo, angulo=passo.angulo or "", status=status_tarefa,
-                com_visual=com_visual, **modelos,
+                versao=letra, com_visual=com_visual, **modelos,
             ))
             resultado["tarefas"] += 1
         if lead.vendedor_id is None and usuario.perfil != "parceiro" and not autorizacao.ve_tudo(usuario, "leads.ver"):

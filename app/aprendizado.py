@@ -42,6 +42,7 @@ NOVO, APROVADO, RECUSADO = "novo", "aprovado", "recusado"
 DAS_CONVERSAS = ("objecao", "equipe", "retomada")
 JUNTOS = ("toque", "recusa", "segmento")                 # nestes, mais de um pode valer ao mesmo tempo
 PERGUNTA = "pergunta|parceiros"                          # a escolha da pergunta final, de um teste A/B ou das campanhas
+DE_TESTE = ("ab", "texto")                               # o que saiu de um teste A/B, que sorteia as empresas
 DA_MENSAGEM_DA_IA = "equipe|sugestao|"                   # usar ou não a mensagem que a IA sugere: é só para a equipe
 NAS_OPCOES = ("canal", "segmento", "tom", "cadencia")    # os que marcam uma opção da Nova campanha
 UNIDADES = {"objecao": "conversas", "equipe": "conversas", "retomada": "conversas", "recusa": "respostas",
@@ -89,7 +90,7 @@ def recalcular(db, ar: int) -> list[str]:
     _uma_por_vez(db, ar)
     linhas, do_dia = _as_linhas(db, ar)  # as contas demoram: alguém pode ter decidido enquanto isso
     no_total = {k: x for k, x in contas.achados.items() if x["firme"] or x["confianca"] >= aprendizado_contas.INDICIO}
-    aparecem = _uma_de_cada_pergunta(no_total, linhas)
+    aparecem = _um_de_cada_escolha(no_total, linhas)
     for chave in aparecem.keys() - linhas.keys():
         linhas[chave] = Aprendizado(tenant_id=ar, chave=chave, status=NOVO, criado_em=momento)
         db.add(linhas[chave])
@@ -126,23 +127,28 @@ def _contra(chave: str, numeros: dict, desmentidos) -> bool:
         depois.get("veredito") == "nao_confirmou" and not depois.get("no_total"))
 
 
-def _uma_de_cada_pergunta(aparecem: dict, linhas: dict) -> dict:
-    """A mesma pergunta final pode ganhar em mais de um teste e na comparação entre as campanhas: fica um cartão só, o mais
-    certo (com preferência para o do teste, que sorteia). A que alguém já decidiu não volta, a não ser que um teste terminado
-    depois da decisão mostre outra vez."""
-    decididas = [a for a in linhas.values() if a.status in (APROVADO, RECUSADO) and _comparacao(a.chave) == PERGUNTA]
+def _um_de_cada_escolha(aparecem: dict, linhas: dict) -> dict:
+    """A mesma pergunta final (ou o mesmo texto do 1º contato) pode ganhar em mais de um teste, e a pergunta também na
+    comparação entre as campanhas: fica um cartão só, o mais certo (com preferência para o do teste, que sorteia). A que
+    alguém já decidiu não volta, a não ser que um teste terminado depois da decisão mostre outra vez."""
+    def escolha(chave: str) -> tuple | None:
+        comparacao = _comparacao(chave)
+        return (comparacao, _codigo(chave)) if comparacao == PERGUNTA or chave.startswith("texto|") else None
+
+    decididas = [a for a in linhas.values() if a.status in (APROVADO, RECUSADO)]
     fora, novas = set(), {}
     for chave, x in aparecem.items():
-        if _comparacao(chave) != PERGUNTA or chave in linhas and linhas[chave].status != NOVO:
+        dela, terminou = escolha(chave), x["numeros"].get("terminou", "")
+        if dela is None or chave in linhas and linhas[chave].status != NOVO:
             continue
-        codigo, terminou = _codigo(chave), x["numeros"].get("terminou", "")
-        if any(codigo == _codigo(a.chave) and (a.status == APROVADO and a.vale or terminou <= a.decidido_em.isoformat())
+        if any(dela == escolha(a.chave) and (a.status == APROVADO and a.vale or terminou <= a.decidido_em.isoformat())
                for a in decididas):
             fora.add(chave)
         else:
-            novas.setdefault(codigo, []).append(chave)
+            novas.setdefault(dela, []).append(chave)
     for chaves in novas.values():
-        fora |= set(chaves) - {max(chaves, key=lambda k: (aparecem[k]["firme"], k.startswith("ab|"), aparecem[k]["confianca"]))}
+        fora |= set(chaves) - {max(chaves, key=lambda k: (aparecem[k]["firme"], k.split("|")[0] in DE_TESTE,
+                                                          aparecem[k]["confianca"]))}
     return {k: x for k, x in aparecem.items() if k not in fora}
 
 
@@ -214,7 +220,7 @@ def para_a_tela(db, ar: int) -> dict:
             "conferido": a.atualizado_em, "por": pessoas.get(a.decidido_por_id, ""), "em": a.decidido_em,
             "funil": [x for x in (n.get("a"), n.get("b")) if x and "interessadas" in x],
             "medida": _medida(n.get("depois") or {}, a.tipo), "do_sistema": a.do_sistema, "sumiu": _sumiu(a),
-            "ressalva": _ressalva(a, desmentidos), "aviso": _aviso(a, desmentidos)})
+            "ressalva": _ressalva(a, desmentidos), "aviso": _aviso(a, desmentidos), "versao": n.get("versao")})
     return {**grupos, "indicios": grupos["indicios"][:INDICIOS_NA_TELA], "recomendacoes": recomendacoes(db, ar),
             "contas": contas or None, "em": em, "na_ia": APROVADOS_NA_IA,
             "compartilha": config_propria_da_ar(db, ar, COMPARTILHAR) == "1"}
@@ -299,6 +305,8 @@ def _comparacao(chave: str) -> str:
     """O que o aprendizado escolhe: dois da mesma comparação não valem juntos."""
     if chave.startswith("ab|"):
         return PERGUNTA
+    if chave.startswith("texto|"):  # um texto do 1º contato por tipo de campanha, seja qual for o teste em que ele ganhou
+        return chave.rsplit("|", 2)[0]
     if chave.startswith("notas|"):  # respostas mais curtas ou mais completas; as outras notas não se contradizem
         return "notas|tamanho" if _codigo(chave) in ("longa", "curta") else chave
     return re.sub(r"^periodo\|", "hora|", chave.rsplit("|", 1)[0])  # à tarde ou das 9h às 11h: é um horário só
@@ -323,6 +331,8 @@ def efeito(chave: str) -> str:
         "hora": " O horário de envio da marca não muda sozinho: ele fica em Configurações.",
         "periodo": " O horário de envio da marca não muda sozinho: ele fica em Configurações.",
         "toque": " O texto e a cadência não mudam sozinhos.", "recusa": " O texto e a cadência não mudam sozinhos.",
+        "texto": " O texto não muda sozinho: em Mensagens de venda, deixe só essa versão." if escopo == "empresas_novas"
+        else " A Nova campanha passa a vir com essa versão no 1º contato dos textos prontos.",
     }.get(tipo, "")
 
 
@@ -477,8 +487,8 @@ def para_as_conversas(db, ar: int | None, da_ia: bool = False) -> list[str]:
 
 def para_a_campanha(db, ar: int | None, tipo_da_campanha: str = "parceiros") -> dict:
     """Na tela de cada tipo de campanha (NA_TELA), o que foi aprovado sobre ele. Na Nova campanha da IA SDR, também as opções
-    que ele marca (tipo → códigos) e a pergunta final."""
-    avisos, selos, pergunta = [], {tipo: set() for tipo in NAS_OPCOES}, ""
+    que ele marca (tipo → códigos) e a pergunta final. `texto` = o 1º contato que ganhou um teste ({"angulo", "versao"})."""
+    avisos, selos, pergunta, texto = [], {tipo: set() for tipo in NAS_OPCOES}, "", {}
     desmentidos = _resumo(db, ar)[0].get("desmentidos", []) if ar else []
     for a in _em_uso(db, ar) if ar else ():
         tipo, *escopo, codigo = a.chave.split("|")
@@ -490,7 +500,9 @@ def para_a_campanha(db, ar: int | None, tipo_da_campanha: str = "parceiros") -> 
             selos[tipo].add(codigo)
         elif tipo in ("ab", "pergunta"):
             pergunta = pergunta or _ler(a.numeros).get("pergunta") or aprendizado_contas.pergunta_do_codigo(codigo)
-    return {"avisos": avisos, "selos": selos, "pergunta": pergunta}
+        elif tipo == "texto":
+            texto = texto or {k: v for k, v in _ler(a.numeros).items() if k in ("angulo", "versao")}
+    return {"avisos": avisos, "selos": selos, "pergunta": pergunta, "texto": texto}
 
 
 def _confianca(a: dict) -> str:
@@ -585,10 +597,10 @@ def _medida(d: dict, tipo: str = "") -> str:
         partes.append(f"Ainda é cedo para dizer: {f'falta 1 {de[:-1]}' if d['faltam'] == 1 else f'faltam {d['faltam']} {de}'}.")
     elif not veredito:
         partes.append("Com as outras ainda são poucas para comparar." if sem else "Tudo foi com ela, e falta com o que comparar.")
-        if antes and tipo != "recusa":  # do teste A/B, só se conhece o que as duas perguntas trouxeram nele
+        if antes and tipo != "recusa":  # do teste A/B, só se conhece o que as duas opções trouxeram nele
             tinha = f"{antes['boas']} de {antes['empresas']} ({antes['taxa']})"
-            partes.append(f"No teste, as duas perguntas juntas tiveram {tinha}." if tipo == "ab"
-                          else f"Antes da aprovação, a marca tinha {tinha}.")
+            partes.append(f"No teste, as duas {'perguntas' if tipo == 'ab' else 'versões'} juntas tiveram {tinha}."
+                          if tipo in DE_TESTE else f"Antes da aprovação, a marca tinha {tinha}.")
         if tipo not in (*DAS_CONVERSAS, "recusa"):
             partes.append("Para ter certeza, deixe uma parte das campanhas com outra opção.")
     elif veredito == "nao_confirmou" and d.get("no_total") and tipo != "recusa":

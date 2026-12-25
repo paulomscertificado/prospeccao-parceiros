@@ -283,7 +283,7 @@ robô ou foi descartado por estar fora do perfil conta como quem não respondeu.
 **Nada muda sozinho.** O que aparece em **Para decidir** só vale depois que um administrador ou gestor clica em **Aprovar**.
 Aprovado, o agente do balão passa a seguir. Além disso:
 - o que é de **campanha** aparece como lembrete na tela dela (Nova campanha, Empresas novas ou Renovação). Na Nova campanha, a
-  pergunta final aprovada já vem marcada (dá para trocar);
+  pergunta final aprovada já vem marcada (dá para trocar) e, no ritmo humanizado, o 1º contato vem com o texto aprovado;
 - o que é de **conversa** (objeções, respostas da equipe) aparece em Oportunidades e vale para as mensagens que a IA sugere.
 
 **Recusar** guarda em Recusados, e dá para mudar de ideia. O texto das campanhas e os horários de envio não mudam sozinhos.
@@ -291,7 +291,8 @@ Aprovado, o agente do balão passa a seguir. Além disso:
 **Como ler cada cartão:**
 - **Provável · confiança 92%:** a diferença dificilmente é sorte. Das comparações, só estas vão para **Para decidir** (ali
   entram também o que a equipe mais marca nas notas do balão e as recomendações do sistema);
-- **Pode ser sorte:** fica em **Indícios**. Espere mais dados. Para a pergunta final, dá para fazer um teste A/B;
+- **Pode ser sorte:** fica em **Indícios**. Espere mais dados. Para a pergunta final e para o texto do 1º contato, dá para fazer
+  um teste A/B;
 - o cartão mostra quantas empresas foram comparadas, em quantas a opção deu certo e quando foi conferido. São 30 empresas ou
   mais de cada lado, de 2 campanhas ou mais (nas objeções, 8 conversas), e em cada comparação a empresa conta uma vez;
 - nas conversas (objeções e respostas da equipe), diz também quantos leads de cada lado foram qualificados e quantos
@@ -309,8 +310,8 @@ tom ou outra cadência nas campanhas de parceria. Sem usar as duas, ele não tem
 
 **E se os números mudarem?** Se passarem a mostrar o contrário, o agente para de seguir e o cartão fica **fora de uso**.
 **Usar mesmo assim** mantém, e daí em diante só sai se alguém clicar em **Parar de usar**. Se a diferença só sumir, o cartão
-avisa e a escolha continua valendo até alguém parar. Aprovar outra opção da mesma escolha (outro horário, outra pergunta)
-troca a que valia.
+avisa e a escolha continua valendo até alguém parar. Aprovar outra opção da mesma escolha (outro horário, outra pergunta, outro
+texto do 1º contato) troca a que valia.
 
 **O que mais ajuda o sistema a aprender:** dizer no que deu cada atendimento, em **Oportunidades > Atendidas** (**No que
 deu?**: Vendeu, Virou parceiro, Renovou, Combinou retorno ou Não quis). Sem isso, ele sabe quem respondeu, mas não quem
@@ -319,7 +320,32 @@ comprou.
 **Teste A/B da pergunta final:** na Nova campanha, marque **Testar duas perguntas** e escolha a segunda. Metade das
 empresas recebe cada uma, por sorteio. A página da campanha diz qual trouxe mais resposta depois que todas receberam a 1ª
 mensagem e tiveram 7 dias para responder, com 30 empresas ou mais de cada lado. Não vale com as perguntas Automática e Variar
-nem com a cadência de textos prontos. É a única comparação que prova o que funciona: as outras mostram o que andou junto.
+nem com a cadência de textos prontos, que tem o teste do 1º contato, logo abaixo.
+
+**Teste A/B do 1º contato** (desde 25/12/2026, pedido de `<responsável>`: testar mensagens novas): compara dois textos inteiros da
+1ª mensagem, nas **Empresas novas** e no **ritmo humanizado** do Grupo Certy. Quem escreve a segunda versão é uma pessoa: a IA não
+escreve nem muda nenhuma das duas.
+- **Como ligar:** em **Empresas novas > Mensagens de venda**, no 1º toque, ou na **Nova campanha**, depois de escolher o ritmo
+  humanizado, ligue **Testar duas versões do 1º contato**. A versão B começa como uma cópia da A: mude **uma coisa só** (a
+  pergunta, a primeira frase...), para saber o que fez a diferença. Nas Empresas novas, clique em **Salvar mensagens**: o teste
+  vale para todas as próximas campanhas, também as automáticas, até alguém desligar.
+- **Quem recebe o quê:** metade das empresas recebe cada versão, por sorteio. Cada empresa recebe uma só, a mesma no WhatsApp e no
+  e-mail, e os outros toques são iguais para todas. Ao lado de cada empresa, a página da campanha diz qual é a dela. No **Testar
+  antes de aprovar**, com **2** empresas, chega uma de cada versão no seu celular ou e-mail.
+- **A campanha guarda os textos de quando foi montada:** mudar as mensagens depois não muda as campanhas que já existem.
+- **Mudou à mão o 1º contato de uma empresa, antes de ele sair?** Ela sai da conta do teste (a tela avisa e a empresa fica com o
+  selo **fora do teste A/B**), porque já não recebe nenhuma das duas. Mudar os outros toques não tira.
+- **O resultado** aparece na página da campanha e na **Inteligência**, com 30 empresas ou mais de cada lado que já tiveram 7 dias
+  para responder. As campanhas com as mesmas duas versões somam; trocar uma palavra começa outro teste, do zero. Com mais empresas
+  ele enxerga melhor: se uma versão traz o triplo de respostas da outra (15% contra 5%), com 50 empresas de cada lado ele percebe
+  em menos da metade das vezes, e com 100, em 7 de cada 10.
+- **Ganhou uma?** Aprove na Inteligência. O texto das Empresas novas não muda sozinho: em **Mensagens de venda**, clique em **Ficar
+  só com a versão B** (ou desligue o teste, se quem ganhou foi a A) e em **Salvar mensagens**. No ritmo humanizado, a Nova campanha
+  passa a usar a que ganhou (**Ver os 3 textos** mostra, com o selo **aprovado na Inteligência**). Para voltar ao texto da equipe,
+  clique em **Parar de usar** na Inteligência.
+
+Os testes A/B são as únicas comparações que provam o que funciona, porque as empresas são sorteadas: as outras mostram o que andou
+junto. Mesmo assim, não são certeza: de cada 100 testes com duas mensagens que dão no mesmo, de 4 a 12 apontam uma vencedora.
 
 **Cada campanha tem a sua memória:** na página dela, **O que esta campanha já mostrou** traz de quantas empresas abordadas
 até quantas fecharam. Com 15 empresas ou mais em cada linha, mostra também quantas responderam bem por horário, por segmento
@@ -509,8 +535,11 @@ com os dias gravados no ritmo.
   videoconferência), e não como "Contato por email".
 - **Editar um toque** na página da campanha aceita a comissão de 30% (só as frases de spam são barradas). O
   **Personalizar a 1ª mensagem com IA** (Leads) não troca esses textos.
-- Os textos ficam no sistema: para mudar uma frase, peça a mudança. Em **Cadências** dá para mudar os dias, o nome ou
-  desligar o ritmo, e ele fica como a equipe deixou (a publicação seguinte não cria outro); desde 15/12/2026, salvar
+- **Outro texto no 1º contato** (desde 25/12/2026): ligue **Testar duas versões do 1º contato** e escreva as duas. A A começa com
+  o texto da equipe, e dá para mudar também. {nome} vira o nome de quem envia, e {empresa}, o da empresa (veja "Teste A/B do 1º
+  contato", em "O que o sistema aprende").
+- Os textos da equipe ficam no sistema: para mudar uma frase de vez, peça a mudança. Em **Cadências** dá para mudar os dias, o nome
+  ou desligar o ritmo, e ele fica como a equipe deixou (a publicação seguinte não cria outro); desde 15/12/2026, salvar
   uma cadência ali guarda o tipo de cada toque (antes, salvar uma cadência da IA SDR a tirava da Nova campanha).
 - **Corrigir e montar de novo** uma campanha do Grupo Certy mostra os ritmos da marca dela, também quando o Admin
   Master corrige pela plataforma.
@@ -863,6 +892,8 @@ não muda as das outras. A IA não responde sozinha esses leads: as respostas v�
   normalmente (revisão de 04/12/2026). A campanha fica no nome do dono escolhido no passo 4 ou, sem ninguém lá, de quem
   buscou. O admin master, dentro de uma marca sem dono, escolhe ao lado do botão **de quem é a campanha** (uma pessoa da
   marca), antes de gastar os créditos.
+- **Testar duas versões da 1ª mensagem** (desde 25/12/2026): em **Mensagens de venda**, no 1º toque. Metade das empresas de cada
+  campanha recebe cada versão, e o resultado soma as campanhas (veja "Teste A/B do 1º contato", em "O que o sistema aprende").
 - **Muitas empresas de uma vez:** o WhatsApp sai no ritmo do número (uns 6 por hora; o teto de contatos frios por
   dia está desligado desde 17/11/2026). Com 50 ou 100 empresas, leva algumas horas ou dias. O quadro **Vagas de
   WhatsApp no número de quem envia**, embaixo do Buscar agora, mostra quantas vagas livres há hoje e nos próximos dias;
@@ -1577,6 +1608,8 @@ permissão, a conta para de enviar na hora.
 | "Nada foi mudado: esta tela tinha sido aberta em outra marca" (Empresas novas, Renovação, Configurações > Geral, Marca, Score, Feriados e quadro da Assertiva, e Permissões > Módulos; admin master) | A sua entrada na marca acabou (2 horas) ou foi trocada em outra aba, e a tela ainda era a de antes. Nada foi gravado, importado, buscado nem enviado. Confira de qual marca é a tela agora e faça de novo. Em Configurações > LGPD e dados o aviso é "Nada foi anonimizado" e, na Nova campanha, "Nada foi criado", pelo mesmo motivo |
 | "Escolha quem é o dono das campanhas diárias" (Empresas novas) | A busca automática está ligada, mas ninguém da marca foi escolhido para assinar. Escolha a pessoa no passo 4 e clique em **Salvar configuração** |
 | Como testo uma campanha antes de aprovar? | Na campanha, cartão **Testar antes de aprovar**: escolha a campanha e o canal (WhatsApp ou e-mail); as mensagens chegam no SEU e-mail/WhatsApp com "[TESTE]" (o WhatsApp sai pelo número escolhido na campanha ou por um seu, da marca dela). Nenhum lead recebe nada e não conta nos limites |
+| "Teste A/B do 1º contato: as duas versões estão iguais no que a campanha envia" | A versão B não mudou nada do que sai: por exemplo, só o e-mail é diferente e a campanha vai só por WhatsApp. Mude o texto do canal que está marcado, ou desligue o teste |
+| O teste A/B do 1º contato não diz qual versão é a melhor | Faltam empresas (30 de cada lado, no mínimo) ou os 7 dias para responder, ou as duas trazem quase o mesmo resultado. As próximas campanhas com as mesmas duas versões somam: não mude nenhuma palavra |
 | Testei e o e-mail chegou só em texto. O HTML não funciona? | Funciona: o **1º e-mail** sai só em texto (com a arte "do 2º toque em diante" e com o e-mail com a marca). No teste, escolha **Todos os 4 toques**: o 1º chega em texto e os outros com a arte. A tela do teste avisa isso. Se a campanha foi criada com o **Visual** em "Só texto (sem visual)", nenhum e-mail leva a arte (só o e-mail com a marca, se estiver ligado) |
 | A campanha tem empresas sem WhatsApp. O que faço? | Empresas que só têm telefone fixo entram na campanha também. No cartão **Pesquisar WhatsApp** da campanha, clique em Google/Instagram, ache o número e salve: as mensagens passam a ir para ele |
 | A campanha tem mensagem de WhatsApp e de e-mail? | Sim. Cada toque tem os dois modelos lado a lado. Se achar o e-mail (ou o WhatsApp) da empresa, clique em **Enviar este toque por e-mail/WhatsApp** |

@@ -231,3 +231,12 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
     ele só entra na fila quando chega inteiro;
   - o botão da Agenda aceitava um endereço de volta que levava para outro site;
   - a página de uma campanha de 400 empresas levava 2,4 segundos e leva 1 (num banco de teste). O que ela mostra é igual.
+- 25/12/2026, teste A/B do 1º contato (pedido de `<responsável>` em 24/12/2026, na lista do módulo de inteligência: testar
+  mensagens novas). O módulo tinha entregado o teste da pergunta final, que não vale onde o texto é da equipe:
+  - nas Empresas novas e no ritmo humanizado, uma pessoa escreve duas versões da 1ª mensagem, e metade das empresas recebe cada
+    uma. Cada empresa recebe uma só, no WhatsApp e no e-mail;
+  - o resultado aparece na página da campanha e na Inteligência, com os mínimos de sempre (30 empresas de cada lado, 7 dias para
+    responder), e soma as campanhas com as mesmas duas versões. A que ganha espera a aprovação de alguém;
+  - quem tem o texto mudado à mão antes do envio sai da conta. A fila, as vagas e os limites de envio não mudaram;
+  - simulado antes, com duas versões iguais: de 4% a 12% dos testes apontam uma vencedora à toa (o da pergunta final, de 4% a 10%).
+    Para isso, a conta refeita todo dia, nas campanhas diárias, pede uma diferença maior.

@@ -119,8 +119,9 @@ troca pelo valor da plataforma: a marca que não configurou fica desligada e sem
 (`empresas_novas.PADRAO`). A configuração que valia para todas passou para a MS na publicação
 (`banco.empresas_novas_para_a_ms`, em `AJUSTES_DE_DADOS`; a linha da plataforma fica lá, sem uso). Os textos de venda
 (`novas_mensagens`, de cada marca desde 22/12/2026) usam os da plataforma, de antes da separação, enquanto a marca não
-salva os dela. A conta da CNPJá é uma só: a chave e a lista de exclusão (`novas_lista_exclusao`) são da plataforma. Fora
-das marcas, o Admin Master mexe na configuração da MS (`rotas/empresas_novas._na_marca_da_tela`).
+salva os dela. A segunda versão do 1º contato e o teste A/B dela (`novas_mensagem_b` e `novas_teste_ab`, 25/12/2026) são
+sempre só da marca. A conta da CNPJá é uma só: a chave e a lista de exclusão (`novas_lista_exclusao`) são da plataforma.
+Fora das marcas, o Admin Master mexe na configuração da MS (`rotas/empresas_novas._na_marca_da_tela`).
 
 O SDR Core, o agente do balão (23/12/2026), só usa o valor da própria marca no nome, na saudação, nas perguntas prontas
 e nas instruções (`agente.ajustes_da_marca`, com `config_propria_da_ar`): o que fosse escrito fora das marcas não passa
@@ -131,10 +132,10 @@ contas, os aprovados e as notas da equipe têm `tenant_id`, e a rotina diz a mar
 de uma marca para outra é `aprendizado._que_sustentam` (Painel master e relógio), e só olha as marcas que ligaram "Dividir com
 as outras marcas" (`aprendizado_compartilhar`, em `CHAVES_SO_DA_AR`: começa desligado e nunca vem da plataforma). O que o
 Admin Master recomenda fica em `aprendizados_gerais`, da plataforma. Para as outras vai a frase de `aprendizado_contas.geral`,
-sem números e sem a origem; segmento, cadência, toque, teste A/B, preço, notas e o que a marca escreveu nunca vão. Cada
-marca decide se usa. Recomendar uma opção tira a oposta da lista (as duas diriam o contrário uma da outra). A recomendação cai
-quando nenhuma marca que divide a sustenta mais, e as que a usavam sem números próprios param de usar, a não ser que alguém
-delas clique em "Usar mesmo assim". Testes: `testes/test_aprendizado*.py`.
+sem números e sem a origem; segmento, cadência, toque, teste A/B, texto do 1º contato, preço, notas e o que a marca escreveu
+nunca vão. Cada marca decide se usa. Recomendar uma opção tira a oposta da lista (as duas diriam o contrário uma da outra).
+A recomendação cai quando nenhuma marca que divide a sustenta mais, e as que a usavam sem números próprios param de usar, a
+não ser que alguém delas clique em "Usar mesmo assim". Testes: `testes/test_aprendizado*.py`.
 
 **Leitura e gravação** (`banco.ler_config`/`gravar_config`): numa tela de pessoa de uma AR, as chaves da AR leem e
 gravam o valor dela (os valores próprios da AR são lidos uma vez por sessão, `_valores_da_ar`); o Admin Master muda o

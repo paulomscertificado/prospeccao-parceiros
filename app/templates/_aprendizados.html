@@ -1,5 +1,6 @@
 {# O que os resultados da marca mostram (app/aprendizado.py; pedidos da Maria em 23 e 24/12/2026): nada muda sozinho, só o
    que for aprovado aqui vale para o agente do balão e as conversas, e aparece na tela de cada campanha. #}
+{% from "_texto_da_versao.html" import texto_da_versao %}
 {% macro botao(caminho, texto, classe='', campos={}) %}<form class="inline" method="post" action="/inteligencia/{{ caminho }}" data-enviando="Salvando…"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="marca" value="{{ ar_da_tela }}">{% for nome, valor in campos.items() %}<input type="hidden" name="{{ nome }}" value="{{ valor }}">{% endfor %}<button class="btn btn-pequeno {{ classe }}">{{ texto }}</button></form>{% endmacro %}
 {% macro decidir(a, situacao, texto, classe='') %}{{ botao('aprendizados/' ~ a.id ~ '/' ~ situacao, texto, classe) }}{% endmacro %}
 {% macro cartao_do(a, classe='') %}<div class="aprendizado {{ classe }}">
@@ -10,6 +11,7 @@
   {% if a.texto %}<div class="pequeno">{{ a.texto }}{% if a.campanha_id in x.abre_campanha %} <a href="/campanhas/{{ a.campanha_id }}#teste-ab">Ver a campanha</a>{% endif %}</div>{% endif %}
   {% if a.alerta %}<div class="pequeno aprendizado-alerta">⚠️ {{ a.alerta }}</div>{% endif %}
   {% if a.sugestao and a.sugestao != a.titulo %}<div class="pequeno"><b>Sugestão:</b> {{ a.sugestao }}</div>{% endif %}
+  {% if a.versao %}{{ texto_da_versao(a.versao) }}{% endif %}
   {% if a.funil %}<details class="pequeno"><summary>Até onde cada lado foi</summary>
     <div class="tabela-rolagem"><table><tr><th></th><th class="num">Empresas</th><th class="num">Responderam bem</th><th class="num">Há mais de 30 dias</th><th class="num">Com interesse</th><th class="num">Qualificadas</th><th class="num">Fecharam</th></tr>
     {% for g in a.funil %}<tr><td>{{ g.nome }}</td><td class="num">{{ g.empresas }}</td><td class="num">{{ g.boas }}</td><td class="num">{{ g.maduras }}</td><td class="num">{{ g.interessadas }}</td><td class="num">{{ g.qualificadas }}</td><td class="num">{{ g.fechadas }}</td></tr>{% endfor %}</table></div>
@@ -42,7 +44,7 @@
 {% if x.aprovados|selectattr('vale')|list|length > x.na_ia %}<p class="pequeno suave">O agente do balão segue os {{ x.na_ia }} aprovados mais novos.</p>{% endif %}{% endif %}
 
 {% if x.indicios %}<details class="aprendizado-mais"><summary>Indícios, que ainda podem ser sorte: {{ x.indicios|length }}</summary>
-<p class="pequeno suave">Comparando muita coisa ao mesmo tempo, sempre aparece alguma diferença por acaso. Aqui ficam só os de maior confiança, e o que se confirmar com mais dados sobe para "Para decidir". Para a pergunta final, há o teste A/B da <a href="/campanhas/nova">Nova campanha</a>.</p>
+<p class="pequeno suave">Comparando muita coisa ao mesmo tempo, sempre aparece alguma diferença por acaso. Aqui ficam só os de maior confiança, e o que se confirmar com mais dados sobe para "Para decidir". Para ter certeza há o teste A/B, que sorteia as empresas: o da pergunta final e o dos textos prontos ficam na <a href="/campanhas/nova">Nova campanha</a>, e o do 1º contato de venda, em {% if pode('campanhas.configurar') %}<a href="/empresas-novas#mensagens">Empresas novas</a>{% else %}Empresas novas{% endif %}.</p>
 {% for a in x.indicios %}{% call cartao_do(a, 'indicio') %}{% if decide %}
   <div class="grupo-btn aprendizado-decidir">{{ decidir(a, 'aprovar', 'Usar mesmo assim') }}{{ decidir(a, 'recusar', 'Recusar') }}</div>{% endif %}{% endcall %}{% endfor %}</details>{% endif %}
 
@@ -51,7 +53,7 @@
   {% for i in c.andamento %}<tr><td>{{ i.assunto }}</td>
     <td class="pequeno">{% for g in i.grupos %}<div>{{ g.nome }}: {{ g.boas }} de {{ g.empresas }} ({{ g.taxa }})</div>{% endfor %}</td>
     <td class="pequeno">{{ i.falta }}</td></tr>{% endfor %}</table></div>
-  {% if c.funil|rejectattr('tipo', 'equalto', 'parceiros')|list %}<p class="pequeno suave">Em Empresas novas e Renovação todas as empresas recebem o mesmo texto: ali ainda não dá para saber qual mensagem é melhor.</p>{% endif %}</details>{% endif %}
+  {% if c.funil|rejectattr('tipo', 'equalto', 'parceiros')|list %}<p class="pequeno suave">Na Renovação, e em Empresas novas sem o teste A/B do 1º contato, todas as empresas recebem o mesmo texto: ali não dá para saber qual mensagem é melhor.</p>{% endif %}</details>{% endif %}
 
 {% if c and (c.funil or c.objecoes) %}<details class="aprendizado-mais"><summary>Ver as contas: até onde as empresas vão, contatos, objeções e atendimento</summary>
   {% if c.funil %}<h4>Até onde as empresas vão</h4>
@@ -86,6 +88,6 @@
   <div class="grupo-btn aprendizado-decidir">{{ decidir(a, 'aprovar', 'Aprovar mesmo assim') }}</div>{% endif %}{% endcall %}{% endfor %}</details>{% endif %}
 
 {% if pode('configuracoes.alterar') %}<details class="aprendizado-mais"><summary>Dividir com as outras marcas: {{ 'ligado' if x.compartilha else 'desligado' }}</summary>
-<p class="pequeno">{{ 'Ligado' if x.compartilha else 'Se ligar' }}: o administrador da plataforma pode recomendar às outras marcas o que for aprovado aqui. Vai só uma frase pronta, como "Nas campanhas de parceria por WhatsApp: dar preferência ao 1º contato das 9h às 11h", sem os números e sem dizer de quem veio. O que a marca escreveu (perguntas, segmentos, cadências e preços) nunca vai.</p>
+<p class="pequeno">{{ 'Ligado' if x.compartilha else 'Se ligar' }}: o administrador da plataforma pode recomendar às outras marcas o que for aprovado aqui. Vai só uma frase pronta, como "Nas campanhas de parceria por WhatsApp: dar preferência ao 1º contato das 9h às 11h", sem os números e sem dizer de quem veio. O que a marca escreveu (textos, perguntas, segmentos, cadências e preços) nunca vai.</p>
 {{ botao('compartilhar', 'Desligar' if x.compartilha else 'Ligar', '' if x.compartilha else 'btn-primario', {'sim': '0' if x.compartilha else '1'}) }}</details>{% endif %}
-{% if c %}<p class="pequeno suave" style="margin-bottom:0">Contas de {{ x.em|data }}, com {{ c.comparacoes }} {{ 'comparação' if c.comparacoes == 1 else 'comparações' }}. Os números de uma marca nunca aparecem para outra.</p>{% endif %}
+{% if c %}<p class="pequeno suave" style="margin-bottom:0">Contas de {{ x.em|data }}{% if c.comparacoes %}, com {{ c.comparacoes }} {{ 'comparação' if c.comparacoes == 1 else 'comparações' }}{% endif %}. Os números de uma marca nunca aparecem para outra.</p>{% endif %}

@@ -2,6 +2,7 @@
 {% from "_vagas_whatsapp.html" import quadro_vagas %}
 {% from "_vagas_email.html" import quadro_vagas_email %}
 {% from "_dono_da_campanha.html" import lista_de_donos %}
+{% from "_duas_versoes.html" import quadro_b %}
 {% block titulo %}Empresas novas{% endblock %}
 {% block conteudo %}
 {% set SELOS = {'aguardando_aprovacao': ('selo-alerta', 'Aguardando aprovação'), 'ativa': ('selo-ok', 'Em andamento'),
@@ -51,6 +52,7 @@
       <input type="hidden" name="csrf" value="{{ csrf }}">{{ desta_marca }}<button class="btn">Testar ({{ limite_teste }} empresas · 1 crédito)</button></form>
     <form class="inline" method="post" action="/empresas-novas/saldo"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Ver saldo</button></form>{% endif %}
   </div>
+  {% if teste_ab %}<p class="pequeno" id="teste-ligado" style="margin:12px 0"><b>🧪 Teste A/B do 1º contato ligado:</b> nas próximas campanhas, metade das empresas recebe a versão A ({{ teste_ab[0] }}) e a outra metade, por sorteio, a versão B ({{ teste_ab[1] }}). <a href="#mensagens">Ver as duas versões</a></p>{% endif %}
   <p class="pequeno suave" style="margin-bottom:0">Escolha quantas empresas buscar: cada 10 gastam 1 crédito da CNPJá (100 empresas = 10 créditos) e a campanha leva todas as que podem entrar. A busca traz primeiro as de <b>maior capital social</b> (pergunta faixa por faixa de capital, o que pode gastar alguns créditos a mais). Em Pernambuco abrem cerca de 380 empresas por dia (≈ 1.100 créditos por mês).{% if limite_frios %}
     O WhatsApp sai no ritmo seguro do número (no máximo {{ limite_frios }} contatos frios por dia, contando os lembretes): com 50 ou 100 empresas leva vários dias.{% endif %}</p>
   {% if vagas or vagas_email %}<div class="vagas-lado-a-lado">
@@ -124,25 +126,32 @@
   <div style="margin:0 0 20px"><button class="btn btn-verde btn-grande">Salvar configuração</button></div>
 </form>
 
+{% macro campos(prefixo, m, versao='') %}
+    {% macro da(campo) %}{% if versao %} data-versao="{{ versao }}" data-campo="{{ campo }}"{% endif %}{% endmacro %}
+    <div class="grade-2" style="margin-top:8px">
+      <label>💬 WhatsApp<br><textarea name="{{ prefixo }}whatsapp" rows="9"{{ da('whatsapp') }}>{{ m.whatsapp }}</textarea></label>
+      <div><label>✉️ Assunto do e-mail<br><input type="text" name="{{ prefixo }}assunto" value="{{ m.assunto }}"{{ da('assunto') }}></label>
+        <label>✉️ E-mail<br><textarea name="{{ prefixo }}email" rows="7"{{ da('email') }}>{{ m.email }}</textarea></label></div>
+    </div>
+{% endmacro %}
 <form class="cartao" id="mensagens" method="post" action="/empresas-novas/mensagens">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {{ desta_marca }}
   <h2>Mensagens de venda (3 toques: dia 1, dia 3 e dia 7)</h2>
   <p class="aviso aviso-info">Estes textos são só {{ marca_da_tela.frase('de') }}: cada marca tem os seus. Mudar aqui não muda os das outras marcas.</p>
   <p class="pequeno suave">Use {empresa}, {vendedor}, {cidade} e {minha_empresa}: o sistema troca pelos dados de cada empresa ("da {minha_empresa}" sai "{{ marca_da_tela.frase('de', nome=True) }}"). A assinatura do e-mail ({vendedor} · empresa de quem assina) entra sozinha. Evite frases de spam como "promoção" e "não perca".</p>
-  {% for angulo, nome in angulos.items() %}{% set m = mensagens[angulo] %}
-  <details {{ 'open' if loop.first }} style="border-top:1px solid var(--borda);padding:8px 0">
+  {% set ligado = cfg.novas_teste_ab == '1' %}
+  {% for angulo, nome in angulos.items() %}{% set duas = angulo == primeiro %}
+  <details {{ 'open' if loop.first }} {{ 'data-duas-versoes' if duas }} style="border-top:1px solid var(--borda);padding:8px 0">
     <summary><b>{{ loop.index }}. {{ nome }}</b></summary>
-    <div class="grade-2" style="margin-top:8px">
-      <label>💬 WhatsApp<br><textarea name="{{ angulo }}_whatsapp" rows="9">{{ m.whatsapp }}</textarea></label>
-      <div><label>✉️ Assunto do e-mail<br><input type="text" name="{{ angulo }}_assunto" value="{{ m.assunto }}"></label>
-        <label>✉️ E-mail<br><textarea name="{{ angulo }}_email" rows="7">{{ m.email }}</textarea></label></div>
-    </div>
+    {% if duas %}<p class="versao-titulo" data-so-no-teste {{ 'hidden' if not ligado }}>Versão A</p>{% endif %}
+    {{ campos(angulo ~ '_', mensagens[angulo], 'a' if duas else '') }}
+    {% if duas %}{% call quadro_b('teste_ab', ligado, ficar_com_a_b=True) %}<p class="versao-titulo">Versão B</p>{{ campos('b_', versao_b, 'b') }}{% endcall %}{% endif %}
   </details>
   {% endfor %}
   <div class="grupo-btn"><button class="btn btn-primario">Salvar mensagens</button></div>
 </form>
-<form method="post" action="/empresas-novas/restaurar-mensagens" data-confirmar="Voltar as mensagens para o texto inicial?" style="margin:-8px 0 16px"><input type="hidden" name="csrf" value="{{ csrf }}">{{ desta_marca }}<button class="btn btn-pequeno">Voltar as mensagens ao texto inicial</button></form>
+<form method="post" action="/empresas-novas/restaurar-mensagens" data-confirmar="Voltar as mensagens para o texto inicial?{{ ' O teste A/B é desligado, e a versão B, apagada.' if cfg.novas_mensagem_b }}" style="margin:-8px 0 16px"><input type="hidden" name="csrf" value="{{ csrf }}">{{ desta_marca }}<button class="btn btn-pequeno">Voltar as mensagens ao texto inicial</button></form>
 {% endif %}
 
 <div class="cartao" id="buscas">
@@ -177,3 +186,4 @@
   {% else %}<p class="suave">Nenhuma campanha diária ainda. Configure a chave da CNPJá e o dono, e clique em "Buscar agora" para a primeira.</p>{% endif %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="/static/versoes.js?v=1"></script>{% endblock %}

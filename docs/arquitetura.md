@@ -104,8 +104,8 @@ Definido em `app/modelos.py` e `app/base_receita.py`.
 | `buscas` | Execuções de "Encontrar novos parceiros" | critérios, fontes, status, contadores |
 | `templates` | Mensagens com variáveis | canal, assunto, corpo, nome_meta (template aprovado na Meta) |
 | `cadencias` / `passos_cadencia` | Sequências (Dia N, canal, ação, template, hora) | |
-| `campanhas` | Cadência aplicada a um grupo de leads | cadencia_id, busca_id, personalizar_ia, cta e cta_b (a segunda pergunta do teste A/B) |
-| `tarefas` | Agenda | tipo (prospeccao, followup, reuniao, renovacao, indicacao), lead/cliente/certificado/parceiro, canal, data, hora, ação, mensagem, status |
+| `campanhas` | Cadência aplicada a um grupo de leads | cadencia_id, busca_id, personalizar_ia, cta e cta_b (a segunda pergunta do teste A/B), versoes (o texto do 1º contato escrito por uma pessoa, em uma ou duas versões: `app/versoes.py`) |
+| `tarefas` | Agenda | tipo (prospeccao, followup, reuniao, renovacao, indicacao), lead/cliente/certificado/parceiro, canal, data, hora, ação, mensagem, status, versao (qual versão do 1º contato a empresa recebe: a ou b) |
 | `mensagens` | Histórico de envios (base do limite diário e da frequência) | canal, modo (manual/api), direção, status, id_externo |
 | `parceiros` | Escritórios parceiros | status (ATIVO, INATIVO, EM ATIVAÇÃO, BLOQUEADO), regra de comissão própria, chave_pix_cripto |
 | `clientes` | Clientes finais (indicados) | parceiro_id, status (Indicado, Em contato, Emitido, Perdido) |
@@ -118,7 +118,7 @@ Definido em `app/modelos.py` e `app/base_receita.py`.
 | `agente_notas` | 👍 e 👎 da equipe às respostas do SDR Core: só códigos, sem texto | mensagem_id (único), usuario_id, boa, motivos, pedido (a opção pronta) |
 | `memorias_lead` | O que as conversas com um lead mostraram (`app/memoria.py`); uma por lead | resumo, intencao, interesse, urgencia, tom, fatos e objecoes (JSON, com a frase dele), acao, mensagem, retorno_*, numeros (os números de WhatsApp de onde saiu), lida_ate, espera_ate |
 | `memoria_uso` | Conversas lidas pela IA por marca e dia: limite do dia e gasto do mês | tenant_id + dia (único), leituras, tokens, custo |
-| `aprendizados` | O que os resultados da marca mostram (`app/aprendizado.py`): só contas e códigos | tenant_id + chave (único), tipo, titulo, sugestao, numeros (JSON), confianca, firme, status (novo/aprovado/recusado), vale, do_sistema |
+| `aprendizados` | O que os resultados da marca mostram (`app/aprendizado.py`): contas, códigos e a pergunta ou o texto da própria marca que ganhou | tenant_id + chave (único), tipo, titulo, sugestao, numeros (JSON), confianca, firme, status (novo/aprovado/recusado), vale, do_sistema |
 | `configuracoes` | Regras alteráveis na tela | chave/valor (pesos do score, limites, textos) |
 | `base_receita` | Escritórios de contabilidade da base aberta da Receita | cnpj, nome, CNAE, UF, município, endereço, telefones, e-mail, porte, socio_admin/socio_cargo/socios_qtd, regime (MEI/Simples) |
 

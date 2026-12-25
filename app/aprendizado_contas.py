@@ -36,10 +36,10 @@ from statistics import NormalDist
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import aliased
 
-from . import conexoes, config, util
+from . import conexoes, config, util, versoes
 from .agente_ferramentas import TIPOS_CAMPANHA, limpo
 from .banco import agora
-from .modelos import (Cadencia, Campanha, Categoria, Certificado, Historico, Lead, MemoriaLead, Mensagem, MensagemWhatsApp,
+from .modelos import (Aprendizado, Cadencia, Campanha, Categoria, Certificado, Historico, Lead, MemoriaLead, Mensagem, MensagemWhatsApp,
                       Oportunidade, PassoCadencia, Tarefa, Usuario)
 
 registro = logging.getLogger(__name__)
@@ -60,6 +60,7 @@ FIRME = 90                # em %, a confiança para esperar a decisão de algué
 INDICIO = 50              # em %: abaixo disso é mais fácil ser sorte, e nem aparece
 DESTAQUE = 95             # em %, no que uma campanha sozinha mostra
 REVISOES = 5              # o desconto por refazer a conta todo dia
+REVISOES_DO_TESTE = 10    # o mesmo, no teste A/B que soma campanhas: são só dois lados, e ele cresce por meses
 DIFERENCA = 1.2           # quantas vezes melhor
 QUASE_NADA = 0.02         # o toque que traz menos que isso, depois de MINIMO_DO_TOQUE empresas
 MINIMO_DO_TOQUE = 60
@@ -155,6 +156,7 @@ class Caso:
     planejados: set = field(default_factory=set)  # os canais do 1º contato dele, também o que não chegou a sair
     sem_canal: bool = False                     # um deles saiu só para a menor parte da campanha: não compara os canais
     pergunta: str = ""
+    versao: str = ""                            # o código do texto que recebeu, se uma pessoa o escreveu (app/versoes.py)
     respondeu: datetime | None = None           # a primeira resposta de gente
     respondeu_por: str = ""
     resposta: tuple = ("", "")                  # (id, começo do texto): acha a mesma mensagem na cópia das conversas
@@ -209,13 +211,13 @@ def _boa(caso: Caso, dias: int = JANELA) -> bool:
             and not caso.neutra)
 
 
-def _casos(db, ar: int, campanha_id: int | None = None) -> list[Caso]:
-    """As empresas da marca abordadas por campanha nos últimos DIAS, ou todas as de uma campanha, com o que voltou. Cada
-    consulta diz a marca: esta rotina vê todas."""
+def _casos(db, ar: int, campanhas: int | set[int] | None = None) -> list[Caso]:
+    """As empresas da marca abordadas por campanha nos últimos DIAS, ou todas as de uma campanha (ou de algumas), com o que
+    voltou. Cada consulta diz a marca: esta rotina vê todas."""
     inicio, antes = agora() - timedelta(days=DIAS), agora() - timedelta(days=DIAS + 90)
     # o que começou antes do prazo precisa aparecer, para ficar de fora
-    quais = [Mensagem.campanha_id == campanha_id] if campanha_id else [Mensagem.campanha_id.is_not(None),
-                                                                       Mensagem.criado_em >= antes]
+    quais = [Mensagem.campanha_id.in_({campanhas} if isinstance(campanhas, int) else campanhas)] if campanhas else [
+        Mensagem.campanha_id.is_not(None), Mensagem.criado_em >= antes]
     resposta = aliased(Mensagem)
     # o e-mail para um endereço que não existe volta: a empresa não recebeu nada
     chegou = or_(Mensagem.canal != "email", Lead.email_invalido.is_(False), Mensagem.lead_id.in_(select(resposta.lead_id).where(
@@ -233,11 +235,12 @@ def _casos(db, ar: int, campanha_id: int | None = None) -> list[Caso]:
             lead_id, camp_id, tipo or "parceiros", cadencia, angulo or "", segmento, quando, tom or "", _porte(porte)))
         if caso.campanha == camp_id:
             caso.toques.append((quando, canal, angulo or ""))
-    casos = [c for c in por_chave.values() if campanha_id or c.quando >= inicio]
+    casos = [c for c in por_chave.values() if campanhas or c.quando >= inicio]
     if casos:
         _o_que_voltou(db, ar, casos, select(Mensagem.lead_id).where(
             Mensagem.tenant_id == ar, Mensagem.direcao == "saida", *quais))
         _achar_perguntas(db, ar, casos)
+        _achar_versoes(db, ar, casos)
         _os_canais_do_plano(db, ar, casos)
     return casos
 
@@ -492,6 +495,22 @@ def _achar_perguntas(db, ar: int, casos: list[Caso]) -> None:
         texto = _simples(corpo)
         achadas = [p for p in (*escritas.get(camp_id, ()), *config.CTAS) if any(j in texto for j in jeitos[p])]
         c.pergunta = max(achadas, key=len, default="")
+
+
+def _achar_versoes(db, ar: int, casos: list[Caso]) -> None:
+    """Qual versão do 1º contato cada empresa recebeu, nas campanhas com o texto escrito por uma pessoa. Fica sem versão a que
+    teve o texto mudado à mão e a que recebeu outro toque antes dele."""
+    das_campanhas = {i: v for i, guardadas in db.execute(select(Campanha.id, Campanha.versoes).where(
+        Campanha.tenant_id == ar, Campanha.versoes.is_not(None), Campanha.id.in_({c.campanha for c in casos})))
+        if (v := versoes.ler(guardadas))}
+    codigos = {(i, letra): versoes.codigo(v[letra]) for i, v in das_campanhas.items() for letra in versoes.LETRAS if v[letra]}
+    primeiros = {(c.lead, c.campanha): c for c in casos
+                 if c.campanha in das_campanhas and c.angulo == das_campanhas[c.campanha]["angulo"]}
+    for lead_id, camp_id, letra in db.execute(select(Tarefa.lead_id, Tarefa.campanha_id, Tarefa.versao).where(
+            Tarefa.tenant_id == ar, Tarefa.campanha_id.in_(das_campanhas), Tarefa.versao.is_not(None)).distinct()
+            ) if primeiros else ():
+        if (c := primeiros.get((lead_id, camp_id))) is not None:
+            c.versao = codigos.get((camp_id, letra), "")
 
 
 def _simples(texto: str) -> str:
@@ -798,9 +817,13 @@ def _marcar(achado: dict, chance: float) -> None:
 
 
 def como_se_mede(chave: str) -> str:
-    """A chave da comparação que confere o aprovado. A pergunta que ganhou um teste A/B é conferida no conjunto das campanhas:
-    a do teste já terminou e não muda mais."""
-    return _chave("pergunta", "parceiros", chave.rsplit("|", 1)[1]) if chave.startswith("ab|") else chave
+    """A chave da comparação que confere o aprovado. O que ganhou um teste A/B é conferido no conjunto das campanhas: a do
+    teste já terminou e não muda mais."""
+    if chave.startswith("ab|"):
+        return _chave("pergunta", "parceiros", chave.rsplit("|", 1)[1])
+    if chave.startswith("texto|"):  # texto|tipo da campanha|as duas versões|a que ganhou
+        return _chave("texto", chave.split("|")[1], chave.rsplit("|", 1)[1])
+    return chave
 
 
 def _contra_as_outras(pontos: list[Ponto], codigo: str, nome) -> tuple[Grupo, Grupo]:
@@ -884,6 +907,11 @@ def _encurtar(texto: str, letras: int = 110) -> str:
     return texto if len(texto) <= letras else texto[:letras].rsplit(" ", 1)[0] + "…"
 
 
+def nomes_das_versoes(a: dict, b: dict) -> tuple[str, str]:
+    """Como as telas chamam as duas versões do 1º contato: pelo que só cada uma diz (versoes.nomes)."""
+    return versoes.nomes(a, b, lambda texto: _encurtar(texto, 70))
+
+
 # ---------------------------------------------------------------- o que fazer com cada um
 
 def sugerir(tipo: str, codigo: str, nome: str) -> str:
@@ -919,7 +947,7 @@ def _onde(tipo: str, canal: str = "") -> str:
 def geral(chave: str) -> dict | None:
     """O que um aprendizado diz quando vira recomendação para todas as marcas, montado só pelo código dele e com os textos do
     próprio sistema: nada do que a marca escreveu, nem o nome nem os números dela, tem como sair por aqui. None = não pode
-    ser geral (segmento, cadência, teste A/B, toque, preço e o que a marca escreveu são só dela)."""
+    ser geral (segmento, cadência, teste A/B, texto do 1º contato, toque, preço e o que a marca escreveu são só dela)."""
     from . import memoria
 
     tipo, *partes = chave.split("|")
@@ -1180,11 +1208,11 @@ def _comparar_perguntas(contas: Contas, tipo: str, escopo: str, assunto: str, on
                              "guardar": {"pergunta": textos[a.codigo], **(guardar or {})}}, **regras)
 
 
-def _sem_o_primeiro(db, camp: Campanha) -> int:
-    """Quantas empresas da campanha ainda esperam o 1º contato."""
+def _sem_o_primeiro(db, camp: Campanha, *quais) -> int:
+    """Quantas empresas da campanha ainda esperam o 1º contato. `quais` = o que mais o toque precisa ter para contar."""
     return db.execute(select(func.count(Tarefa.lead_id.distinct())).join(Lead, Tarefa.lead_id == Lead.id).where(
         Tarefa.tenant_id == camp.tenant_id, Tarefa.campanha_id == camp.id, Tarefa.status.in_(("pendente", "rascunho")),
-        _da_para_mandar(),
+        _da_para_mandar(), *quais,
         Tarefa.lead_id.not_in(select(Mensagem.lead_id).where(
             Mensagem.tenant_id == camp.tenant_id, Mensagem.campanha_id == camp.id, Mensagem.lead_id.is_not(None),
             Mensagem.direcao == "saida", Mensagem.status.in_(SAIRAM))))).scalar() or 0
@@ -1214,6 +1242,88 @@ def _testes(db, ar: int, _casos_da_marca, contas: Contas) -> dict:
             Campanha.criado_em >= agora() - timedelta(days=DIAS + 90))).scalars().all():
         _do_teste(contas, _casos(db, ar, camp.id), camp, _sem_o_primeiro(db, camp))
     return {}
+
+
+# ---------------------------------------------------------------- as duas versões do 1º contato (app/versoes.py)
+
+DOS_TEXTOS = {"empresas_novas": "das Empresas novas", "parceiros": "dos textos prontos"}
+
+
+def _esperam_a_versao(db, camp: Campanha) -> int:
+    return _sem_o_primeiro(db, camp, Tarefa.versao.is_not(None))
+
+
+def _do_par(contas: Contas, tipo: str, versoes_do_teste: dict, casos: list[Caso], esperam, andamento: bool = False) -> dict:
+    """O teste A/B de duas versões do 1º contato: mandar as mesmas duas em outra campanha continua o mesmo teste, e as empresas
+    somam. Com uma campanha só, vale a regra da pergunta final (`_do_teste`): uma conta, depois que todas receberam
+    (`esperam(campanha)` = quantas ainda não) e tiveram o prazo para responder. Se outra começou antes de ela acabar, como nas
+    campanhas de todo dia, o teste não tem fim marcado e a conta é refeita todo dia: entram as que já tiveram o prazo, e o
+    desconto é REVISOES_DO_TESTE. Devolve o que as telas mostram dele."""
+    a, b = versoes_do_teste["a"], versoes_do_teste["b"]
+    textos = {versoes.codigo(v): v for v in (a, b)}
+    nomes = dict(zip(textos, nomes_das_versoes(a, b)))
+    casos = [c for c in casos if c.versao in textos]
+    prontos = _no_prazo(casos)
+    campanhas, ultima = {c.campanha for c in prontos}, max(prontos, key=lambda c: c.quando, default=None)
+    fim = ultima.quando + timedelta(days=JANELA) if ultima else agora()
+    uma_so = len(campanhas) == 1 and all(c.campanha in campanhas or c.quando > fim for c in casos)
+    parcial = not prontos or uma_so and (sum(c.campanha in campanhas for c in casos) > len(prontos)
+                                         or esperam(ultima.campanha) > 0)
+    parte, assunto = Contas(decididos=contas.decididos), f"Teste A/B do 1º contato {DOS_TEXTOS[tipo]}"
+    pontos = _pontos(prontos, lambda c: c.versao)
+    if not parcial:
+        onde = f"No teste A/B do 1º contato {DOS_TEXTOS[tipo]}" + (
+            f", em {len(campanhas)} campanhas" if len(campanhas) > 1 else "")
+        _comparar(parte, "texto", f"{tipo}|{versoes.par(a, b)}", assunto, pontos, nomes.get, lambda lado, outro: {
+            "titulo": f"O 1º contato {lado.nome} trouxe mais resposta", "onde": onde,
+            "com": f"a versão {lado.nome}", "sem": f"a versão {outro.nome}",
+            "sugestao": f"Usar no 1º contato {DOS_TEXTOS[tipo]} a versão {lado.nome}.",
+            "guardar": {"versao": textos[lado.codigo], "angulo": versoes_do_teste["angulo"], "terminou": fim.isoformat()}},
+            campanhas=1, campanha_id=ultima.campanha)
+        _firmes(parte, vezes=1 if uma_so else REVISOES_DO_TESTE)
+    achado = next(iter(parte.achados.values()), None)
+    lados = {k: Grupo(k, nome) for k, nome in nomes.items()}
+    for p in pontos:
+        lados[p.lado].somar(p)
+    bastam = all(g.empresas >= MINIMO for g in lados.values())
+    parte.andamento = [] if not andamento or achado and achado["confianca"] >= INDICIO else [{
+        "assunto": assunto, "grupos": [g.numeros() for g in lados.values()], "perto": 10**8, "falta":
+        "todas receberem e terem 7 dias para responder" if parcial else f"{MINIMO} empresas ou mais de cada lado" if not bastam
+        else "a diferença ainda pode ser sorte" if achado else "sem diferença clara até aqui"}]
+    parte.duvidas = {}  # fica fora da conta das comparações do dia
+    contas.juntar(parte)
+    return {"campanhas": sorted(campanhas), "uma_so": uma_so, "lados": {k: g.numeros() for k, g in lados.items()},
+            "na_frente": versoes.codigo(achado["numeros"]["versao"]) if achado else "",
+            "titulo": achado["titulo"] if achado else "", "confianca": achado["confianca"] if achado else 0,
+            "firme": bool(achado and achado["firme"]), "sem_diferenca": not achado and not parcial and bastam}
+
+
+def _testes_do_dia(db, ar: int) -> dict:
+    """O que `_versoes` deixou na conta de hoje da marca (aprendizado.recalcular)."""
+    from .aprendizado import RESUMO
+
+    do_dia = db.execute(select(Aprendizado.numeros).where(Aprendizado.tenant_id == ar, Aprendizado.chave == RESUMO)).scalar()
+    return json.loads(do_dia or "{}").get("versoes", {})
+
+
+def _versoes(db, ar: int, casos: list[Caso], contas: Contas) -> dict:
+    """Os testes A/B do 1º contato e, do texto aprovado, o que ele trouxe desde a aprovação. Em "O que ainda não dá para
+    saber" ficam só os 3 testes mais novos: o que alguém deixou de lado não vai mudar."""
+    testes = defaultdict(list)
+    for camp in db.execute(select(Campanha).where(
+            Campanha.tenant_id == ar, Campanha.versoes.is_not(None), Campanha.tipo.in_(DOS_TEXTOS),
+            Campanha.criado_em >= agora() - timedelta(days=DIAS + 90)).order_by(Campanha.id)).scalars().all():
+        if v := versoes.em_teste(camp):
+            testes[camp.tipo, versoes.par(v["a"], v["b"])].append(camp)
+    resumo = {}
+    for n, ((tipo, par), camps) in enumerate(sorted(testes.items(), key=lambda teste: -teste[1][-1].id)):
+        por_id = {camp.id: camp for camp in camps}
+        resumo[par] = _do_par(contas, tipo, versoes.em_teste(camps[-1]), _casos(db, ar, set(por_id)),
+                              lambda i, por_id=por_id: _esperam_a_versao(db, por_id[i]), andamento=n < 3)
+    for tipo in {chave.split("|")[1] for chave in contas.decididos if chave.startswith("texto|")}:
+        _medir_os_aprovados(contas, "texto", tipo, _pontos(
+            _no_prazo([c for c in casos if c.tipo == tipo]), lambda c: c.versao), lambda _codigo: "")
+    return {"versoes": resumo}
 
 
 # ---------------------------------------------------------------- os toques (follow-ups)
@@ -1663,6 +1773,7 @@ BLOCOS = (
     ("objeções", _objecoes, ("objecao",), ("objecoes", "intencoes", "produtos")),
     ("respostas da equipe", _equipe, ("equipe", "retomada"), ("equipe",)),
     ("testes A/B", _testes, ("ab",), ()),
+    ("versões do 1º contato", _versoes, ("texto",), ("versoes",)),
     ("notas do agente", _notas, ("notas",), ()),
 )
 
@@ -1686,7 +1797,7 @@ def fazer(db, ar: int, decididos: dict | None = None, ontem: dict | None = None)
         parte = Contas(decididos=contas.decididos)
         try:
             with db.begin_nested():
-                usa_casos = bloco in (_comparar_campanhas, _toques, _equipe)
+                usa_casos = bloco in (_comparar_campanhas, _toques, _equipe, _versoes)
                 resumo.update(bloco(db, ar, marca.casos if usa_casos else None, parte))
         except Exception:  # noqa: BLE001
             registro.exception("Aprendizados da marca %s: %s", ar, nome)
@@ -1709,8 +1820,8 @@ def fazer(db, ar: int, decididos: dict | None = None, ontem: dict | None = None)
 # ---------------------------------------------------------------- uma campanha só (a memória dela)
 
 def da_campanha(db, camp: Campanha) -> dict:
-    """O que uma campanha sozinha já mostrou: o funil dela, o que cada horário, segmento e pergunta final ("Variar") trouxe, o
-    teste A/B, se houver, e o que se destacou (com DESTAQUE% de confiança, já descontadas as comparações desta página). Vale só
+    """O que uma campanha sozinha já mostrou: o funil dela, o que cada horário, segmento e pergunta final ("Variar") trouxe, os
+    testes A/B, se houver, e o que se destacou (com DESTAQUE% de confiança, já descontadas as comparações desta página). Vale só
     para ela: é informação, e não vira regra das outras."""
     casos, contas = _casos(db, camp.tenant_id, camp.id), Contas()
     prontos = _no_prazo(casos)
@@ -1733,6 +1844,7 @@ def da_campanha(db, camp: Campanha) -> dict:
     faixas = _tabela(lista, lambda c: f"{_faixa(c.quando):02d}", lambda k: FAIXAS[int(k)])
     return {"funil": _funil(casos), "no_prazo": len(prontos),
             "teste": resultado_do_teste(casos, camp, _sem_o_primeiro(db, camp) if camp.cta_b else 0),
+            "versoes": resultado_das_versoes(db, camp, casos),
             "horarios": faixas or _tabela(lista, lambda c: "manha" if c.quando.hour < 12 else "tarde", PERIODOS.get),
             "canal": NOS_CANAIS[canal], "segmentos": _tabela(prontos, do_segmento, lambda k: segmentos.get(int(k), "")),
             "perguntas": _tabela(com_pergunta, lambda c: c.pergunta, _encurtar),
@@ -1759,3 +1871,40 @@ def resultado_do_teste(casos: list[Caso], camp: Campanha, faltam: int = 0) -> di
             "na_frente": next((x["letra"] for x in lados if achado and x["pergunta"] == achado["numeros"]["pergunta"]), ""),
             "sem_diferenca": achado is None and not faltam and all(
                 lado["empresas"] >= MINIMO and lado["empresas"] == lado["enviadas"] for lado in lados)}
+
+
+def resultado_das_versoes(db, camp: Campanha, casos: list[Caso] | None = None) -> dict | None:
+    """O teste A/B do 1º contato na tela da campanha: o que cada versão trouxe nela e se já dá para dizer qual é a melhor. Se
+    outras campanhas mandaram as mesmas duas versões, quem diz é o que elas somam (`somadas`), que a conta do dia deixou
+    pronto. None: a campanha não tem teste."""
+    v = versoes.em_teste(camp)
+    if v is None:
+        return None
+    codigos = {letra: versoes.codigo(v[letra]) for letra in versoes.LETRAS}
+    faltam, casos = _esperam_a_versao(db, camp), [c for c in casos or [] if c.versao in codigos.values()]
+    dela = _do_par(Contas(), camp.tipo, v, casos, lambda _: faltam)
+    soma = _testes_do_dia(db, camp.tenant_id).get(versoes.par(v["a"], v["b"]), {})
+    vale = soma if soma.get("campanhas") and (not soma["uma_so"] or camp.id not in soma["campanhas"]) else dela
+    na_frente = {codigo: letra.upper() for letra, codigo in codigos.items()}.get(vale["na_frente"], "")
+    if vale["firme"]:
+        frase = f"{vale['titulo']}. Confiança: {vale['confianca']}%."
+    elif vale["confianca"] >= INDICIO:
+        frase = f"A versão {na_frente} está na frente, mas ainda pode ser sorte (confiança {vale['confianca']}%)."
+    elif na_frente:
+        frase = f"A versão {na_frente} está na frente por pouco: a diferença ainda pode ser só sorte."
+    elif vale["sem_diferenca"]:
+        frase = "Sem diferença clara entre as duas."
+    elif faltam and vale is dela:
+        frase = (f"Resultado parcial: {'falta 1 empresa receber' if faltam == 1 else f'faltam {faltam} empresas receberem'} o 1º "
+                 f"contato. Só dá para dizer qual é a melhor depois que todas receberem e tiverem {JANELA} dias para responder.")
+    else:
+        frase = (f"Resultado parcial: só dá para dizer qual é a melhor com {MINIMO} empresas ou mais de cada lado e depois dos "
+                 f"{JANELA} dias para responder. Outras campanhas com estas mesmas duas versões somam.")
+    return {"firme": vale["firme"], "na_frente": na_frente, "frase": frase, "fora": versoes.fora_da_conta(db, camp),
+            "somadas": {"campanhas": len(soma["campanhas"]), "lados": [
+                {"letra": letra.upper(), **soma["lados"][codigo]} for letra, codigo in codigos.items()]}
+            if vale is soma and soma["campanhas"] != [camp.id] else None,
+            "lados": [{"letra": letra.upper(), "nome": dela["lados"][codigo]["nome"], "versao": v[letra],
+                       "enviadas": sum(c.versao == codigo for c in casos),
+                       **{k: dela["lados"][codigo][k] for k in ("empresas", "boas", "taxa")}}
+                      for letra, codigo in codigos.items()]}

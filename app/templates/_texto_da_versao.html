@@ -1,0 +1,3 @@
+{# O texto inteiro de uma versão do 1º contato (app/versoes.py), na página da campanha e na Inteligência. #}
+{% macro texto_da_versao(v) %}<details class="pequeno texto-inteiro"><summary>Ver o texto inteiro</summary>
+  {% for campo, titulo in (('whatsapp', '💬 WhatsApp'), ('texto', 'Texto'), ('assunto', '✉️ Assunto do e-mail'), ('email', '✉️ E-mail')) if v[campo] %}<div class="texto-da-versao"><b>{{ titulo }}</b><br>{{ v[campo] }}</div>{% endfor %}</details>{% endmacro %}

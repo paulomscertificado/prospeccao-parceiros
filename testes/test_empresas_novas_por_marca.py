@@ -29,9 +29,9 @@ SALVAR, BUSCAR, TESTAR = "/empresas-novas/configurar", "/empresas-novas/buscar",
 
 # ---------------------------------------------------------------- montagem
 @pytest.fixture(scope="module")
-def marcas(cliente):
+def marcas(request, cliente):
     """MS e Grupo Certy, cada uma com uma administradora e alguém de vendas. No fim, nada daqui fica nas filas nem nas
-    telas dos outros testes (o banco é um só para a rodada inteira)."""
+    telas dos outros testes (o banco é um só para a rodada inteira). Outro arquivo também usa: cada um cria a sua gente."""
     pessoas = {"ms_admin": ("Ana Novas MS", "admin", "MS Certificação Digital"),
                "ms_vendedora": ("Vera Novas MS", "vendedor", "MS Certificação Digital"),
                "certy_admin": ("Tais Novas Certy", "admin", "Grupo Certy"),
@@ -41,8 +41,8 @@ def marcas(cliente):
         ar = dict(db.execute(select(Tenant.slug, Tenant.id)).all())
         gente = {}
         for chave, (nome, perfil, empresa) in pessoas.items():
-            u = Usuario(nome=nome, email=f"{chave}.novas@exemplo.com.br", perfil=perfil, empresa_nome=empresa,
-                        senha_hash=resumir_senha(SENHA))
+            u = Usuario(nome=nome, email=f"{chave}.{request.module.__name__}@exemplo.com.br", perfil=perfil,
+                        empresa_nome=empresa, senha_hash=resumir_senha(SENHA))
             db.add(u)
             db.flush()
             assert u.tenant_id == ar["grupo-certy" if chave.startswith("certy") else "ms"]

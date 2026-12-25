@@ -430,7 +430,24 @@ class Consultas:
                 f"{teste['achado']['confianca']}%)" if teste["na_frente"] else "sem diferença clara"
                 if teste["sem_diferenca"] else "parcial: só dá para dizer qual é a melhor com "
                 f"{aprendizado_contas.MINIMO} empresas ou mais de cada lado, depois de "
-                f"{aprendizado_contas.JANELA} dias para todas responderem"} if teste else None}
+                f"{aprendizado_contas.JANELA} dias para todas responderem"} if teste else None,
+            "teste_ab_do_1o_contato": self._teste_das_versoes(sozinha["versoes"])}
+
+    def _teste_das_versoes(self, teste: dict | None) -> dict | None:
+        """As duas versões do 1º contato (Empresas novas e textos prontos): o que cada uma diz e o que trouxe."""
+        if not teste:
+            return None
+        somadas = teste["somadas"]
+        return sem_vazios({
+            "versoes": [sem_vazios({
+                "versao": lado["letra"], "o_que_muda": lado["nome"], **{c: limpo(t, 900) for c, t in lado["versao"].items()},
+                "enviada_para": lado["enviadas"], "ja_tiveram_7_dias": lado["empresas"], "responderam_sem_recusar": lado["boas"]})
+                for lado in teste["lados"]],
+            "somando_as_campanhas_com_as_mesmas_duas_versoes": {
+                "campanhas": somadas["campanhas"],
+                "responderam_sem_recusar": [f"{x['letra']}: {x['boas']} de {x['empresas']}" for x in somadas["lados"]]}
+            if somadas else None,
+            "resultado": teste["frase"], "empresas_fora_da_conta_por_texto_mudado_a_mao": teste["fora"]})
 
     # ------------------------------------------------------------ produtos e preços
     def produtos(self) -> dict:

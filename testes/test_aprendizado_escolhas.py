@@ -510,12 +510,12 @@ def test_o_agente_recebe_as_contas_que_a_tela_mostra(marcas):
     assert "e-CNPJ A1 (3, 2 qualificadas, 1 fechou)" in pagina
 
 
-def test_os_dois_agentes_sabem_do_teste_ab_e_do_minimo_dele():
+def test_os_dois_agentes_sabem_dos_testes_ab_e_do_minimo_deles():
     ficha = (Path(__file__).parents[1] / ".claude" / "agents" / "sdr-core.md").read_text(encoding="utf-8")
     for texto in (agente_instrucoes.INSTRUCOES, ficha):
         texto = " ".join(texto.split())
         assert '"Testar duas perguntas"' in texto and f"{contas.MINIMO} empresas ou mais de cada lado" in texto
-        assert "na cadência de textos prontos ele não vale" in texto
+        assert '"Testar duas versões do 1º contato"' in texto and "com a cadência de textos prontos" in texto
 
 
 # ---------------------------------------------------------------- a nota de quem saiu

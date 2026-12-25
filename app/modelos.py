@@ -812,6 +812,9 @@ class Campanha(DaAR, Base):
     cta: Mapped[str] = mapped_column(String(config.CTA_MAXIMO), default="")  # pergunta final (200 até 04/12, 500 até 07/12/2026)
     # teste A/B (23/12/2026): a pergunta que a outra metade das empresas recebe no lugar da `cta` (sdr.metade_do_teste)
     cta_b: Mapped[str | None] = mapped_column(String(config.CTA_MAXIMO), nullable=True)
+    # o texto do 1º contato escrito por uma pessoa (Empresas novas e ritmo humanizado), como estava na montagem, e a
+    # segunda versão, se houver teste A/B (25/12/2026): {"angulo", "a", "b"}, em app/versoes.py
+    versoes: Mapped[str | None] = mapped_column(Text, nullable=True)
     # gerando → aguardando_aprovacao → ativa → concluida | cancelada | erro
     status: Mapped[str] = mapped_column(String(30), default="ativa", index=True)
     etapa: Mapped[str] = mapped_column(String(200), default="")
@@ -878,6 +881,9 @@ class Tarefa(DaAR, Base):
     assunto_email: Mapped[str] = mapped_column(String(200), default="")
     com_visual: Mapped[bool] = mapped_column(Boolean, default=False)  # este toque usa o visual da campanha
     angulo: Mapped[str] = mapped_column(String(20), default="")
+    # qual versão do 1º contato a empresa recebe ("a" ou "b", em Campanha.versoes): a mesma em todos os toques dela.
+    # Vazio: campanha sem versões ou texto mudado à mão (fora da conta do teste A/B)
+    versao: Mapped[str | None] = mapped_column(String(1), nullable=True)
     # rascunho (campanha aguardando aprovação), pendente, feita, pulada, cancelada
     status: Mapped[str] = mapped_column(String(20), default="pendente", index=True)
     resultado: Mapped[str] = mapped_column(Text, default="")

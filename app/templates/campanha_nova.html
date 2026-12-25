@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_vagas_whatsapp.html" import quadro_vagas %}
 {% from "_vagas_email.html" import quadro_vagas_email %}
+{% from "_duas_versoes.html" import quadro_b %}
 {% block titulo %}{{ 'Corrigir a campanha' if corrigir else 'Nova campanha' }}{% endblock %}
 {% block conteudo %}
 {# corrigir: a campanha que não foi montada (rotas/sdr.corrigir_campanha), com tudo o que ela tinha marcado #}
@@ -201,8 +202,19 @@
     {% if previas_prontas %}<div class="ajuda" id="aviso-textos-prontos" hidden>
       <p style="margin:4px 0">Este ritmo usa os textos prontos da equipe, sempre na mesma ordem e sem a IA: o tom e a pergunta final não mudam nada. O nome é o de quem envia, e a saudação (bom dia, boa tarde ou boa noite) segue a hora do envio. Com o e-mail marcado, vai também por e-mail, com a assinatura.</p>
       {% for cid, previa in previas_prontas.items() %}<details class="previa-pronta" data-cadencia="{{ cid }}"><summary>Ver {{ 'o texto' if previa|length == 1 else 'os ' ~ previa|length ~ ' textos' }}</summary>
-        {% for t in previa %}<p style="margin:8px 0 0"><b>D{{ t.dia }} · {{ t.acao }}</b></p><div class="textos-prontos">{{ t.texto }}</div>{% endfor %}
+        {% for t in previa %}<p style="margin:8px 0 0"><b>D{{ t.dia }} · {{ t.acao }}</b>{% if t.aprovado %}{{ aprovado }}{% endif %}</p><div class="textos-prontos">{{ t.texto }}</div>{% endfor %}
       </details>{% endfor %}
+      {% macro campos(cid, letra, v) %}
+        <label>Assunto do e-mail<br><input type="text" name="{{ letra }}_assunto_{{ cid }}" maxlength="200" value="{{ v.assunto }}" data-versao="{{ letra }}" data-campo="assunto"></label>
+        <label>Texto<br><textarea name="{{ letra }}_texto_{{ cid }}" rows="14" maxlength="5000" data-versao="{{ letra }}" data-campo="texto">{{ v.texto }}</textarea></label>
+      {% endmacro %}
+      {% for cid, v in versoes_prontas.items() %}<div class="versoes-prontas" data-cadencia="{{ cid }}" data-duas-versoes>
+        {% call quadro_b('teste_versoes_' ~ cid, v.testar) %}<div class="grade-2">
+          <div><p class="versao-titulo">Versão A</p>{{ campos(cid, 'a', v.a) }}
+            <button type="button" class="btn btn-pequeno" data-texto-da-equipe='{{ v.da_equipe|tojson }}'>Voltar ao texto da equipe</button></div>
+          <div><p class="versao-titulo">Versão B</p>{{ campos(cid, 'b', v.b) }}</div></div>
+          <p class="ajuda">{nome} vira o nome de quem envia, e {empresa}, o da empresa. A saudação do começo segue a hora do envio, e o e-mail leva a assinatura.</p>{% endcall %}
+      </div>{% endfor %}
     </div>{% endif %}
 
     <div id="bloco-pergunta">
@@ -275,7 +287,7 @@
   <button class="btn btn-verde btn-grande">{{ 'Montar a campanha de novo' if corrigir else 'Pesquisar empresas' }}</button>
 </form>
 {% endblock %}
-{% block scripts %}
+{% block scripts %}{% if previas_prontas %}<script src="/static/versoes.js?v=1"></script>{% endif %}
 <script>
 // Atualiza a quantidade de empresas de cada tipo conforme a cidade
 const cidade = document.getElementById('cidade'), estado = document.getElementById('estado');
@@ -399,7 +411,7 @@ const mostrarTextosProntos = () => {
   const prontos = comTextosProntos(), aviso = document.getElementById('aviso-textos-prontos');
   const marcada = document.querySelector('input[name="cadencia_id"]:checked');
   if (aviso) aviso.hidden = !prontos;
-  document.querySelectorAll('.previa-pronta').forEach(d => { d.hidden = !marcada || d.dataset.cadencia !== marcada.value; });
+  document.querySelectorAll('.previa-pronta, .versoes-prontas').forEach(d => { d.hidden = !marcada || d.dataset.cadencia !== marcada.value; });
   ['bloco-tom', 'bloco-pergunta'].forEach(id => { const b = document.getElementById(id); b.classList.toggle('sem-efeito', prontos); b.setAttribute('aria-disabled', prontos ? 'true' : 'false'); });
 };
 document.querySelectorAll('input[name="cadencia_id"]').forEach(r => r.addEventListener('change', () => {

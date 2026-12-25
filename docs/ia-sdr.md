@@ -290,11 +290,12 @@ recusa; o aprovado passa a valer e continua sendo medido.
 **Depois de aprovado:** o que os números desmentem sai de uso (`vale`), a não ser que alguém clique em "Usar mesmo assim"
 (`mesmo_assim`: daí em diante, só sai se uma pessoa tirar). A diferença que só sumiu continua em uso, e o cartão avisa
 (`_ressalva`, a mesma frase no cartão, na Nova campanha e no que o agente lê). Aprovar outra opção da mesma comparação
-(`_comparacao`) troca a que valia: a pergunta final é uma escolha só, e o horário também (a hora e a metade do dia).
+(`_comparacao`) troca a que valia: a pergunta final é uma escolha só, e também o horário (a hora e a metade do dia) e o texto
+do 1º contato de cada tipo de campanha.
 
-**O recusado** não volta a pedir decisão pelos mesmos números. Só a pergunta final volta, se um teste A/B terminado depois da
-decisão mostrar outra vez (`_uma_de_cada_pergunta`). As decisões e a conta do dia da mesma marca esperam uma pela outra
-(`_uma_por_vez`, que trava a linha da marca no PostgreSQL).
+**O recusado** não volta a pedir decisão pelos mesmos números. Só a pergunta final e o texto do 1º contato voltam, se um teste
+A/B terminado depois da decisão mostrar outra vez (`_um_de_cada_escolha`). As decisões e a conta do dia da mesma marca esperam
+uma pela outra (`_uma_por_vez`, que trava a linha da marca no PostgreSQL).
 
 **"Desde a aprovação"** (`_medir_os_aprovados`) compara o aprovado com as outras opções no mesmo período, com o mínimo da
 comparação de cada lado (30 empresas; 8 conversas numa objeção, 15 respostas num toque); só daí sai "confirmam" ou "não
@@ -351,10 +352,14 @@ para "Para decidir"; de 50% a 89% é indício.
 **Quanto ela erra** (simulado em 24 e 25/12/2026: seis meses de envios de mentira, contas todo dia):
 - sem nenhuma diferença de verdade, 7% das marcas viram algum engano como firme (4 em 60); num dia qualquer, 0,4%;
 - teste A/B com duas perguntas iguais: 4% a 10% terminam dizendo que uma ganhou, conforme o tamanho;
-- o que ela enxerga: um A/B de 5% contra 15% de resposta, com 100 empresas de cada lado, fica firme em 77% das vezes. O que
-  muda de campanha para campanha (tom, cadência, segmento) é mais difícil: com o dobro de resposta, só ficou firme em 19 de 40
-  marcas em seis meses, quando o e-mail quase não traz resposta (11 de 40, quando traz tanto quanto o WhatsApp). Nas outras,
-  ficou em Indícios ou nem apareceu;
+- teste A/B com duas versões iguais do 1º contato: 4% a 12%, numa campanha só (60 a 400 empresas) ou somando as de seis meses
+  (de 3 empresas por dia a 200 por mês). Somando com o desconto das outras contas (`REVISOES`), seriam 8% a 19%: por isso ele
+  tem o seu (`REVISOES_DO_TESTE`);
+- o que ela enxerga: um A/B de 5% contra 15% de resposta, com 100 empresas de cada lado, fica firme em 77% das vezes (na pergunta;
+  no 1º contato, em 72%, e com 50 de cada lado, em 45%). Somando campanhas de 10 empresas por dia, 5% contra 10% ficou firme em
+  87% dos testes de seis meses, metade deles até o 78º dia. O que muda de campanha para campanha (tom, cadência, segmento) é
+  mais difícil: com o dobro de resposta, só ficou firme em 19 de 40 marcas em seis meses, quando o e-mail quase não traz
+  resposta (11 de 40, quando traz tanto quanto o WhatsApp). Nas outras, ficou em Indícios ou nem apareceu;
 - aprovado e pior de verdade: saiu de uso sozinho em todas as vezes. Aprovado sem diferença nenhuma: saiu em 6 de cada 10 (em
   4, se a marca só usou o aprovado).
 
@@ -366,15 +371,41 @@ sistema (`recomendacoes`: `docs/white-label.md`, "O que cada marca aprende").
 
 **Onde o aprovado vale:** no SDR Core (`para_a_ia`, os 12 mais novos), nas conversas (`para_as_conversas`: Oportunidades e a
 mensagem que a IA sugere) e na tela de cada campanha (`para_a_campanha`, `_aprendeu.html`): Empresas novas e Renovação só têm
-o lembrete do topo; a Nova campanha tem também o selo nas opções e a pergunta final aprovada já marcada. Usar ou não a
-mensagem que a IA sugere (`DA_MENSAGEM_DA_IA`) é só para a equipe: a IA não lê. Não muda sozinho texto de campanha, cadência
-nem horário, e não entra no pedido da IA das campanhas.
+o lembrete do topo; a Nova campanha tem também o selo nas opções, a pergunta final aprovada já marcada e, nos textos prontos, o
+1º contato aprovado no lugar do texto da equipe (`textos_prontos.primeiro_contato`). Usar ou não a mensagem que a IA sugere
+(`DA_MENSAGEM_DA_IA`) é só para a equipe: a IA não lê. Não muda sozinho texto gravado, cadência nem horário, e não entra no
+pedido da IA das campanhas.
 
-**Teste A/B da pergunta final** (`Campanha.cta_b`, `sdr.metade_do_teste`): duas perguntas, sorteadas por empresa. Não vale com
-"Automática", "Variar" nem com os textos prontos. É a única comparação que mostra a causa. O resultado só sai depois que todas
-receberam o 1º contato e tiveram 7 dias (`_do_teste`): olhando todo dia, uma das duas sempre parece melhor. A pergunta final é
-uma escolha só, venha de um teste ou das campanhas (`aprendizado.PERGUNTA`): a que ganhou um teste é conferida depois no conjunto
-das campanhas (`como_se_mede`).
+**Testes A/B:** são as únicas comparações que mostram a causa, porque quem recebe cada opção é sorteado. São dois:
+
+**Teste A/B da pergunta final** (`Campanha.cta_b`, `sdr.metade_do_teste`), nas campanhas de parceria escritas pela IA: duas
+perguntas, sorteadas por empresa. Não vale com "Automática", "Variar" nem com os textos prontos. O resultado só sai depois que
+todas receberam o 1º contato e tiveram 7 dias (`_do_teste`): olhando todo dia, uma das duas sempre parece melhor. A pergunta
+final é uma escolha só, venha de um teste ou das campanhas (`aprendizado.PERGUNTA`): a que ganhou um teste é conferida depois no
+conjunto das campanhas (`como_se_mede`).
+
+**Teste A/B do 1º contato** (25/12/2026; `app/versoes.py`), nas Empresas novas e no ritmo humanizado, onde o texto é da equipe:
+uma pessoa escreve a segunda versão, e a IA não escreve nem troca nenhuma das duas (nem em `etapa_personalizar`).
+- **Quem recebe o quê:** `versoes.sortear` divide as empresas ao meio na montagem (`sdr.metade_do_teste`; as que ainda não têm
+  WhatsApp nem e-mail, à parte, para não caírem quase todas do mesmo lado). `Tarefa.versao` vai em todos os toques da empresa,
+  no WhatsApp e no e-mail, e segue com ela no e-mail corrigido, no e-mail incluído depois e na troca de quem assina. Só o 1º
+  contato é diferente: os outros toques são iguais para todas.
+- **O texto é o da montagem:** `Campanha.versoes` guarda `{"angulo", "a", "b"}` (sem `b` quando não há teste). Mudar a tela depois
+  não muda o que a campanha manda nem o que a conta mede.
+- **Fora da conta:** a empresa que teve o 1º contato mudado à mão antes de ele sair (`escrita_a_mao`; a mensagem que falhou não
+  saiu) e a que recebeu outro toque antes dele (`_achar_versoes`). A página da campanha diz quantas são as do texto mudado.
+- **O teste é o par de textos** (`versoes.par`), e não a campanha: as campanhas do mesmo tipo com as mesmas duas versões somam,
+  também com a A no lugar da B, e mudar uma palavra começa outro teste (espaço e quebra de linha não contam). O que a campanha
+  não envia (o e-mail de uma só de WhatsApp) não conta como diferença (`que_sai`).
+- **Quando sai o resultado** (`_do_par`): numa campanha só, uma conta no fim, como na pergunta final. Se outra com as mesmas
+  versões começou antes de ela acabar, como nas campanhas de todo dia, o teste não tem fim marcado: a conta é refeita todo dia,
+  com as empresas que já tiveram os 7 dias e um desconto maior (`REVISOES_DO_TESTE`). Os mínimos são os de sempre, 30 empresas de
+  cada lado e 5 respostas boas no melhor, e ele não pesa no desconto das outras comparações do dia.
+- **Aprovado:** nas Empresas novas, só o lembrete (quem cuida deixa essa versão em "Mensagens de venda"); nos textos prontos, a
+  Nova campanha já vem com ela. Depois, ele é medido contra os outros textos que a marca mandar no mesmo tipo de campanha
+  (`como_se_mede`): por isso `Campanha.versoes` guarda o texto também sem teste. Nunca é recomendado a outra marca (`geral`).
+- **Telas:** `_duas_versoes.html` e `static/versoes.js` (escrever as duas), `_teste_das_versoes.html` e
+  `resultado_das_versoes` (página da campanha). Testes: `testes/test_versoes_montagem.py` e `testes/test_versoes_resultado.py`.
 
 Comparação nova: uma função em `BLOCOS`, o texto em `sugerir` e, se puder ser recomendada a todas, a frase em `geral` (nada do
 que a marca escreveu pode sair por ali). A regra que o agente segue está em "Aprendizado", nas `INSTRUCOES` e no
@@ -411,7 +442,7 @@ automático de ângulos/CTAs, fila em Redis para volumes acima de milhares de en
 
 ## Testar antes de aprovar
 
-`campanhas.enviar_teste` (ação `/campanhas/{id}/testar`): a pessoa escolhe a campanha (`campanha_teste`, qualquer uma que ela pode ver, aguardando/ativa/pausada), o canal (`canal_teste` = whatsapp ou email) e o destino dela; vão os toques daquele canal de 1 a 5 empresas (só o primeiro ou todos), com "[TESTE]". A tela mostra quantas mensagens de cada canal a campanha tem (`mensagens_para_teste`). O WhatsApp sai pelo número escolhido na campanha ou por um de quem testa, sempre da marca dela (23/12/2026). Não grava `Mensagem` nos leads, não conta nos limites, não muda a campanha; fica só no log (`testou_campanha`).
+`campanhas.enviar_teste` (ação `/campanhas/{id}/testar`): a pessoa escolhe a campanha (`campanha_teste`, qualquer uma que ela pode ver, aguardando/ativa/pausada), o canal (`canal_teste` = whatsapp ou email) e o destino dela; vão os toques daquele canal de 1 a 5 empresas (só o primeiro ou todos), com "[TESTE]". Na campanha com o teste A/B do 1º contato, as empresas vão uma de cada versão por vez, com a versão no rótulo, e a tela já vem com 2. A tela mostra quantas mensagens de cada canal a campanha tem (`mensagens_para_teste`). O WhatsApp sai pelo número escolhido na campanha ou por um de quem testa, sempre da marca dela (23/12/2026). Não grava `Mensagem` nos leads, não conta nos limites, não muda a campanha; fica só no log (`testou_campanha`).
 
 Aviso do HTML (23/11/2026, pedido de `<responsável>`: o teste do 1º contato chegou só em texto e parecia que o HTML não saía): cada campanha da lista leva `visual.dicas_do_teste` (em que toque começam o HTML do e-mail, da arte ou do e-mail com a marca, e a imagem do WhatsApp; `data-dica-*`/`data-desde-*` no `<option>`). A tela mostra o aviso do canal escolhido e, quando o HTML começa no 2º toque e o teste é "Só o primeiro contato", o botão "Escolher “Todos os 4 toques”". `enviar_teste` devolve `com_visual` (e-mails com o HTML ou WhatsApps com a imagem) e `visual.depois_do_teste` completa o aviso de enviado ("2 com o HTML; o 1º contato vai só em texto") ou explica num alerta por que foi só texto (o 1º contato sai assim, ou a campanha não tem arte no e-mail). Testes: `testes/test_teste_da_campanha.py`.
 
@@ -534,6 +565,8 @@ permissão `campanhas.configurar`). Cada marca tem a sua configuração, as suas
 - `rotinas.rodada`: a cada 15 min chama `rodada_diaria(ar)` para cada marca com a busca ligada (`marcas_com_busca`): uma
   vez por dia depois do `novas_hora` dela; busca de `novas_ultima_data`+1 até 2 dias atrás, no máximo 7 dias; erro da API
   tenta de novo na próxima volta, e o erro de uma marca não para as outras (`rotinas._empresas_novas`).
+- O 1º contato pode ter duas versões (25/12/2026): `novas_teste_ab` e `novas_mensagem_b`, só da marca. A campanha guarda as duas
+  em `etapa_importar` (`versoes_de_hoje`) e sorteia as empresas ("Teste A/B do 1º contato", em "O que a marca aprende").
 - Edição de mensagens na campanha de venda usa `sdr.texto_sem_spam` (preço permitido) em vez de `texto_seguro`.
   `rotinas.responder_automaticamente` não responde leads de venda (`empresas_novas.e_lead_de_venda`).
 - Sem filtro de atividade (pedido de `<responsável>`: venda para qualquer empresa nova). Telefones pelo `type` da CNPJá
@@ -1177,6 +1210,10 @@ cliente rápido". Antes cada pessoa via só as respostas dos leads dela e tinha 
     vazio (a pergunta escrita não é conferida), `personalizar_ia` desligado, tela com o selo "Textos prontos", tom e
     pergunta final apagados (`sem-efeito`) e a prévia de cada ritmo pronto com os passos gravados nele
     (`textos_prontos.previa(db, dono, cadencia)`).
+  - Duas versões do 1º contato (25/12/2026): escritas na Nova campanha, com {nome} e {empresa} trocados em
+    `mensagem(..., escrito=)`. Sem o teste, vale `primeiro_contato`: o texto da equipe, ou o que ganhou um teste e a marca
+    aprovou. Cada ritmo pronto tem os seus campos no formulário, com o número da cadência no nome
+    (`rotas/sdr._versoes_do_formulario`). Veja "Teste A/B do 1º contato", em "O que a marca aprende".
   - Leads (lista, ficha do lead e resultado da busca): as cadências são `cadencias.ativas_da_marca` (na ficha, a marca
     do lead; no resultado da busca, a da busca, `Busca.tenant_id`), e `acoes_em_lote` só aplica a cadência de uma marca
     nas empresas dela (as outras ficam de fora, com aviso). Antes o Admin Master na plataforma via o ritmo e o aplicava

@@ -1,0 +1,15 @@
+{# O teste A/B do 1º contato na página da campanha (aprendizado_contas.resultado_das_versoes, 25/12/2026): o que cada versão diz, o que ela
+   trouxe nesta campanha e, se outras mandaram as mesmas duas, o que elas somam. #}
+{% from "_texto_da_versao.html" import texto_da_versao %}
+{% macro contagem(l) %}{{ l.boas }} de {{ l.empresas }}{% if l.empresas %} ({{ l.taxa }}){% endif %}{% endmacro %}
+{% set v = teste_versoes %}
+<p>1º contato: <b>teste A/B</b> (metade das empresas recebe cada versão, por sorteio)</p>
+<div id="teste-ab" class="teste-ab">
+  {% for l in v.lados %}{% set melhor = v.firme and v.na_frente == l.letra %}<div class="lado {{ 'melhor' if melhor }}"><b>{{ l.letra }}{{ ' ⭐' if melhor }}</b>
+    <div>Versão {{ l.nome }}
+      <div class="pequeno suave">{% if l.empresas %}{{ l.boas }} de {{ l.empresas }} responderam sem recusar em até 7 dias ({{ l.taxa }}){% elif l.enviadas %}enviada para {{ l.enviadas }}: os 7 dias ainda não terminaram{% else %}ainda não saiu{% endif %}{% if l.empresas and l.enviadas > l.empresas %} · mais {{ l.enviadas - l.empresas }} dentro dos 7 dias{% endif %}</div>
+      {{ texto_da_versao(l.versao) }}</div></div>{% endfor %}
+  {% if v.somadas %}<p class="pequeno">Somando {{ 'a outra campanha que mandou' if v.somadas.campanhas == 1 else 'as ' ~ v.somadas.campanhas ~ ' campanhas que mandaram' }} estas mesmas duas versões, responderam bem: {% for l in v.somadas.lados %}<b>{{ l.letra }}</b> {{ contagem(l) }}{{ ' e ' if not loop.last }}{% endfor %}.</p>{% endif %}
+  <p class="pequeno">{% if v.firme %}<b>{{ v.frase }}</b>{% if pode('inteligencia.ver') %} <a href="/inteligencia#sugestoes">Ver na Inteligência</a>{% endif %}{% else %}{{ v.frase }}{% endif %}</p>
+  {% if v.fora %}<p class="pequeno suave">{{ '1 empresa teve o texto do 1º contato mudado à mão e não entra' if v.fora == 1 else v.fora ~ ' empresas tiveram o texto do 1º contato mudado à mão e não entram' }} nesta conta.</p>{% endif %}
+</div>

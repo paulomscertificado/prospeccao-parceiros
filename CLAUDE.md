@@ -32,6 +32,9 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   `app/vagas.py` e `app/vagas_email.py` (vagas por número e por marca).
 - `app/textos_prontos.py`: ritmo humanizado do Grupo Certy (3 toques com os textos da equipe, sem IA; nome de quem envia
   e saudação pela hora do envio). Ângulos `humano_*`; a cadência é só da marca (`tenant_id`).
+- `app/versoes.py`: o texto do 1º contato em duas versões (teste A/B das Empresas novas e dos textos prontos): o que a campanha
+  guarda, o sorteio e o texto mudado à mão. O resultado é de `app/aprendizado_contas.py` ("Teste A/B do 1º contato", em
+  `docs/ia-sdr.md`).
 - `app/rotinas.py`: o relógio (rodada a cada minuto e rotina de hora). `app/trabalhos.py`: tarefas longas em etapas.
 - `app/sdr.py` (IA SDR e envio de WhatsApp), `app/ia.py` (Anthropic), `app/mensagens.py` (limites e registro de envios).
 - SDR Core, o agente do balão (conversa com a equipe, só lê): `app/agente.py` (conversas, limites, a pergunta em segundo
@@ -99,9 +102,10 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   (`marcas_ar`); o filtro por marca nas consultas é automático (`isolamento.py`).
 
 ## Banco de dados (tabelas principais)
-- `leads` (empresas e contatos), `campanhas`, `tarefas` (toques das campanhas e agenda: data, hora, canal, status;
-  `atrasado_desde` = a hora que o toque perdeu, só para as telas), `mensagens` (envios e respostas), `historico`
-  (linha do tempo do lead), `oportunidades` (lead que respondeu).
+- `leads` (empresas e contatos), `campanhas` (`versoes` = o texto do 1º contato como estava na montagem, com a segunda versão se
+  houver teste A/B), `tarefas` (toques das campanhas e agenda: data, hora, canal, status; `atrasado_desde` = a hora que o toque
+  perdeu, só para as telas; `versao` = qual versão a empresa recebe), `mensagens` (envios e respostas), `historico` (linha do
+  tempo do lead), `oportunidades` (lead que respondeu).
 - `usuarios`, `equipes`, `papeis`, `permissoes_papel`, `excecoes_permissao`, `conexoes_whatsapp`, `contas_email`,
   `contas_whatsapp_oficial`.
 - `configuracoes` (plataforma), `configuracoes_ar`, `tenants`, `marcas_ar`, `acessos_master`.
@@ -111,8 +115,8 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   renovou), `certificados` (Renovação), `cadencias`/`passos_cadencia`, `logs` (auditoria), `notificacoes`,
   `base_conhecimento` (respostas da IA).
 - `memorias_lead` (uma por lead), `memoria_uso` (conversas lidas e gasto por marca e dia) e `aprendizados` (o que cada marca
-  aprendeu, só contas e códigos). `oportunidades.motivo` guarda também no que deu o atendimento, e `motivo_em`, até que hora
-  da conversa ele vale.
+  aprendeu: contas, códigos e a pergunta ou o texto dela que ganhou). `oportunidades.motivo` guarda também no que deu o
+  atendimento, e `motivo_em`, até que hora da conversa ele vale.
 - `agente_conversas`/`agente_mensagens` (conversas de cada pessoa com o SDR Core, 90 dias), `agente_notas` (os polegares da
   equipe, só códigos) e `agente_uso` (perguntas e gasto por pessoa e dia).
 
@@ -205,6 +209,9 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   `INSTRUCOES`: o que muda a cada pergunta desfaz o cache e encarece.
 - Tela nova que mostre a memória de um lead: sempre por `memoria.visoes` (ou `visao`, `ficha`), que esconde o que passou só
   por um número de WhatsApp que a pessoa não abre. Nada lento (IA) dentro de um pedido nem da rodada do relógio.
+- Teste A/B do 1º contato: quem muda à mão o texto de um toque passa por `campanhas.editar_texto_do_canal` (ou chama
+  `versoes.escrita_a_mao`), que tira a empresa da conta; toque novo copiado de outro (reenvio, e-mail incluído) copia também a
+  `versao`. Mudou um texto pronto da equipe? O teste que o usava recomeça do zero.
 - Aprendizado: o que é de uma marca só chega a outra pela frase de `aprendizado_contas.geral`. Mudou uma conta de
   `aprendizado_contas.py`? Confira a proporção de enganos ("O que a marca aprende", em `docs/ia-sdr.md`).
 - Mudou a ponte com o WhatsApp Leads? Mude o lado de lá junto (`../whatsapp-leads/app/ponte_nuvem.py` e

@@ -18,7 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import aliased, load_only, selectinload
 
 from . import base_receita, bases_importadas, cadencias, config, contas_email, email_validacao, reservas, ia, mensagens, prospeccao, sdr, trabalhos, util
-from . import textos_prontos
+from . import textos_prontos, versoes
 from .banco import (agora, algum_valor, config_da_ar, gravar_config, ler_config, ler_config_int, ler_config_json,
                     sessao, usar_config_da_ar)
 from .leads_servico import criar_lead, historico, limpar_campos, mudar_status, preencher, registrar_contato
@@ -353,9 +353,11 @@ def etapa_gerar(campanha_id: int, _usuario_id, estado: dict, prazo: float) -> bo
             # a pergunta final escolhida fecha o 1º toque da cadência, seja ele qual for (04/12/2026)
             primeiro = cadencias.angulo_do_primeiro_toque(cad)
             prontos = textos_prontos.e_de_textos_prontos(cad)
+            escritas = versoes.ler(camp.versoes)  # o 1º contato escrito na Nova campanha (25/12/2026)
         escolhidos, textos = estado["escolhidos"], estado["textos"]
         if prontos:  # ritmo humanizado (15/12/2026): os textos prontos entram na montagem (cadencias.aplicar), sem IA
             _anotar(campanha_id, f"Montando os toques de {len(escolhidos)} empresas com os textos prontos...")
+            estado["versoes"] = versoes.sortear(escritas, campanha_id, escolhidos, estado.get("so_fixo", []))
         else:
             _anotar(campanha_id, f"Escrevendo mensagens únicas para {len(escolhidos)} empresas...")
             com_a_outra = sdr.metade_do_teste(campanha_id, escolhidos) if cta_b else set()  # teste A/B
@@ -371,12 +373,13 @@ def etapa_gerar(campanha_id: int, _usuario_id, estado: dict, prazo: float) -> bo
     from . import renovacao
 
     _montar(campanha_id, estado["escolhidos"], {int(k): v for k, v in estado["textos"].items()}, estado.get("so_fixo", []),
-            datas=renovacao.datas_do_estado(estado), ondas=renovacao.ondas_do_estado(estado))
+            datas=renovacao.datas_do_estado(estado), ondas=renovacao.ondas_do_estado(estado),
+            letras={int(k): v for k, v in (estado.get("versoes") or {}).items()})
     return True
 
 
 def _montar(campanha_id: int, escolhidos: list[int], textos: dict[int, dict], so_fixo: list[int] | None = None,
-            datas: dict | None = None, ondas: dict | None = None) -> None:
+            datas: dict | None = None, ondas: dict | None = None, letras: dict[int, str] | None = None) -> None:
     with sessao() as db:
         camp = db.get(Campanha, campanha_id)
         # em segundo plano não há a marca da tela: o horário, a aprovação e os textos são os da marca da campanha
@@ -408,7 +411,8 @@ def _montar(campanha_id: int, escolhidos: list[int], textos: dict[int, dict], so
                               foco_whatsapp=camp.tipo in TIPOS_WHATSAPP_PRIMEIRO,  # venda/renovação: WhatsApp primeiro
                               datas_por_lead=datas,  # renovação: datas contadas do vencimento
                               hora_minima=_hora_minima(db, camp),  # renovação: "das 10:00 às 18:00"
-                              hora_maxima=_hora_maxima(db, camp), feriados=_feriados(db, camp))
+                              hora_maxima=_hora_maxima(db, camp), feriados=_feriados(db, camp),
+                              letras=letras)  # a versão do 1º contato de cada empresa (app/versoes.py)
         if camp.tipo == "renovacao":
             from . import renovacao
 
@@ -533,8 +537,9 @@ def etapa_personalizar(campanha_id: int, usuario_id: int, estado: dict, prazo: f
             usar_config_da_ar(db, campanha.tenant_id)
             usuario = db.get(Usuario, usuario_id)
             tarefa = db.get(Tarefa, lote[0])
-            # o texto pronto do ritmo humanizado não é trocado pela IA (15/12/2026)
-            if tarefa and tarefa.lead and tarefa.canal in ("whatsapp", "email") and not textos_prontos.do_ritmo(tarefa):
+            # o texto pronto do ritmo humanizado não é trocado pela IA (15/12/2026), nem o das versões (25/12/2026)
+            if (tarefa and tarefa.lead and tarefa.canal in ("whatsapp", "email") and not textos_prontos.do_ritmo(tarefa)
+                    and not tarefa.versao):
                 try:
                     r = ia.gerar_abordagem(db, tarefa.lead, usuario)
                 except ia.ErroDaIA as erro:
@@ -815,10 +820,16 @@ def enviar_teste(db, camp: Campanha, usuario: Usuario, canal: str, destino: str,
     tarefas = db.execute(select(Tarefa).where(Tarefa.campanha_id == camp.id,
                                               Tarefa.status.in_(["rascunho", "pendente"]))
                          .order_by(Tarefa.lead_id, Tarefa.data, Tarefa.id)).scalars().all()
+    tarefas = [t for t in tarefas if _texto_do_canal(t, canal)[1]]
+    if duas := versoes.em_teste(camp):  # teste A/B do 1º contato: uma empresa de cada versão por vez
+        da_versao: dict[str, list[int]] = {}
+        for t in tarefas:
+            if t.lead_id not in (delas := da_versao.setdefault(t.versao or "fora", [])):
+                delas.append(t.lead_id)
+        ordem = {i: (n, letra) for letra, delas in da_versao.items() for n, i in enumerate(delas)}
+        tarefas.sort(key=lambda t: ordem[t.lead_id])
     escolhidas, leads = [], []
     for t in tarefas:
-        if not _texto_do_canal(t, canal)[1]:
-            continue
         if t.lead_id not in leads:
             if len(leads) >= max(1, min(empresas, 5)):
                 continue
@@ -842,7 +853,8 @@ def enviar_teste(db, camp: Campanha, usuario: Usuario, canal: str, destino: str,
             return feito
     for t in escolhidas:
         empresa = t.lead.empresa if t.lead else "empresa"
-        rotulo = f"[TESTE · {empresa} · {textos_prontos.nome_do_toque(t.angulo, t.acao)}]"
+        rotulo = f"[TESTE · {empresa} · {textos_prontos.nome_do_toque(t.angulo, t.acao)}" + (
+            f" · versão {t.versao.upper()}]" if duas and t.versao else "]")
         assunto, texto = _texto_do_canal(t, canal)
         if textos_prontos.do_ritmo(t):
             texto = textos_prontos.com_a_saudacao_da_hora(texto)  # como no envio de verdade
@@ -1298,9 +1310,13 @@ def texto_do_canal(t: Tarefa, canal: str) -> tuple[str, str]:
     return _texto_do_canal(t, canal)
 
 
-def editar_texto_do_canal(t: Tarefa, canal: str, texto: str, assunto: str = "") -> None:
-    """Grava o texto (e o assunto, no e-mail) da versão daquele canal: a principal ou a reserva."""
-    texto = texto.strip()
+FORA_DO_TESTE = " Esta empresa saiu da conta do teste A/B: ela já não recebe nenhuma das duas versões."
+
+
+def editar_texto_do_canal(db, t: Tarefa, canal: str, texto: str, assunto: str = "") -> bool:
+    """Grava o texto (e o assunto, no e-mail) da versão daquele canal: a principal ou a reserva. Devolve se a mudança tirou
+    a empresa do teste A/B do 1º contato (versoes.escrita_a_mao)."""
+    texto, antes = texto.strip(), _texto_do_canal(t, canal)
     if t.canal == canal:
         t.mensagem = texto
         if canal == "email":
@@ -1309,6 +1325,12 @@ def editar_texto_do_canal(t: Tarefa, canal: str, texto: str, assunto: str = "") 
         t.mensagem_whatsapp = texto
     else:
         t.mensagem_email, t.assunto_email = texto, assunto[:200]
+    return mudou_de_verdade(antes, _texto_do_canal(t, canal)) and versoes.escrita_a_mao(db, t)
+
+
+def mudou_de_verdade(antes: tuple, depois: tuple) -> bool:
+    """O assunto ou o texto mudou, sem contar espaços e quebras de linha (a caixa de texto da tela os muda sozinha)."""
+    return [" ".join((x or "").split()) for x in antes] != [" ".join((x or "").split()) for x in depois]
 
 
 def canais_do_toque(t: Tarefa) -> list[str]:
@@ -2161,7 +2183,7 @@ def corrigir_email(db, camp: Campanha, lead: Lead, novo: str, usuario: Usuario) 
                           acao=f"Reenvio para o e-mail corrigido ({ultimo.acao})"[:250], assunto=ultimo.assunto,
                           mensagem=ultimo.mensagem, mensagem_whatsapp=ultimo.mensagem_whatsapp,
                           mensagem_email=ultimo.mensagem_email, assunto_email=ultimo.assunto_email,
-                          angulo=ultimo.angulo, status="pendente"))
+                          angulo=ultimo.angulo, versao=ultimo.versao, status="pendente"))
             feito["reenvio"] = True
     return feito
 

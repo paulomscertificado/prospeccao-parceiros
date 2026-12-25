@@ -112,6 +112,8 @@ CHAVES_SO_DA_AR = frozenset({
     "novas_ativo", "novas_ufs", "novas_hora", "novas_maximo_dia", "novas_sem_individual", "novas_canais",
     "novas_dono_id", "novas_excluir_listas", "novas_visual_id", "novas_visual_canais", "novas_visual_toques",
     "novas_email_html", "novas_ultima_data", "novas_ultima_busca", "novas_ultimo_resultado", "novas_tentativas",
+    # o teste A/B do 1º contato: ligado ou não, e a segunda versão (25/12/2026)
+    "novas_teste_ab", "novas_mensagem_b",
     # deixar o sistema recomendar às outras marcas, sem números e sem o nome, o que esta aprendeu (24/12/2026)
     "aprendizado_compartilhar"})
 CHAVES_DA_AR = CHAVES_SO_DA_AR | frozenset({

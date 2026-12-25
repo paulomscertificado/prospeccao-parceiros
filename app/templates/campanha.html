@@ -98,7 +98,7 @@
         </select></div>
       <div id="campo-whatsapp"><label>3. Seu WhatsApp (recebe o teste)</label><input type="text" inputmode="tel" name="whatsapp_teste" placeholder="(81) 99999-0000"></div>
       <div id="campo-email"><label>3. Seu e-mail (recebe o teste)</label><input type="email" name="email_teste" value="{{ usuario.email }}"></div>
-      <div><label>Mensagens de quantas empresas</label><select name="empresas">{% for n in [1, 2, 3, 5] %}<option>{{ n }}</option>{% endfor %}</select></div>
+      <div><label>Mensagens de quantas empresas</label><select name="empresas">{% for n in [1, 2, 3, 5] %}<option {{ 'selected' if teste_versoes and n == 2 }}>{{ n }}</option>{% endfor %}</select>{% if teste_versoes %}<p class="ajuda">Teste A/B: com 2, vai uma de cada versão.</p>{% endif %}</div>
       <div><label>Quais toques</label><select name="toques" id="toques-teste"><option value="primeiro">Só o primeiro contato</option><option value="todos">Todos os 4 toques</option></select></div>
     </div>
     <p class="pequeno suave" id="aviso-canal"></p>
@@ -233,6 +233,7 @@
         {% else %}Resultado parcial: só dá para dizer qual é a melhor com 30 empresas ou mais de cada lado e depois que todas tiveram 7 dias para responder. Outras campanhas com as mesmas perguntas somam na tela Inteligência.{% endif %}</p>
     </div>{% endif %}
     {% endif %}
+    {% if teste_versoes %}{% include "_teste_das_versoes.html" %}{% endif %}
     <p class="pequeno suave">Limites: por contato, por dia, por hora, por campanha e por domínio (Configurações).</p>
     {% if vagas or vagas_email %}<div class="vagas-lado-a-lado">
       {% if vagas %}{{ quadro_vagas(vagas) }}{% endif %}
@@ -354,6 +355,7 @@
   {% for t in resumo.tarefas %}
     {% if t.lead_id != ns.lead %}{% set ns.lead = t.lead_id %}
       <hr><h3 id="lead-{{ t.lead_id }}" class="lead-da-campanha"><a href="/leads/{{ t.lead.id }}">{{ t.lead.empresa }}</a> <span class="pequeno suave">{{ t.lead.categoria.nome if t.lead.categoria else '' }} · score {{ t.lead.score }} · {{ t.lead.fit }}</span>
+        {% if teste_versoes %}{% if t.versao %}<span class="selo selo-azul" title="A versão do 1º contato que esta empresa recebe (teste A/B)">Versão {{ t.versao|upper }}</span>{% else %}<span class="selo" title="O texto do 1º contato foi mudado à mão: esta empresa não entra na conta do teste A/B">fora do teste A/B</span>{% endif %}{% endif %}
         {% if t.status in ('rascunho', 'pendente') %}<form class="inline" method="post" action="/campanhas/{{ c.id }}/remover-lead"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="lead_id" value="{{ t.lead_id }}">
           <select name="motivo" required aria-label="Motivo da retirada" style="width:auto;display:inline-block;padding:2px 6px;font-size:.8rem">
             <option value="">Motivo da retirada…</option>{% for m in config.MOTIVOS_RETIRADA %}<option>{{ m }}</option>{% endfor %}</select>

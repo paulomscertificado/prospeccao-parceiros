@@ -262,6 +262,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #9cc1e6; border-c
   padding: 8px 12px; overflow-wrap: anywhere; }
 .teste-ab .lado.melhor { border-color: var(--verde); background: var(--verde-claro); }
 .teste-ab p { margin: 0; }
+/* As duas versões do 1º contato, onde são escritas (_duas_versoes.html), e o texto inteiro de uma delas: 25/12/2026 */
+.texto-da-versao { white-space: pre-line; font-size: .84rem; background: #f6f9fc; border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; }
+.duas-versoes { border: 1px solid var(--borda); border-radius: 10px; background: #f6f9fc; padding: 12px 14px; margin: 12px 0 4px; }
+.versao-titulo { font-weight: 700; color: var(--texto); margin: 12px 0 4px; }
 /* Avisos de uma ação (salvar, testar, enviar...): presos no alto da tela, para aparecerem mesmo quando a página pula
    para um quadro mais embaixo (#âncora); o × fecha e os de sucesso somem sozinhos (app.js). Pedido da Maria em
    19/11/2026: o erro do teste da API oficial ficava fora da vista. */

@@ -8,11 +8,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from .. import (aprendizado, autorizacao, campanhas as _campanhas, conexoes, empresas_novas, marca, util, vagas,
-                vagas_email)
+from .. import (aprendizado, aprendizado_contas, autorizacao, campanhas as _campanhas, conexoes, empresas_novas, marca,
+                util, vagas, vagas_email, versoes)
 from ..banco import gravar_config, ler_config_int, obter_db, usar_config_da_ar
 from ..modelos import Tarefa, Usuario
-from ..seguranca import exige, registrar_log, verificar_csrf
+from ..seguranca import diferencas, exige, registrar_log, verificar_csrf
 from ..web import aberta_em_outra_marca, avisar, tela, voltar
 
 rotas = APIRouter()
@@ -43,11 +43,13 @@ def tela_empresas_novas(request: Request, usuario: Usuario = Depends(exige("camp
     dono, arte = empresas_novas.dono(db), empresas_novas.arte(db)
     pedir_dono = None if dono else _campanhas.pedir_dono(db, usuario, ar)
     envia = dono or (None if pedir_dono else usuario)  # o "Buscar agora" sem dono escolhido sai em nome de quem clica
+    escritas = versoes.ler(empresas_novas.versoes_de_hoje(db))
     return tela(request, "empresas_novas.html", {
         "cfg": {c: empresas_novas.cfg(db, c) for c in empresas_novas.PADRAO},
         "mensagens": empresas_novas.mensagens(db), "marca_da_tela": marca.da_ar(db, ar),
         "aprendeu": aprendizado.para_a_campanha(db, ar, "empresas_novas"),
-        "angulos": empresas_novas.ANGULOS,
+        "angulos": empresas_novas.ANGULOS, "primeiro": empresas_novas.PRIMEIRO, "versao_b": empresas_novas.versao_b(db),
+        "teste_ab": aprendizado_contas.nomes_das_versoes(escritas["a"], escritas["b"]) if escritas["b"] else None,
         "tem_chave": bool(empresas_novas.chave_api()), "campanhas": campanhas, "empresas_por_campanha": contagem,
         "usuarios": usuarios, "equipe": conexoes.equipe_da_marca(db, ar), "dono": dono, "pedir_dono": pedir_dono,
         "hoje": date.today(),
@@ -211,11 +213,22 @@ async def salvar_mensagens(request: Request, usuario: Usuario = Depends(exige("c
             avisar(request, "Tire as frases de spam (\"excelente oportunidade\", \"promoção\", \"não perca\"...).", "erro")
             return voltar("/empresas-novas#mensagens")
         novas[angulo] = item
+    # o teste A/B do 1º contato (25/12/2026): a versão B só é conferida com ele ligado; desligado, fica guardada
+    ligado, b = bool(form.get("teste_ab")), {c: str(form.get(f"b_{c}", "")).strip() for c in ("assunto", "whatsapp", "email")}
+    if ligado and (erro := versoes.o_que_falta(novas[empresas_novas.PRIMEIRO], b,
+                                               empresas_novas.cfg(db, "novas_canais").split(","))):
+        avisar(request, erro, "erro")
+        return voltar("/empresas-novas#mensagens")
+    antes = {"teste_ab": empresas_novas.cfg(db, "novas_teste_ab")}
     gravar_config(db, "novas_mensagens", json.dumps(novas, ensure_ascii=False))
-    registrar_log(db, usuario, "editou_mensagens_empresas_novas", "configuracao", None, request=request)
+    gravar_config(db, "novas_mensagem_b", json.dumps(b, ensure_ascii=False) if any(b.values()) else "")
+    gravar_config(db, "novas_teste_ab", "1" if ligado else "0")
+    registrar_log(db, usuario, "editou_mensagens_empresas_novas", "configuracao", None, request=request,
+                  mudancas=diferencas(antes, {"teste_ab": "1" if ligado else "0"}))
     db.commit()
     de_quem = marca.da_ar(db, ar)["frase"]("de")
-    avisar(request, f"Mensagens salvas. Valem para as próximas campanhas de Empresas novas {de_quem}.")
+    avisar(request, f"Mensagens salvas. Valem para as próximas campanhas de Empresas novas {de_quem}."
+                    + (" Com o teste A/B, metade das empresas recebe a versão B do 1º contato." if ligado else ""))
     return voltar("/empresas-novas#mensagens")
 
 
@@ -225,7 +238,8 @@ def restaurar_mensagens(request: Request, marca_da_tela: str = Form("", alias="m
     ar = _na_marca_da_tela(db, request, usuario)
     if aberta_em_outra_marca(request, db, marca_da_tela, ar):
         return voltar("/empresas-novas#mensagens")
-    gravar_config(db, "novas_mensagens", "")
+    for chave, valor in (("novas_mensagens", ""), ("novas_mensagem_b", ""), ("novas_teste_ab", "0")):
+        gravar_config(db, chave, valor)
     db.commit()
     avisar(request, f"Mensagens {marca.da_ar(db, ar)['frase']('de')} voltaram ao texto inicial.")
     return voltar("/empresas-novas#mensagens")

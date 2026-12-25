@@ -1,0 +1,16 @@
+{# O teste A/B do 1º contato (app/versoes.py): a chave que liga o teste, a versão B e os botões dela, em Empresas novas e, no
+   ritmo dos textos prontos, na Nova campanha. Quem chama desenha os campos das duas, com data-versao ("a" ou "b") e data-campo,
+   dentro de um data-duas-versoes: o static/versoes.js mostra a B, copia uma na outra e confere as duas antes de enviar. #}
+{% macro quadro_b(nome, ligado, ficar_com_a_b=False) %}
+<div class="duas-versoes">
+  <label class="interruptor"><input type="checkbox" name="{{ nome }}" value="1" data-testar {{ 'checked' if ligado }}>
+    <span class="trilho" aria-hidden="true"></span>
+    <span><b>Testar duas versões do 1º contato</b><br><span class="pequeno suave">metade das empresas recebe a versão A e a outra metade, por sorteio, a versão B</span></span></label>
+  <div data-so-no-teste {{ 'hidden' if not ligado }}>
+    {{ caller() }}
+    <div class="grupo-btn"><button type="button" class="btn btn-pequeno" data-copiar-a>Copiar a versão A na B</button>
+      {% if ficar_com_a_b %}<button type="button" class="btn btn-pequeno" data-ficar-com-a-b>Ficar só com a versão B</button>{% endif %}</div>
+    <p class="ajuda">Mude <b>uma coisa só</b> (a pergunta, a primeira frase...): assim dá para saber o que fez a diferença. Cada empresa recebe uma versão só, no WhatsApp e no e-mail. O resultado aparece na página da campanha e na Inteligência, e soma as campanhas que mandaram estas mesmas duas versões: trocar uma palavra começa outro teste, do zero. Para dizer qual é a melhor, são precisas 60 empresas ou mais (30 de cada lado).</p>
+  </div>
+</div>
+{% endmacro %}

@@ -193,8 +193,9 @@ minha mensagem?".
 ### Texto e cadência de uma marca são só dela
 
 O Grupo Certy tem os textos prontos da equipe e a cadência "Humanizada" (dias 1, 8 e 15) em `app/textos_prontos.py`, com
-a comissão dele. Use sem mudar, só para o Grupo Certy. As cadências da plataforma (`CADENCIA_SDR` e
-`CADENCIAS_SDR_EXTRAS`, em `app/modelos.py`) servem a qualquer marca; a padrão tem 4 toques (dias 1, 3, 7 e 12).
+a comissão dele. Use sem mudar, só para o Grupo Certy; só se pedirem um teste A/B, escreva a segunda versão do 1º contato
+(item 13). As cadências da plataforma (`CADENCIA_SDR` e `CADENCIAS_SDR_EXTRAS`, em `app/modelos.py`) servem a qualquer
+marca; a padrão tem 4 toques (dias 1, 3, 7 e 12).
 
 ### Onde o seu texto entra
 
@@ -205,7 +206,7 @@ do SDR Core, no site. Quem cadastra e envia é a pessoa:
   importada), o tipo de empresa, a quantidade, o tom, a cadência, a pergunta final (ou "Testar duas perguntas", o teste
   A/B), o nome, os canais, o início e o objetivo, e marca "Revisei". O sistema monta a mensagem de cada empresa. O seu
   texto entra na pergunta final ("Escrever a minha") ou, com a campanha montada, toque por toque na página dela, antes de
-  aprovar.
+  aprovar. Na cadência de textos prontos, entra em "Testar duas versões do 1º contato".
 - **Parceria com o mesmo texto para todos:** em Prospecção > Cadências, "+ Template" e "+ Cadência"; depois, em Leads,
   marcar as empresas, "Iniciar cadência" e, no campo ao lado, a cadência nova (a tela vem com a primeira da lista). A
   pessoa envia um por um. Essa cadência não aparece em "+ Criar campanha". Empresa que ainda não está em Leads entra
@@ -224,7 +225,8 @@ do SDR Core, no site. Quem cadastra e envia é a pessoa:
   dela (ou até ele ter um número e um e-mail da marca, dele ou compartilhados com ele).
 - **Empresas novas:** a busca automática, os estados, quem assina, a arte e os textos são de cada marca, em Prospecção >
   Empresas novas. A marca que ainda não configurou está com a busca automática desligada: a pessoa liga lá ou usa o
-  "Buscar agora". Os créditos da busca são os mesmos para todas as marcas.
+  "Buscar agora". Os créditos da busca são os mesmos para todas as marcas. A segunda versão da 1ª mensagem, para um teste
+  A/B, entra no quadro "Mensagens de venda", em "Testar duas versões do 1º contato".
 - **Cadência e template da plataforma:** servem a todas as marcas, e só o Admin Master muda, fora delas. Para uma marca
   só, a pessoa cria um novo dentro dela.
 - **Preço e comissão:** a tabela de produtos fica em Relacionamento > Comissões (só o administrador muda); o texto da
@@ -368,8 +370,10 @@ Aprovar?
 ```
 
 - **Teste A/B:** proponha duas versões que mudam uma coisa só, com o que vai ser medido e quantos envios faltam para
-  comparar: 30 empresas ou mais de cada lado, com 7 dias para todas responderem. O da pergunta final já existe em
-  "+ Criar campanha" ("Testar duas perguntas"); na cadência de textos prontos ele não vale. Tom e cadência se comparam
-  entre campanhas: as duas opções no mesmo período, em 3 campanhas ou mais de cada uma.
+  comparar: 30 empresas ou mais de cada lado, com 7 dias para todas responderem. O sistema tem dois: o da pergunta final,
+  em "+ Criar campanha" ("Testar duas perguntas"), e o do texto do 1º contato ("Testar duas versões do 1º contato"), em
+  Empresas novas > "Mensagens de venda" e, com a cadência de textos prontos, em "+ Criar campanha". Escreva a segunda
+  versão mudando uma coisa só da primeira: uma pessoa confere e cola. Tom e cadência se comparam entre campanhas: as duas
+  opções no mesmo período, em 3 campanhas ou mais de cada uma.
 - **Nota da equipe:** se a pessoa disser que a resposta ficou longa, curta, errada ou sem contexto, corrija ali e siga
   assim até o fim da conversa.

@@ -6,6 +6,9 @@
 - Cada toque tem um ângulo só dele (ANGULOS): cadencias.aplicar monta o texto daqui, nunca da IA, dos tons nem dos
   modelos do segmento (que trocariam o texto ou barrariam a comissão de 30% pela trava de porcentagem). O tom e a
   pergunta final da Nova campanha não valem neste ritmo.
+- O 1º contato pode ter duas versões, escritas na Nova campanha para o teste A/B (app/versoes.py, 25/12/2026): {nome} e
+  {empresa} são trocados aqui. Sem o teste, vale o texto daqui, ou a versão que ganhou um teste e a marca aprovou
+  (`primeiro_contato`).
 - "Meu nome é ...": o nome de quem envia (nome e sobrenome do cadastro: `nome_de_apresentacao`).
 - "Olá, boa tarde!": fica guardado assim e, na hora do envio (WhatsApp e e-mail), vira bom dia, boa tarde ou boa noite
   conforme a hora (`com_a_saudacao_da_hora`). No WhatsApp vale a hora em que o WhatsApp Leads manda: fora do horário
@@ -20,6 +23,7 @@ from datetime import datetime
 
 from sqlalchemy import select
 
+from . import util
 from .banco import agora
 
 MARCA = "grupo-certy"  # ars.AR_CERTY: a única marca que vê este ritmo
@@ -122,24 +126,43 @@ def empresa_da_assinatura(db) -> str:
     return m["nome"] + (f" · {m['site']}" if m.get("site") else "")
 
 
-def mensagem(db, lead, usuario, angulo: str) -> dict:
+def mensagem(db, lead, usuario, angulo: str, escrito: dict | None = None) -> dict:
     """O toque deste ritmo para a empresa, no formato das mensagens da IA SDR (sdr.mensagens_por_regras): WhatsApp,
     e-mail (o mesmo texto com a assinatura) e assunto. O marca.aplicar que vem depois não muda nada: os textos não
-    citam a MS, e a assinatura já é a do Grupo Certy."""
+    citam a MS, e a assinatura já é a do Grupo Certy. `escrito` = o texto e o assunto escritos na Nova campanha."""
     nome = quem_se_apresenta(db, lead, usuario)
-    modelo = TEXTOS[angulo]
-    texto = modelo["texto"].replace(COM_O_NOME, COM_O_NOME.format(nome=nome) if nome else SEM_O_NOME)
+    modelo = escrito or TEXTOS[angulo]
+    valores = {"nome": nome or "a equipe",
+               "empresa": util.nome_para_mensagem(lead.empresa) if lead is not None else "(nome da empresa)"}
+
+    def trocar(texto: str) -> str:
+        return re.sub(r"\{(nome|empresa)\}", lambda m: valores[m.group(1)],
+                      texto if nome else texto.replace(COM_O_NOME, SEM_O_NOME))
+
+    texto = trocar(modelo["texto"])
     assinatura = "\n\n" + (f"{nome}\n" if nome else "") + empresa_da_assinatura(db)
-    return {"whatsapp": texto, "email": texto + assinatura, "assunto": modelo["assunto"], "fonte": "textos prontos"}
+    return {"whatsapp": texto, "email": texto + assinatura, "assunto": trocar(modelo["assunto"])[:200],
+            "fonte": "textos prontos"}
 
 
-def previa(db, usuario, cadencia) -> list[dict]:
+def primeiro_contato(cadencia, aprovado: dict | None = None) -> tuple[str, dict]:
+    """O ângulo do 1º contato da cadência e o texto dele: o da equipe, ou o que ganhou um teste A/B e alguém aprovou na
+    Inteligência (`aprovado` = aprendizado.para_a_campanha(...)["texto"])."""
+    from . import cadencias
+
+    angulo = cadencias.angulo_do_primeiro_toque(cadencia)
+    return angulo, (aprovado["versao"] if aprovado and aprovado.get("angulo") == angulo else TEXTOS[angulo])
+
+
+def previa(db, usuario, cadencia, aprovado: dict | None = None) -> list[dict]:
     """Os toques da cadência como sairiam pela pessoa (para a tela da Nova campanha): os dias e os toques gravados nela
-    (a equipe pode mudar os dias ou tirar um toque em Cadências)."""
+    (a equipe pode mudar os dias ou tirar um toque em Cadências). `aprovado` = o de `primeiro_contato`."""
     from . import marca
 
-    return [{"dia": p.dia, "acao": p.acao or ANGULOS[p.angulo],
-             "texto": marca.aplicar(mensagem(db, None, usuario, p.angulo)["whatsapp"], usuario, cadencia.tenant_id)}
+    primeiro, texto = primeiro_contato(cadencia, aprovado)
+    return [{"dia": p.dia, "acao": p.acao or ANGULOS[p.angulo], "aprovado": p.angulo == primeiro and texto != TEXTOS[primeiro],
+             "texto": marca.aplicar(mensagem(db, None, usuario, p.angulo, texto if p.angulo == primeiro else None)["whatsapp"],
+                                    usuario, cadencia.tenant_id)}
             for p in sorted(getattr(cadencia, "passos", None) or [], key=lambda p: (p.dia, p.id or 0))
             if (p.angulo or "") in ANGULOS]
 

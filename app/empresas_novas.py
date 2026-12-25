@@ -29,7 +29,7 @@ from datetime import date, datetime, timedelta
 import httpx
 from sqlalchemy import select
 
-from . import config, util
+from . import config, util, versoes
 from .banco import _ar_da_config, agora, gravar_config, ler_config, sessao, usar_config_da_ar
 from .modelos import Campanha, Lead, Usuario
 
@@ -47,6 +47,7 @@ ANGULOS = {
     "venda_lembrete": "Lembrete",
     "venda_ultimo": "Último contato (encerramento educado)",
 }
+PRIMEIRO = "venda_boas_vindas"  # o 1º contato: o toque que pode ter duas versões (app/versoes.py)
 CADENCIA_NOME = "Venda – Empresas novas (D1, D3, D7)"
 CADENCIA_PASSOS = [(1, "venda_boas_vindas", "Boas-vindas e oferta do certificado"),
                    (3, "venda_lembrete", "Lembrete"),
@@ -68,6 +69,8 @@ PADRAO = {
     "novas_visual_canais": "email",
     "novas_visual_toques": "seguintes",
     "novas_email_html": "1",           # botão "E-mail em HTML com a marca" (só aparece com o módulo liberado)
+    "novas_teste_ab": "0",             # 1 = metade das empresas recebe a versão B do 1º contato (app/versoes.py)
+    "novas_mensagem_b": "",            # a versão B: {"assunto", "whatsapp", "email"}, também com o teste desligado
 }
 LIMITE_TESTE = 10  # consulta de teste: 10 empresas = 1 crédito
 # "Buscar agora": quantas empresas pedir à CNPJá, escolhido na tela (pedido da Maria em 12/11/2026). A campanha leva
@@ -133,6 +136,25 @@ def mensagens(db) -> dict:
     except ValueError:
         salvas = {}
     return {a: {**MENSAGENS_PADRAO[a], **(salvas.get(a) or {})} for a in MENSAGENS_PADRAO}
+
+
+def versao_b(db) -> dict:
+    """A segunda versão do 1º contato, escrita na tela pela marca que vale nesta sessão (campos vazios: ninguém escreveu).
+    A de uma marca nunca vale para outra."""
+    try:
+        salva = json.loads(cfg(db, "novas_mensagem_b") or "{}")
+    except ValueError:
+        salva = {}
+    return {campo: str(salva.get(campo) or "") for campo in MENSAGENS_PADRAO[PRIMEIRO]}
+
+
+def versoes_de_hoje(db, canais: str = "") -> str:
+    """O 1º contato como está na tela agora, para a campanha guardar (Campanha.versoes): a versão A e, com o teste A/B
+    ligado, a B. `canais` = os da campanha (vazio: os da configuração)."""
+    a, b = mensagens(db)[PRIMEIRO], versao_b(db)
+    ligado = cfg(db, "novas_teste_ab") == "1" and all(b.values())
+    return versoes.guardar(PRIMEIRO, a, versoes.que_sai(a, b, (canais or cfg(db, "novas_canais")).split(","))
+                           if ligado else None)
 
 
 def chave_api() -> str:
@@ -447,8 +469,9 @@ def garantir_cadencia(db):
     return cad
 
 
-def textos_do_lead(db, lead: Lead, usuario: Usuario | None) -> dict:
-    """Mensagens dos 3 toques para a empresa ({empresa}, {vendedor}, {cidade} trocados), em nome da marca do lead."""
+def textos_do_lead(db, lead: Lead, usuario: Usuario | None, primeiro: dict | None = None) -> dict:
+    """Mensagens dos 3 toques para a empresa ({empresa}, {vendedor}, {cidade} trocados), em nome da marca do lead.
+    `primeiro` = a versão do 1º contato que ela recebe."""
     from . import marca
 
     vendedor = util.primeiro_nome(usuario.nome) if usuario and usuario.perfil != "parceiro" else "a equipe"
@@ -465,9 +488,11 @@ def textos_do_lead(db, lead: Lead, usuario: Usuario | None) -> dict:
         texto = re.sub(r"\{(empresa|vendedor|cidade|minha_empresa)\}", lambda x: valores[x.group(1)], texto)
         return marca.aplicar(texto, quem, ar)
 
+    escritas = mensagens(db)
+    escritas[PRIMEIRO] |= primeiro or {}
     return {a: {"whatsapp": trocar(m["whatsapp"]), "email": trocar(m["email"]) + assinatura,
                 "assunto": trocar(m["assunto"])[:200], "fonte": "empresas_novas"}
-            for a, m in mensagens(db).items()}
+            for a, m in escritas.items()}
 
 
 def registrar_busca(db, registros: list[dict], desde: date, ate: date, ufs: list[str], usuario: Usuario | None,
@@ -570,7 +595,8 @@ def incluir_emails(db, camp: Campanha) -> int:
         db.add(Tarefa(tipo="prospeccao", lead_id=t.lead_id, passo_id=t.passo_id, campanha_id=t.campanha_id,
                       usuario_id=t.usuario_id, canal="email", data=data, hora=hora, acao="Contato por email",
                       assunto=t.assunto_email or "", mensagem=t.mensagem_email, mensagem_email=t.mensagem_email,
-                      assunto_email=t.assunto_email or "", angulo=t.angulo, status=t.status, com_visual=t.com_visual))
+                      assunto_email=t.assunto_email or "", angulo=t.angulo, versao=t.versao, status=t.status,
+                      com_visual=t.com_visual))
         t.mensagem_email = t.assunto_email = ""  # cada mensagem num canal só: o mesmo toque nunca sai duas vezes
         ja_tem.add((t.lead_id, t.passo_id, t.angulo))
         criados += 1
@@ -631,7 +657,7 @@ def etapa_importar(campanha_id: int, estado: dict, prazo: float) -> bool:
     """Fase "novas" da montagem: cadastra as empresas (em lotes) e escreve as mensagens. True = pronta para montar."""
     import time
 
-    from . import cadencias, reservas
+    from . import cadencias, campanhas, reservas
     from .leads_servico import criar_lead
 
     registros = estado["registros"]
@@ -677,7 +703,12 @@ def etapa_importar(campanha_id: int, estado: dict, prazo: float) -> bool:
         camp = db.get(Campanha, campanha_id)
         usuario = db.get(Usuario, camp.usuario_id)
         usar_config_da_ar(db, ar)
-        estado["textos"] = {str(i): textos_do_lead(db, db.get(Lead, i), usuario) for i in estado["escolhidos"]}
+        camp.versoes = versoes_de_hoje(db, camp.canais)  # daqui em diante valem estes textos, mesmo que a tela mude
+        escritas, canais = versoes.ler(camp.versoes), [c for c in camp.canais.split(",") if c]
+        estado["versoes"] = versoes.sortear(escritas, campanha_id, estado["escolhidos"], [
+            i for i in estado["escolhidos"] if not campanhas.tem_canal(db.get(Lead, i), canais)])
+        estado["textos"] = {str(i): textos_do_lead(db, db.get(Lead, i), usuario, escritas[estado["versoes"][i]])
+                            for i in estado["escolhidos"]}
         estado["so_fixo"] = [i for i in estado["escolhidos"]
                              if not (db.get(Lead, i).whatsapp or db.get(Lead, i).email)]
     estado.pop("registros", None)  # não precisa mais guardar a lista inteira
