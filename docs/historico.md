@@ -169,3 +169,8 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   botões de Situação, e o número "Não saíram" abre só o que não saiu. Os números do topo de Envios abrem a lista
   inteira do que contam, e o filtro de campanha de lá traz todas as não arquivadas (eram as 100 mais novas). Com mais
   de 10.000 envios na fila, a tela avisa que conta só os primeiros. O que sai e quando não mudou.
+- 25/12/2026, 01:08: publicada a versão ec0141b, com as duas mudanças logo acima (quem assina as mensagens da campanha
+  que passa para outra pessoa e os números da fila inteira). O site ficou uns 2 segundos parado, num feriado e sem envios
+  até 28/12, e os números ligados voltaram sem QR code novo. O código do WhatsApp Leads não mudou: ele só reiniciou.
+  Antes, cópia de segurança na hora e ensaio no próprio servidor, com uma cópia do banco e sem internet: os números das
+  duas telas bateram com o banco e com a lista que cada um abre, e as páginas abriram no mesmo tempo da versão de antes.
