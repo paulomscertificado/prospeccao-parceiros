@@ -23,6 +23,17 @@ def chave_texto(texto: str) -> str:
     return re.sub(r"\s+", " ", sem_acento(texto or "").lower()).strip()
 
 
+def sem_nulo(valor):
+    """O que veio de fora (um JSON inteiro) sem o caractere nulo (\\x00) nos textos: o PostgreSQL recusa gravar com ele."""
+    if isinstance(valor, str):
+        return valor.replace("\x00", "")
+    if isinstance(valor, list):
+        return [sem_nulo(v) for v in valor]
+    if isinstance(valor, dict):
+        return {chave: sem_nulo(v) for chave, v in valor.items()}
+    return valor
+
+
 # ---------------------------------------------------------------- CNPJ
 
 def normalizar_cnpj(cnpj: str) -> str:

@@ -13,6 +13,7 @@ from ..leads_servico import historico
 from ..modelos import Cadencia, Campanha, Lead, PassoCadencia, Tarefa, Template, Usuario
 from ..seguranca import exige, registrar_log, ve_tudo, verificar_csrf
 from ..web import avisar, tela, voltar
+from .sdr import _destino_seguro
 
 rotas = APIRouter()
 log = logging.getLogger(__name__)
@@ -218,8 +219,7 @@ def acao_tarefa(request: Request, tarefa_id: int, acao: str, resultado: str = Fo
                 db: Session = Depends(obter_db)):
     t = _tarefa(db, tarefa_id, usuario)
     lead = t.lead
-    if not voltar_para.startswith("/"):
-        voltar_para = "/agenda"
+    voltar_para = _destino_seguro(voltar_para, "/agenda")
     if voltar_para.startswith("/agenda") and not autorizacao.pode(usuario, "agenda.ver"):
         voltar_para = "/fila"  # Agenda desligada: volta para a Minha fila
     fechada = t.status not in ("pendente", "rascunho")  # outra pessoa ou a rotina já fechou, com esta tela aberta

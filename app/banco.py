@@ -6,7 +6,7 @@ import json
 import logging
 import re
 import threading
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime
 from weakref import WeakKeyDictionary
 
@@ -66,6 +66,9 @@ async def _vez_do_pedido():
         fila.release()
 
 
+vez_do_pedido = asynccontextmanager(_vez_do_pedido)
+
+
 def obter_db(_vez: None = Depends(_vez_do_pedido)):
     """Dependência do FastAPI: uma sessão do banco por pedido, na vez dele."""
     db = FabricaSessao(bind=motor_das_telas)
@@ -76,9 +79,10 @@ def obter_db(_vez: None = Depends(_vez_do_pedido)):
 
 
 @contextmanager
-def sessao():
-    """Para rotinas fora das telas (tarefas em segundo plano, scripts)."""
-    db = FabricaSessao()
+def sessao(do_pedido: bool = False):
+    """Para rotinas fora das telas (tarefas em segundo plano, scripts). do_pedido: para quem atende um pedido sem o
+    obter_db (o webhook da Meta), com uma conexão das telas; antes, espere a vez (vez_do_pedido)."""
+    db = FabricaSessao(bind=motor_das_telas) if do_pedido else FabricaSessao()
     try:
         yield db
         db.commit()
@@ -619,6 +623,8 @@ def tirar_frase_de_saida_uma_vez() -> None:
 INDICES_PARCIAIS = (
     # o número vermelho do menu Conversas (conexoes.mensagens_nao_lidas) conta só as recebidas não lidas, a cada tela
     ("ix_mensagens_whatsapp_nao_lidas", "mensagens_whatsapp", "conexao", "direcao = 'entrada' AND NOT lida"),
+    # os toques de uma campanha: sem ele, cada conta da página dela (umas 10) percorria a tabela inteira (25/12/2026)
+    ("ix_tarefas_da_campanha", "tarefas", "campanha_id", "campanha_id IS NOT NULL"),
 )
 
 

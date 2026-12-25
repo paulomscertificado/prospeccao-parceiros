@@ -42,6 +42,13 @@ execução, e quem já tinha a conexão não terminava. O que mantém isso resol
 - quem está com uma sessão de `sessao()` ou `FabricaSessao()` aberta não abre outra: passe o `db` adiante;
 - cada pedido usa uma sessão de `obter_db` só, e fica com o lugar na fila até a resposta sair. Trabalho demorado vai
   para segundo plano (`app/trabalhos.py`);
+- o webhook da Meta (`api.webhook_receber`) não tem o `obter_db`, mas entra na mesma fila (`banco.vez_do_pedido`) e usa uma
+  conexão das telas (`sessao(do_pedido=True)`): a resposta avisa a equipe por e-mail, e o envio abre outra sessão no meio. Até
+  25/12/2026 as duas eram do mesmo grupo, e 8 respostas juntas ficavam uma esperando a outra. São 4 por vez em cada processo
+  (`api.DA_META_POR_VEZ`): a IA pode levar até 90 s em cada uma, e os outros lugares ficam para as telas;
+- o arquivo mandado com o `x-csrf-token` no cabeçalho é recebido inteiro numa dependência da rota, antes da fila
+  (`conversas._receber_o_arquivo`, 25/12/2026). Lido dentro da função, ele segurava o lugar e a conexão até chegar, por mais
+  que demorasse com a internet do celular caindo. Com o `csrf` no próprio formulário, o `verificar_csrf` já faz isso;
 - quem compara o motor de uma sessão aceita os dois. O filtro por marca (`isolamento._do_sistema`) só funciona assim;
 - depois de uma publicação, um processo só prepara o banco, e o outro espera a vez dele e já encontra pronto
   (`banco._um_processo_por_vez`). Nenhum atende antes disso: um `ALTER TABLE` com telas abertas para o site inteiro, porque
@@ -49,9 +56,15 @@ execução, e quem já tinha a conexão não terminava. O que mantém isso resol
 - o PostgreSQL do servidor aceita 60 conexões: 36 do site (2 processos de 18), 10 da API de licenças do Assinador e o
   resto para as cópias e a manutenção. Antes de aumentar um grupo, refaça a conta.
 
-**Tamanho das colunas nos testes** (23/12/2026): o SQLite aceita um texto maior que o `String(n)` da coluna, e o
-PostgreSQL recusa. O `testes/conftest.py` põe essa conferência nas tabelas dos testes: o texto que não cabe falha no
-teste, e não só no servidor.
+**Página de uma campanha grande** (25/12/2026): o número de consultas ao banco é o mesmo com 6 ou com 400 empresas. As
+empresas vêm junto com os toques (`selectinload`), quem conta as mensagens do teste é o banco
+(`campanhas.mensagens_para_teste`), e o índice `ix_tarefas_da_campanha` (`banco.INDICES_PARCIAIS`, criado na publicação)
+acha os toques da campanha sem percorrer a tabela. Num banco de teste, a de 400 empresas passou de 1.181 consultas e 2,4 s
+para 86 e 1 s.
+
+**O que o PostgreSQL recusa, nos testes**: o SQLite aceita um texto maior que o `String(n)` da coluna (23/12/2026) e o
+caractere nulo, `\x00`, em qualquer texto (25/12/2026). O `testes/conftest.py` põe as duas conferências no banco dos testes:
+o texto que o servidor não aceitaria falha no teste, e não só lá.
 
 ## Fluxo principal
 

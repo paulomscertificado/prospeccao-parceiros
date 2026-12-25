@@ -49,7 +49,10 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
   celular (digite com DDD). Sai na hora pelo número que a tela mostra (para trocar, escolha outro em cima da lista);
   quem pediu SAIR não recebe. O que você começou a escrever para um contato, com o arquivo escolhido, espera na conversa
   dele: dá para abrir outra e voltar (também com o celular e o nome da **+ Nova mensagem**). Se uma mensagem não sair, a
-  tela avisa de quem era. Sair da tela com algo escrito e não enviado perde o texto: o navegador pergunta antes.
+  tela avisa de quem era. A que for recusada depois (ex.: o contato pediu para não receber mensagens, ou o arquivo não
+  chegou inteiro) fica na conversa com **⚠️ não saiu** (o motivo aparece com o mouse em cima), e quem escreveu recebe um
+  aviso com o motivo, em **Avisos**, que abre a conversa (desde 25/12/2026; antes ela sumia da conversa). Sair da tela com
+  algo escrito e não enviado perde o texto: o navegador pergunta antes.
   O celular aparece sempre com o 9 na frente, mesmo quando o WhatsApp entrega o número antigo sem ele; a busca
   acha o contato digitando o número com ou sem o 9.
   A tela se atualiza sozinha enquanto está aberta: mensagem nova aparece em até uns 15 segundos. Para gastar pouco
@@ -86,8 +89,8 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
   **API Oficial** (número oficial) não tem esse botão.
   **Mensagem que se perdeu no caminho** (desde 05/12/2026): se o WhatsApp Leads levou uma mensagem e não confirmou
   em 3 horas (o sistema reiniciou ou a internet caiu bem na hora), ela vai de novo sozinha, sem sair duas vezes. Se
-  passar de 6 dias sem confirmação, ela fica com erro e o aviso "pode ter saído ou não": confira na conversa e mande
-  de novo se precisar. Um pedido da tela WhatsApp (por exemplo, **Apagar para todos**) sem resposta em 3 horas vira
+  passar de 6 dias sem confirmação, ela fica com erro e quem escreveu recebe o aviso "pode ter saído ou não": confira na
+  conversa e mande de novo se precisar. Um pedido da tela WhatsApp (por exemplo, **Apagar para todos**) sem resposta em 3 horas vira
   erro com aviso, em vez de ficar esperando: confira e peça de novo.
   **Fotos e áudios:** a foto (e a figurinha) aparece dentro da mensagem, como no WhatsApp; clique nela para abrir
   inteira numa aba nova. O áudio aparece com o botão ▶ para ouvir ali mesmo (também os que a equipe manda pelo

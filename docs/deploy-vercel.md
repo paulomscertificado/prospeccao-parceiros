@@ -145,6 +145,12 @@ Vale também no servidor (desde 17/11/2026), onde o WhatsApp Leads roda ao lado 
    confirmados e voltava a cada troca. Os bloqueados (quem mandou SAIR) vêm antes das respostas, mas com elas à mão
    (`recebidas_do_lote`): o SAIR da troca diz por qual número QR ele chegou (`sdr.leads_do_sair_no_qr`, conferência de
    05/12/2026).
+   Desde 25/12/2026 o retorno perde o caractere nulo (`\x00`) dos textos antes de tudo (`util.sem_nulo`): o PostgreSQL recusa
+   o texto com ele, e uma mensagem assim no lote parava a cópia das conversas de todos os números, porque o mesmo lote
+   voltava a cada troca. E a mensagem que uma pessoa mandou (`manual`: a tela Conversas e os testes) e voltou com erro, ou
+   ficou sem confirmação, vira uma linha "não saiu" na conversa (`api._nao_saiu`: `MensagemWhatsApp` com `status` "erro", o
+   motivo e `id_wl` = menos o id da ponte) e um aviso para quem mandou. Se a confirmação ainda chegar, essa linha sai e fica
+   a cópia que vem de lá. Testes: `testes/test_defeitos_do_ensaio.py`.
 
 **Tela WhatsApp** (`rotas/whatsapp.py`, menu "WhatsApp"): a mesma tela do WhatsApp Leads (situação, QR code,
 modo teste, pausar, desligar, regras de envio). Cada botão vira um pedido na tabela `comandos_whatsapp`; a troca
@@ -275,7 +281,9 @@ parte 27 do `whatsapp-leads/testes/teste_ponta_a_ponta.py`).
 
 **Enviar arquivo (📎)** (24/11/2026, pedido de `<responsável>`: "dê também a possibilidade de enviar arquivos"):
 `POST /conversas/api/enviar-arquivo` (multipart: `arquivo`, `telefone`, `numero`, `texto` = legenda, `nome`; CSRF no
-cabeçalho; `conversas.enviar`, número entre os que a pessoa vê, opt-out e ponte como no envio de texto). Só as extensões
+cabeçalho; `conversas.enviar`, número entre os que a pessoa vê, opt-out e ponte como no envio de texto). O arquivo chega
+inteiro antes de o pedido entrar na fila das telas (`conversas._receber_o_arquivo`; `docs/arquitetura.md`, "Conexões com o
+banco"). Só as extensões
 de `conversas.TIPOS_DE_ARQUIVO` (o tipo vem da extensão, nunca do navegador), até `MAXIMO_ARQUIVO` (15 MB); o nome
 perde a pasta do computador (`_nome_do_arquivo`). O arquivo espera em `arquivos_envio` (fora do backup) e a
 `ponte_whatsapp` ganha `arquivo_id`; a troca manda `arquivo: {id, hash, tipo, nome}` e o computador baixa em

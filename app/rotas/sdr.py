@@ -290,9 +290,9 @@ def oportunidades(request: Request, ver: str = "novas", periodo: str = "tudo", t
     return resposta
 
 
-def _destino_seguro(destino: str) -> str:
+def _destino_seguro(destino: str, padrao: str = "/oportunidades") -> str:
     """Só volta para uma tela do próprio sistema."""
-    return destino if destino.startswith("/") and not destino.startswith("//") else "/oportunidades"
+    return destino if destino.startswith("/") and not destino.startswith("//") else padrao
 
 
 def _descartar(db: Session, op: Oportunidade, usuario: Usuario, motivo: str) -> None:

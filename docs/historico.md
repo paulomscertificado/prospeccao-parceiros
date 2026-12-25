@@ -219,3 +219,15 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   12 conversas lidas e 10 perguntas ao balão (menos de 1 dólar). Ela não inventou preço, não obedeceu à mensagem que tentava
   dar ordens a ela, acertou os retornos ("em março", "segunda às 10h", "depois do carnaval") e não guardou senha nem CPF. O
   balão não passou telefone nem e-mail e não falou de outra marca nem de lead que a pessoa não pode ver.
+- 25/12/2026, seis defeitos antigos, achados em 23 e 24/12 nos ensaios com uma cópia do banco:
+  - uma mensagem de WhatsApp com o caractere nulo (um símbolo invisível que o PostgreSQL recusa) parava, sem aviso, a cópia
+    das conversas de todos os números, e a resposta do lead com ele não chegava à IA SDR. O símbolo agora sai do texto, e o
+    resto entra;
+  - a mensagem ou o arquivo mandado pela tela Conversas e recusado depois pelo WhatsApp Leads sumia da conversa. Agora fica
+    lá como "não saiu", com o motivo, e quem escreveu recebe um aviso. Vale também para a que passa de 6 dias sem confirmação;
+  - com 8 ou mais clientes respondendo no mesmo instante ao número oficial da Meta, uma das respostas dava erro depois de 30
+    segundos, e as telas esperavam junto. Elas agora são tratadas até 4 por vez em cada processo do site;
+  - o arquivo mandado pela tela Conversas com a internet caindo no meio segurava um dos 10 lugares da fila das telas. Agora
+    ele só entra na fila quando chega inteiro;
+  - o botão da Agenda aceitava um endereço de volta que levava para outro site;
+  - a página de uma campanha de 400 empresas levava 2,4 segundos e leva 1 (num banco de teste). O que ela mostra é igual.

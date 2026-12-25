@@ -624,13 +624,20 @@ def anexo_da_mensagem(mid: int, request: Request, usuario: Usuario = Depends(exi
                                f"filename*=UTF-8''{quote(nome)}"})
 
 
-@rotas.post("/conversas/api/enviar-arquivo", dependencies=[Depends(verificar_csrf)])
+async def _receber_o_arquivo(request: Request) -> None:
+    """Recebe o arquivo inteiro antes de o pedido entrar na fila das telas e pegar a conexão do banco (obter_db). Quando ele
+    parava no meio, com a internet do celular caindo, o lugar na fila ficava preso (25/12/2026). Sem login, nem recebe."""
+    if request.session.get("usuario_id"):
+        await request.form()
+
+
+@rotas.post("/conversas/api/enviar-arquivo", dependencies=[Depends(verificar_csrf), Depends(_receber_o_arquivo)])
 async def enviar_arquivo(request: Request, usuario: Usuario = Depends(exige("conversas.enviar")),
                          db: Session = Depends(obter_db)):
     """O 📎 da tela (pedido da Maria em 24/11/2026: "dê também a possibilidade de enviar arquivos"): o arquivo vai com o
     texto como legenda. Foto sai como foto; PDF, Word, planilha, áudio, vídeo e os outros, como documento, com o nome.
     Até 15 MB e só os tipos de TIPOS_DE_ARQUIVO. As mesmas regras do envio de texto: números que a pessoa vê, SAIR."""
-    form = await request.form()
+    form = await request.form()  # já recebido (_receber_o_arquivo)
     arquivo = form.get("arquivo")
     if arquivo is None or not hasattr(arquivo, "read"):
         return JSONResponse({"erro": "Escolha o arquivo."}, status_code=400)

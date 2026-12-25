@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import aliased, load_only, selectinload
 
 from . import base_receita, bases_importadas, cadencias, config, contas_email, email_validacao, reservas, ia, mensagens, prospeccao, sdr, trabalhos, util
 from . import textos_prontos
@@ -569,7 +569,9 @@ def personalizar(campanha_id: int, usuario_id: int) -> None:
 # ---------------------------------------------------------------- Aprovação
 
 def resumo_aprovacao(db, camp: Campanha) -> dict:
+    # as empresas e os segmentos juntos: 1 ou 2 consultas por empresa deixavam a página de uma campanha grande lenta (25/12/2026)
     tarefas = db.execute(select(Tarefa).where(Tarefa.campanha_id == camp.id, Tarefa.status.in_(["rascunho", "pendente"]))
+                         .options(selectinload(Tarefa.lead).selectinload(Lead.categoria))
                          .order_by(Tarefa.lead_id, Tarefa.data)).scalars().all()
     leads = {t.lead_id for t in tarefas}
     por_canal: dict[str, int] = {}
@@ -736,12 +738,16 @@ def andamento(db, camp: Campanha) -> list[dict]:
     """Por empresa: cada toque da campanha (canal, data) e a situação: programado, enviado, não saiu, cancelado."""
     from .modelos import Mensagem
 
+    # sem os textos, que aqui não aparecem, e com as empresas juntas (sem 1 consulta para cada uma)
     tarefas = db.execute(select(Tarefa).where(Tarefa.campanha_id == camp.id)
+                         .options(selectinload(Tarefa.lead), load_only(Tarefa.lead_id, Tarefa.canal, Tarefa.data, Tarefa.hora,
+                                                                       Tarefa.angulo, Tarefa.status, Tarefa.resultado))
                          .order_by(Tarefa.lead_id, Tarefa.data, Tarefa.id)).scalars().all()
-    envios = {m.tarefa_id: m for m in db.execute(select(Mensagem).where(Mensagem.campanha_id == camp.id,
-                                                                         Mensagem.tarefa_id.is_not(None))).scalars()}
-    respondeu = {m.lead_id for m in db.execute(select(Mensagem).where(Mensagem.campanha_id == camp.id,
-                                                                       Mensagem.respondida.is_(True))).scalars()}
+    envios = {m.tarefa_id: m for m in db.execute(
+        select(Mensagem.tarefa_id, Mensagem.status, Mensagem.criado_em, Mensagem.erro)
+        .where(Mensagem.campanha_id == camp.id, Mensagem.tarefa_id.is_not(None)))}
+    respondeu = set(db.execute(select(Mensagem.lead_id).where(Mensagem.campanha_id == camp.id,
+                                                              Mensagem.respondida.is_(True))).scalars())
     linhas: dict[int, dict] = {}
     for t in tarefas:
         if not t.lead:
@@ -766,16 +772,24 @@ def andamento(db, camp: Campanha) -> list[dict]:
 
 
 def mensagens_para_teste(db, campanhas_ids: list[int]) -> dict[int, dict[str, int]]:
-    """Quantas mensagens de e-mail e de WhatsApp (ainda não enviadas) cada campanha tem: {id: {"email": n, "whatsapp": n}}."""
+    """Quantas mensagens de e-mail e de WhatsApp (ainda não enviadas) cada campanha tem: {id: {"email": n, "whatsapp": n}}.
+    Quem conta é o banco, com a regra de _texto_do_canal: a página de uma campanha trazia todos os textos de até 50 delas
+    só para isto (25/12/2026)."""
     contagem: dict[int, dict[str, int]] = {i: {"email": 0, "whatsapp": 0} for i in campanhas_ids}
     if not campanhas_ids:
         return contagem
-    tarefas = db.execute(select(Tarefa).where(Tarefa.campanha_id.in_(campanhas_ids),
-                                              Tarefa.status.in_(["rascunho", "pendente"]))).scalars()
-    for t in tarefas:
-        for canal in ("email", "whatsapp"):
-            if _texto_do_canal(t, canal)[1]:
-                contagem[t.campanha_id][canal] += 1
+
+    def tem(texto):
+        return func.trim(texto, " \t\r\n") != ""
+
+    def com_texto(canal: str, reserva):
+        return func.count(case((or_(and_(Tarefa.canal == canal, tem(Tarefa.mensagem)), tem(reserva)), 1)))
+
+    for cid, email, whatsapp in db.execute(
+            select(Tarefa.campanha_id, com_texto("email", Tarefa.mensagem_email), com_texto("whatsapp", Tarefa.mensagem_whatsapp))
+            .where(Tarefa.campanha_id.in_(campanhas_ids), Tarefa.status.in_(["rascunho", "pendente"]))
+            .group_by(Tarefa.campanha_id)):
+        contagem[cid] = {"email": email, "whatsapp": whatsapp}
     return contagem
 
 
@@ -1774,8 +1788,6 @@ def _em_lotes(db, ids: list[int], tamanho: int = 10):
     """As tarefas da fila em lotes de 10, com o lead junto (selectinload), na ordem dos ids. A rodada costuma parar no
     primeiro envio: antes ela trazia as 200 (ou 400) tarefas inteiras e cada lead numa consulta separada, a cada 3
     minutos (tráfego do Supabase grátis, 14/11/2026)."""
-    from sqlalchemy.orm import selectinload
-
     for inicio in range(0, len(ids), tamanho):
         parte = ids[inicio:inicio + tamanho]
         carregadas = {t.id: t for t in db.execute(select(Tarefa).where(Tarefa.id.in_(parte))
@@ -2083,13 +2095,13 @@ def emails_invalidos(db, camp: Campanha) -> list[dict]:
     itens = []
     leads = db.execute(select(Lead).where(Lead.id.in_(ids), Lead.email_invalido.is_(True), Lead.opt_out.is_(False))
                        .order_by(Lead.empresa)).scalars()
+    parados = dict(db.execute(select(Tarefa.lead_id, func.count()).where(
+        Tarefa.campanha_id == camp.id, Tarefa.canal == "email", Tarefa.status == "cancelada",
+        Tarefa.resultado.like("E-mail n%")).group_by(Tarefa.lead_id)).all())
     for lead in leads:
         if (lead.email_conferido or "") != lead.email:
             continue  # já corrigido: a marca antiga não vale
-        parados = db.execute(select(func.count()).select_from(Tarefa).where(
-            Tarefa.campanha_id == camp.id, Tarefa.lead_id == lead.id, Tarefa.canal == "email",
-            Tarefa.status == "cancelada", Tarefa.resultado.like("E-mail n%"))).scalar()
-        itens.append({"lead": lead, "toques_parados": parados, "foi_devolvido": _foi_devolvido(lead)})
+        itens.append({"lead": lead, "toques_parados": parados.get(lead.id, 0), "foi_devolvido": _foi_devolvido(lead)})
     return itens
 
 

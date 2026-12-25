@@ -196,7 +196,8 @@ class MensagemWhatsApp(DaAR, Base):
     para a tela Conversas. Chave da conversa: telefone com DDD, sem o 55 (util.normalizar_telefone)."""
     __tablename__ = "mensagens_whatsapp"
     id: Mapped[int] = mapped_column(primary_key=True)
-    id_wl: Mapped[int] = mapped_column(Integer, unique=True, index=True)  # id da mensagem no WhatsApp Leads
+    # id da mensagem no WhatsApp Leads (negativo = não chegou a entrar na fila de lá: rotas/api.py, _nao_saiu)
+    id_wl: Mapped[int] = mapped_column(Integer, unique=True, index=True)
     telefone: Mapped[str] = mapped_column(String(20), index=True)
     conexao: Mapped[str] = mapped_column(String(40), default="principal", index=True)  # por qual número passou
     nome: Mapped[str] = mapped_column(String(200), default="")

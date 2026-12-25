@@ -2,6 +2,7 @@
 
 import os
 import re
+import sqlite3
 import sys
 import tempfile
 from pathlib import Path
@@ -26,7 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import String  # noqa: E402
+from sqlalchemy import String, event  # noqa: E402
+from sqlalchemy.engine import Engine  # noqa: E402
 from sqlalchemy.ext.compiler import compiles  # noqa: E402
 from sqlalchemy.schema import CreateColumn  # noqa: E402
 
@@ -47,6 +49,20 @@ def _tamanho_como_no_servidor(criacao, compilador, **k):
     if isinstance(coluna.type, String) and coluna.type.length:
         sql += f' CHECK (length("{coluna.name}") <= {coluna.type.length})'
     return sql
+
+
+def _tem_nulo(valor) -> bool:
+    if isinstance(valor, dict):
+        valor = list(valor.values())
+    return "\x00" in valor if isinstance(valor, str) else isinstance(valor, (list, tuple)) and any(map(_tem_nulo, valor))
+
+
+@event.listens_for(Engine, "before_cursor_execute")
+def _nulo_como_no_servidor(conexao, cursor, comando, valores, contexto, varios):
+    """O PostgreSQL do servidor recusa todo texto com o caractere nulo (\\x00), e o SQLite aceita: uma mensagem de WhatsApp
+    com ele parava a cópia das conversas de todos os números (25/12/2026). Aqui também recusa, com o mesmo erro."""
+    if _tem_nulo(valores):
+        raise sqlite3.DataError("PostgreSQL text fields cannot contain NUL (0x00) bytes")
 
 
 def csrf_de(html: str) -> str:

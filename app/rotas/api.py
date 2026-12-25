@@ -9,21 +9,27 @@ import json
 import logging
 import time
 from datetime import timedelta
+from urllib.parse import urlencode
+from weakref import WeakKeyDictionary
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from starlette.concurrency import run_in_threadpool
 
 from .. import alertas, config, conexoes, mensagens, relogio, sdr, trabalhos, util, whatsapp_oficial
 from ..rotinas import responder_automaticamente, rodada
-from ..banco import agora, gravar_config, ler_config_int, ler_config_json, sessao, usar_config_da_ar
+from ..banco import agora, gravar_config, ler_config_int, ler_config_json, sessao, usar_config_da_ar, vez_do_pedido
 from ..integracoes import whatsapp_cloud
-from ..modelos import ComandoWhatsApp, Lead, Mensagem, MensagemWhatsApp, PonteWhatsApp
+from ..modelos import ComandoWhatsApp, Lead, Mensagem, MensagemWhatsApp, Notificacao, PonteWhatsApp, Usuario
 from ..seguranca import ip_de, limite_api, registrar_log
 
 rotas = APIRouter(prefix="/api")
 log = logging.getLogger(__name__)
+# Os avisos da Meta entram na fila das telas (webhook_receber), poucos por vez: a IA pode demorar até 90 s em cada resposta,
+# e os outros lugares dos 10 de cada processo ficam para as telas (25/12/2026)
+DA_META_POR_VEZ = 4
+_vez_da_meta: WeakKeyDictionary = WeakKeyDictionary()  # de cada laço do asyncio, como banco._filas
 
 
 @rotas.get("/saude")
@@ -73,7 +79,9 @@ async def webhook_receber(request: Request):
     corpo = await request.body()
     # a resposta entra na IA SDR (a internet, até 90 s) e a forma antiga responde sozinha: fora do laço de eventos,
     # para não parar as outras telas enquanto espera (revisão de 05/12/2026)
-    return await run_in_threadpool(_receber_eventos, corpo, request.headers.get("x-hub-signature-256", ""))
+    poucos = _vez_da_meta.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(DA_META_POR_VEZ))
+    async with poucos, vez_do_pedido():  # já com o corpo inteiro: quem espera a vez não segura nada
+        return await run_in_threadpool(_receber_eventos, corpo, request.headers.get("x-hub-signature-256", ""))
 
 
 def _receber_eventos(corpo: bytes, assinatura: str):
@@ -81,7 +89,9 @@ def _receber_eventos(corpo: bytes, assinatura: str):
         dados = json.loads(corpo)
     except json.JSONDecodeError:
         dados = None
-    with sessao() as db:
+    # com uma conexão das telas: a resposta avisa a equipe por e-mail, e o envio abre outra sessão no meio. Com as duas do
+    # mesmo grupo, 8 respostas juntas ficavam uma esperando a outra, e em 30 s uma dava erro (25/12/2026)
+    with sessao(do_pedido=True) as db:
         contas = {c.phone_number_id: c for c in whatsapp_oficial.contas_do_webhook(
             db, whatsapp_cloud.numeros_do_webhook(dados) if isinstance(dados, dict) else set())}
         # Revisão de 04/12/2026: antes valia qualquer chave das contas citadas no próprio corpo, para o corpo inteiro (a
@@ -303,6 +313,35 @@ def _arquivo_enviado(db, item: PonteWhatsApp, id_wl, deu_certo: bool) -> None:
     db.delete(a)
 
 
+def _nao_saiu(db, item: PonteWhatsApp, aviso: str) -> None:
+    """A mensagem que uma pessoa mandou (tela Conversas ou botão de teste) e o WhatsApp Leads recusou ou não confirmou: fica
+    na conversa como "não saiu", com o motivo (item.erro), e quem mandou recebe o aviso. Antes ela sumia da conversa e
+    ninguém ficava sabendo (25/12/2026). A das campanhas tem o registro dela (Mensagem), que passa a "falhou". O arquivo
+    não fica, só o nome dele."""
+    from ..modelos import ArquivoEnvio
+    from .conversas import _chave, tipo_de_anexo
+
+    if not item.manual:
+        return
+    try:
+        with db.begin_nested():  # à parte, como o arquivo: um erro aqui não segura o retorno
+            chave, texto = _chave(item.telefone)[:20], item.texto
+            a = db.get(ArquivoEnvio, item.arquivo_id) if item.arquivo_id else None
+            if a is not None:  # como o WhatsApp Leads escreve a mensagem com arquivo
+                rotulo = "[imagem]" if tipo_de_anexo(a.tipo) == "imagem" else "[documento]"
+                texto = f"{rotulo} {a.nome}" + (f"\n{texto}" if texto else "")
+            # id_wl negativo: ela nunca entrou na fila de lá (o id daqui não se confunde com os de lá)
+            db.add(MensagemWhatsApp(id_wl=-item.id, telefone=chave, conexao=item.conexao, direcao="saida", texto=texto,
+                                    status="erro", erro=item.erro, origem="manual", lida=True, criado_em=item.criado_em,
+                                    tenant_id=item.tenant_id))
+            if item.usuario_id and db.get(Usuario, item.usuario_id) is not None:
+                quem = item.nome or util.formatar_telefone(chave)
+                db.add(Notificacao(usuario_id=item.usuario_id, texto=f"Mensagem para {quem} {aviso}"[:300],
+                                   link="/conversas?" + urlencode({"telefone": chave, "numero": item.conexao})))
+    except Exception:  # noqa: BLE001
+        log.exception("A mensagem %s da ponte, que não saiu, não ficou na conversa", item.id)
+
+
 @rotas.post("/ponte/arte/{pid:int}")
 async def ponte_arte(request: Request, pid: int):
     """A arte do aviso de vencimento que o computador desenhou para a mensagem `pid` da ponte (senha da ponte): fica
@@ -429,6 +468,7 @@ def _sem_confirmacao(db) -> None:
                                                 Mensagem.id_externo == f"p{item.id}")).scalars().first()
         if msg:
             msg.status, msg.erro = "falhou", SEM_CONFIRMACAO
+        _nao_saiu(db, item, "ficou sem confirmação: pode ter saído ou não. Confira na conversa e mande de novo se precisar.")
         if item.arquivo_id:
             _arquivo_enviado(db, item, None, False)
     for c in db.execute(select(ComandoWhatsApp).where(
@@ -633,7 +673,9 @@ async def ponte_retorno(request: Request):
     if not _ponte_autorizada(request):
         return JSONResponse({"erro": "token inválido"}, status_code=403)
     try:
-        dados = await request.json()
+        # sem o caractere nulo: o banco recusa o texto com ele, e uma mensagem só parava a cópia das conversas de todos os
+        # números (o mesmo lote voltava a cada troca) ou deixava a resposta do lead fora da IA SDR (25/12/2026)
+        dados = util.sem_nulo(await request.json())
     except ValueError:
         return JSONResponse({"erro": "json inválido"}, status_code=400)
     with sessao() as db:
@@ -644,10 +686,15 @@ async def ponte_retorno(request: Request):
             msg = db.execute(select(Mensagem).where(Mensagem.modo == "whatsapp-leads",
                                                     Mensagem.id_externo == f"p{item.id}")).scalars().first()
             if c.get("erro"):
+                repetida = item.status == "erro"  # o computador manda a mesma resposta até o retorno dar certo
                 item.status, item.erro = "erro", str(c["erro"])[:500]
                 if msg:
                     msg.status, msg.erro = "falhou", item.erro
+                if not repetida:
+                    _nao_saiu(db, item, f"não saiu: {item.erro}")
             else:
+                if item.status == "erro":  # dada por perdida (_sem_confirmacao), e saiu: na conversa fica a cópia que vem de lá
+                    db.execute(delete(MensagemWhatsApp).where(MensagemWhatsApp.id_wl == -item.id))
                 item.status, item.id_wl = "na_fila", str(c.get("id_wl", ""))
                 if msg:
                     msg.id_externo = item.id_wl

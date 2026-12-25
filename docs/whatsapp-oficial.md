@@ -97,7 +97,8 @@ começou a montar o portfólio pela conta dessa pessoa (passo a passo abaixo); n
   Versão da API: `WHATSAPP_API_VERSAO` (padrão `v27.0`). Telefone de destino: 55 + DDD + celular com o 9
   (`util.com_nono_digito`). A forma antiga (variáveis `WHATSAPP_TOKEN`/`WHATSAPP_PHONE_NUMBER_ID`, botão "Enviar pela
   API" da ficha) continua funcionando.
-- **Webhook** `/api/webhooks/whatsapp`: a verificação aceita o token de qualquer conta (ou `WHATSAPP_VERIFY_TOKEN`);
+- **Webhook** `/api/webhooks/whatsapp` (4 por vez em cada processo, na fila das telas: `docs/arquitetura.md`, "Conexões com o
+  banco"): a verificação aceita o token de qualquer conta (ou `WHATSAPP_VERIFY_TOKEN`);
   o POST confere `X-Hub-Signature-256` **por número** (revisão de 04/12/2026): a chave secreta de uma conta libera só
   os eventos do `phone_number_id` dela, e `WHATSAPP_APP_SECRET` os de número sem conta (forma antiga) e, desde
   05/12/2026 (decisão do dono), os das contas cadastradas sem chave secreta própria (antes da revisão de 04/12/2026 era
