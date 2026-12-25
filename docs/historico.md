@@ -209,3 +209,13 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   novo, e na maioria as primeiras telas deram erro. Valia também para a versão que já estava no ar. Agora um prepara e o outro
   espera a vez (`banco._um_processo_por_vez`; `docs/arquitetura.md`, "Conexões com o banco"). A volta para uma versão de antes
   desse dia prepara o banco com o site parado (`docs/migracao-hostinger.md`, "Voltar").
+- 25/12/2026, 11:19: publicada a versão dbbdbca, com as duas mudanças logo acima (o módulo de inteligência e os dois
+  processos que preparavam o banco ao mesmo tempo). O site ficou uns 2 segundos parado, num feriado e sem envios até 28/12,
+  e os três números de WhatsApp voltaram sem QR code novo. O código do WhatsApp Leads não mudou: ele só reiniciou. Antes,
+  cópia de segurança na hora e, na madrugada, ensaio no próprio servidor com uma cópia do banco e sem internet. Nos primeiros
+  7 minutos a IA leu 15 conversas, sem erro, a uns 4 centavos de dólar cada. As dos últimos 90 dias são lidas aos poucos, até
+  40 por dia em cada marca.
+- 25/12/2026, depois da publicação: teste com a IA de verdade, no servidor, com um banco inventado e sem acesso ao do sistema:
+  12 conversas lidas e 10 perguntas ao balão (menos de 1 dólar). Ela não inventou preço, não obedeceu à mensagem que tentava
+  dar ordens a ela, acertou os retornos ("em março", "segunda às 10h", "depois do carnaval") e não guardou senha nem CPF. O
+  balão não passou telefone nem e-mail e não falou de outra marca nem de lead que a pessoa não pode ver.
