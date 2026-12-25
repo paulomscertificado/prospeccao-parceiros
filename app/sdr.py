@@ -721,9 +721,14 @@ def resposta_da_base(db, pergunta: str, ar: int | None) -> str:
     return melhor if pontos >= 1 else ""
 
 
-def resposta_sugerida(db, lead: Lead, analise: dict, ar: int | None = None) -> str:
+# "agora não" não é um não: quem diz isso não quer ouvir que alguém vai ligar
+_AGORA_NAO = re.compile(r"\b(?:agora (?:ainda )?nao|nao agora|(?:no|nesse|neste) momento(?: ainda)? nao|por enquanto(?: ainda)? nao|"
+                        r"nao (?:e|seria) (?:o|um bom) momento|(?:em )?outro momento|(?:estou|estamos|to) sem tempo|mais para frente)\b")
+
+
+def resposta_sugerida(db, lead: Lead, analise: dict, ar: int | None = None, texto_dele: str = "") -> str:
     """O que a SDR responde. Nunca negocia: interesse → transfere para o time humano. `ar`: a marca que escreveu para
-    ele, quando pode não ser a do lead."""
+    ele, quando pode não ser a do lead. `texto_dele`: a mensagem do lead."""
     from .agenda_horarios import horarios_livres, texto_horarios
 
     classe = analise["classe"]
@@ -752,6 +757,8 @@ def resposta_sugerida(db, lead: Lead, analise: dict, ar: int | None = None) -> s
     if classe == "JÁ POSSUI PARCEIRO":
         return ("Que bom que vocês já têm isso resolvido! Muitos parceiros trabalham com mais de uma opção. Posso pedir "
                 "para alguém do nosso time te mostrar em poucos minutos como funciona o nosso controle de renovações?")
+    if _AGORA_NAO.search(util.chave_texto(texto_dele)):
+        return "Sem problema, obrigado pelo retorno! Fico à disposição por aqui quando fizer sentido para vocês."
     return "Obrigado pelo retorno! Vou pedir para alguém do nosso time comercial falar com você."
 
 
@@ -829,7 +836,7 @@ def processar_resposta(db, lead: Lead, texto: str, canal: str, usuario: Usuario 
     # no WhatsApp, o lead já é o da marca do número que recebeu; por e-mail, vale a marca da campanha a que ele
     # respondeu: as de antes de 22/12/2026 podiam usar a ficha de outra marca
     campanha = db.get(Campanha, enviada.campanha_id) if canal == "email" and enviada and enviada.campanha_id else None
-    analise["resposta_sugerida"] = resposta_sugerida(db, lead, analise, campanha.tenant_id if campanha else None)
+    analise["resposta_sugerida"] = resposta_sugerida(db, lead, analise, campanha.tenant_id if campanha else None, texto)
     analise["oportunidade_id"] = None
     if classe == "OPT-OUT":
         from . import renovacao

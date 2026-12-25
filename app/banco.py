@@ -700,6 +700,7 @@ AJUSTES_DE_DADOS = (
     "dados:empresas-novas-por-marca",     # empresas_novas_para_a_ms (23/12/2026)
     "dados:modelos-dos-clientes",         # modelos_segmento.garantir: "de os clientes" vira "dos clientes" (23/12/2026)
     "dados:nota-com-a-conversa",          # score.incluir_a_conversa_uma_vez (23/12/2026)
+    "dados:followup-sem-cobranca",        # modelos.trocar_o_followup_antigo (25/12/2026)
 )
 
 

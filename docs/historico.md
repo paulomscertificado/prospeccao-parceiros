@@ -274,3 +274,9 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
     pedido para sair. 13 continuam contando, e as outras 4 eram menus de robô. Dos 32 leads que já tinham saído da lista, os 14
     que escreveram pedindo continuariam saindo; só os 3 dos menus, não. Das 214 que contavam como robô, 185 continuam, e 29 a IA
     passa a ler antes.
+- 25/12/2026, a pedido de `<responsável>`: dois textos que a IA SDR manda sozinha para o lead:
+  - quem responde "agora não", "no momento não" ou "estou sem tempo" recebia "Vou pedir para alguém do nosso time comercial falar
+    com você". Agora recebe "Sem problema, obrigado pelo retorno! Fico à disposição por aqui quando fizer sentido para vocês.";
+  - o follow-up padrão de WhatsApp do 4º dia perguntava se a pessoa "conseguiu ver minha mensagem". Agora traz uma informação nova
+    (os vencimentos dos clientes do escritório) e termina com uma pergunta. O modelo que alguém já tinha mudado fica como está
+    (`modelos.trocar_o_followup_antigo`).

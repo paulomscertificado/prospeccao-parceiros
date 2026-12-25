@@ -3,7 +3,7 @@
 from datetime import date, datetime
 
 from sqlalchemy import (Boolean, Date, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text,
-                        UniqueConstraint, func, select)
+                        UniqueConstraint, func, select, update)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from . import config
@@ -1260,6 +1260,11 @@ class LogAuditoria(DaAR, Base):
 
 # ---------------------------------------------------------------- Dados iniciais (não são dados de demonstração)
 
+# O texto do "Follow-up – WhatsApp" até 25/12/2026: cobrava a leitura da mensagem (trocar_o_followup_antigo)
+FOLLOWUP_ANTIGO = ("Olá, {{nome}}! Passando para saber se conseguiu ver minha mensagem sobre a parceria da MS "
+                   "Certificação Digital com a {{empresa}}.\n\nSe fizer sentido, posso explicar em 10 minutos como "
+                   "funciona a comissão e o controle de renovações dos seus clientes. Qual o melhor horário?")
+
 TEMPLATES_PADRAO = [
     ("Primeiro contato – WhatsApp", "whatsapp", "",
      "Olá, {{nome}}! Tudo bem?\n\n"
@@ -1269,9 +1274,10 @@ TEMPLATES_PADRAO = [
      "todo o processo e o escritório recebe {{comissao}}.\n\n"
      "Hoje vocês já trabalham com algum parceiro de certificação digital?"),
     ("Follow-up – WhatsApp", "whatsapp", "",
-     "Olá, {{nome}}! Passando para saber se conseguiu ver minha mensagem sobre a parceria da MS "
-     "Certificação Digital com a {{empresa}}.\n\nSe fizer sentido, posso explicar em 10 minutos como "
-     "funciona a comissão e o controle de renovações dos seus clientes. Qual o melhor horário?"),
+     "Olá, {{nome}}! Muitos escritórios só lembram do certificado digital do cliente quando ele já venceu.\n\n"
+     "Na parceria com a MS Certificação Digital, a gente acompanha os vencimentos dos clientes da {{empresa}}, "
+     "avisa antes e cuida da renovação, e o escritório recebe {{comissao}}.\n\n"
+     "Hoje, quem cuida disso aí com vocês?"),
     ("Apresentação – E-mail", "email", "Parceria em certificado digital para a {{empresa}}",
      "Olá, {{nome}}, tudo bem?\n\n"
      "Sou {{vendedor}}, da MS Certificação Digital (Autoridade de Registro ICP-Brasil). Estamos ampliando "
@@ -1406,6 +1412,13 @@ def _remover_cadencias_repetidas(db) -> int:
     return removidas
 
 
+def trocar_o_followup_antigo(db) -> int:
+    """O modelo do 4º dia que ainda tem o texto antigo passa para o novo (25/12/2026). Quem escreveu o seu fica com o seu."""
+    novo = next(corpo for nome, _, _, corpo in TEMPLATES_PADRAO if nome == "Follow-up – WhatsApp")
+    return db.execute(update(Template).where(Template.corpo == FOLLOWUP_ANTIGO).values(corpo=novo)
+                      .execution_options(synchronize_session=False)).rowcount
+
+
 def dados_iniciais(db) -> None:
     """Cria templates, cadências, produtos, categorias e base de conhecimento na primeira vez."""
     if not db.execute(select(func.count(Categoria.id))).scalar():
@@ -1423,6 +1436,7 @@ def dados_iniciais(db) -> None:
         for nome, canal, assunto, corpo in TEMPLATES_PADRAO:
             db.add(Template(nome=nome, canal=canal, assunto=assunto, corpo=corpo))
         db.flush()
+    trocar_o_followup_antigo(db)
     if not db.execute(select(func.count(Cadencia.id))).scalar():
         por_nome = {t.nome: t.id for t in db.execute(select(Template)).scalars()}
         cad = Cadencia(nome="Prospecção de escritórios (10 dias)",
