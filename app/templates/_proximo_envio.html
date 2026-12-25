@@ -64,6 +64,12 @@
 </div>
 {% endmacro %}
 
+{# A fila passou da trava (fila.LIMITE_PENDENTES): os números da tela contam só os primeiros, e ela diz isso. O texto fica
+   numa linha só: a caixa de aviso respeita as quebras de linha. #}
+{% macro aviso_fila_cortada(contados) %}
+<div class="aviso aviso-alerta"><b>A fila passou de {{ '{:,}'.format(contados).replace(',', '.') }} envios:</b> os números, os filtros e a busca dos próximos envios só contam esses primeiros (os atrasados antes).</div>
+{% endmacro %}
+
 {# Cancelar de uma vez os envios que estão na tela. Só aparece com algum filtro escolhido (evita cancelar tudo sem querer). #}
 {% macro cancelar_mostrados(ids, voltar) %}{% if ids %}
 <form class="inline" method="post" action="/fila/cancelar-varios"

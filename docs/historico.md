@@ -163,3 +163,9 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   nome de quem se apresenta e assina muda também nas mensagens escritas pela IA e nos jeitos de escrever da equipe. O do
   cliente fica como está e, na dúvida, o nome não muda (`docs/ia-sdr.md`, "Quem assina e envia a campanha"). Conferido,
   sem internet e numa cópia do banco, com as 8.068 mensagens que esperavam a vez nas campanhas em andamento.
+- 24/12/2026, a pedido de `<responsável>`: os números da Minha fila e de Envios (filtros, abas, topo e título de cada
+  dia) contam todos os envios: a fila inteira do que ainda vai sair, os 7 dias da Minha fila e os 90 dias de Envios. As
+  listas continuam mostrando uma parte de cada vez (200 próximos, 300 já feitos). O Histórico da Minha fila ganhou os
+  botões de Situação, e o número "Não saíram" abre só o que não saiu. Os números do topo de Envios abrem a lista
+  inteira do que contam, e o filtro de campanha de lá traz todas as não arquivadas (eram as 100 mais novas). Com mais
+  de 10.000 envios na fila, a tela avisa que conta só os primeiros. O que sai e quando não mudou.

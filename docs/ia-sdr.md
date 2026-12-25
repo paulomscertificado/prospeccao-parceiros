@@ -778,19 +778,31 @@ empresas, com as MESMAS colunas da `base_receita`, para reaproveitar `base_recei
 - `rotas/fila.py`: a aba **Próximos envios** agrupa os toques por dia (`_agrupar_por_dia`: Atrasados, Hoje, Amanhã,
   depois o dia da semana) e filtra por período (`PERIODOS`), situação (`SITUACOES`, calculada em `_situacao`),
   campanha e busca no nome da empresa (sem acento). Cada opção mostra quantos há, com os outros filtros aplicados.
-  `url_fila(...)` monta os links mantendo os filtros. As outras abas (fila do WhatsApp, histórico, registro) vêm na
-  mesma página, escondidas (`?aba=`).
+  `url_fila(...)` monta os links mantendo os filtros. As outras abas (fila do WhatsApp, histórico, registro) abrem por
+  `?aba=`, e as listas de mensagens só são lidas na aba delas. O histórico tem o filtro de situação (`?status=`,
+  `SITUACOES_HISTORICO`), para onde vai o número "Não saíram" do topo.
 - A situação "WhatsApp em branco" / "Sem e-mail" aparece também nos toques dos próximos dias, para dar tempo de
   cadastrar o contato; no lugar do botão que não funcionaria, a tela mostra **Cadastrar WhatsApp/e-mail**.
 - Desempenho: o lead vem junto com o toque (`selectinload`) e quem já conversou pelo WhatsApp é conferido numa
-  consulta só (`campanhas.leads_que_conversaram`, a mesma regra de `whatsapp_liberado`). Limite: 600 toques.
-- Testes: `testes/test_fila_filtros.py`.
-- **Tela Envios** (`rotas/envios.py`, mesmo padrão): abas Enviados / Próximos envios / Como funcionam. Enviados lê os
-  envios dos 90 dias uma vez e filtra aqui (período, situação, canal, campanha, busca sem acento), agrupados por dia
-  (`_grupos_do_passado`), e mostra os testes da campanha (registro `testou_campanha`, `_teste`): o teste vai só para
-  quem testou e, nas Conversas, aparece no contato dessa pessoa. Próximos envios usa `fila._situacao` e a linha de
-  `templates/_proximo_envio.html` (a mesma da Minha fila). Caso que motivou (11/11/2026): "Hoje 10:28" em Próximos
-  envios parecia já enviado, mas era a hora programada de um WhatsApp frio esperando o clique.
+  consulta só (`campanhas.leads_que_conversaram`, a mesma regra de `whatsapp_liberado`).
+- **Os números contam a fila inteira** (24/12/2026): `fila.proximos_envios` lê todos os toques, com a situação de cada
+  um, para a Minha fila e para a tela Envios; a lista mostra até `LIMITE_MOSTRAR` (200), e o título de cada dia conta o
+  dia inteiro (`total` de `_agrupar_por_dia`). A trava é `LIMITE_PENDENTES` (10.000): acima dela as telas contam só os
+  primeiros, os atrasados antes, e avisam (`aviso_fila_cortada`). Custa cerca de 0,1 s a cada 1.000 toques. Na fila do
+  WhatsApp e no histórico os números também contam todas as mensagens dos 7 dias, e cada lista mostra até
+  `LIMITE_HISTORICO` (300); o Registro mostra os 50 mais novos dos 30 dias (`LIMITE_REGISTRO`). Lista cortada diz de
+  quantos. O link da aba Histórico tira o filtro de situação, porque o número dela conta todos.
+- Testes: `testes/test_fila_filtros.py` e `testes/test_fila_inteira.py`.
+- **Tela Envios** (`rotas/envios.py`, mesmo padrão): abas Enviados / Próximos envios / Como funcionam. Enviados lê
+  todos os envios dos 90 dias uma vez, só as colunas dos filtros, e filtra aqui (período, situação, canal, campanha,
+  busca sem acento); o registro inteiro só vem para os que aparecem (`LIMITE_LISTA` = 300, os mais novos), agrupados
+  por dia (`_grupos_do_passado`). Mostra também os testes da campanha (registro `testou_campanha`, `_teste`): o teste
+  vai só para quem testou e, nas Conversas, aparece no contato dessa pessoa. Próximos envios usa
+  `fila.proximos_envios` e a linha de `templates/_proximo_envio.html` (a mesma da Minha fila). Caso que motivou
+  (11/11/2026): "Hoje 10:28" em Próximos envios parecia já enviado, mas era a hora programada de um WhatsApp frio
+  esperando o clique. Os números "Na fila" (90 dias), "Não saíram" e "Respostas" do topo não seguem a campanha, o canal
+  nem a busca, e os links deles tiram esses filtros: a lista aberta tem a mesma quantidade. O filtro de campanha traz
+  todas as não arquivadas e a escolhida, mesmo arquivada.
   Testes: `testes/test_envios_tela.py`.
 
 ## Oportunidades em abas e com filtros (nov/2026)

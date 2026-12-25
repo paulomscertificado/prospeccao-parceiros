@@ -2,6 +2,7 @@
 (e por que ainda não saiu), o que saiu ou falhou e o registro (log) dos disparos. Cada um vê os próprios; admin e
 gestor podem ver a fila de outra pessoa ou da equipe toda."""
 
+from collections import Counter
 from datetime import date, datetime, time, timedelta
 from urllib.parse import urlencode
 
@@ -50,8 +51,12 @@ SITUACOES = {
     "parado": ("Automação parada", "selo-baixo"),
 }
 DIAS_SEMANA = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
-LIMITE_PENDENTES = 600  # toques olhados por vez (atrasados primeiro)
-LIMITE_MOSTRAR = 200    # toques mostrados de uma vez (a página não pode ficar pesada; os filtros acham o resto)
+# Situações da aba Histórico: o que saiu ou falhou (o que está na fila do WhatsApp tem a aba dele)
+SITUACOES_HISTORICO = {k: v for k, v in STATUS_ENVIO.items() if k not in ("na_fila", "recebida")}
+LIMITE_PENDENTES = 10000  # trava: numa fila maior que isto, as telas contam só os primeiros (atrasados antes) e avisam
+LIMITE_MOSTRAR = 200      # toques mostrados de uma vez (a página não pode ficar pesada; os filtros acham o resto)
+LIMITE_HISTORICO = 300    # mensagens mostradas em cada aba, as mais novas (os números contam todas)
+LIMITE_REGISTRO = 50      # disparos e testes mostrados no Registro, os mais novos
 # Ordem dos toques nas telas (Minha fila e Envios): pelo dia e pela hora que o toque perdeu ou, se não perdeu, pelos
 # marcados. Assim todos os atrasados vêm primeiro, o mais antigo antes, e os limites acima nunca cortam um atrasado no
 # lugar de um que está no horário (no dia de hoje, quem passou da hora vem antes de quem ainda está no horário). O
@@ -282,6 +287,43 @@ REMARCADO_SAI_SOZINHO = {"programado", "horario", "rodada", "sozinho"}
 SAEM_NA_RODADA = {"rodada", "sozinho"}  # saem sozinhos na próxima rodada da fila, sem horário calculado
 
 
+def proximos_envios(db: Session, hoje: date, canal: str, alvos, lead_id: int = 0) -> tuple[list[dict], bool]:
+    """Os toques das campanhas ativas que ainda não saíram (atrasados, de hoje e dos próximos 7 dias), na ORDEM_DA_FILA e
+    já com a situação de cada um (itens_da_fila). A Minha fila e a tela Envios contam por aqui, e a fila vem inteira: os
+    números, os filtros e a busca valem para todos os envios (24/12/2026: só os 600 primeiros entravam na conta). O
+    segundo valor diz se ela passou de LIMITE_PENDENTES: aí vêm só os primeiros, e a tela avisa.
+    alvos: de quem (donos da campanha ou responsáveis pelo lead); None = de todos."""
+    canais = [canal] if canal in ("email", "whatsapp") else ["email", "whatsapp"]
+    consulta = (select(Tarefa).join(Campanha, Tarefa.campanha_id == Campanha.id).outerjoin(Lead, Tarefa.lead_id == Lead.id)
+                .where(Tarefa.status == "pendente", Campanha.status == "ativa", Tarefa.canal.in_(["email", "whatsapp"]),
+                       # toque do canal, ou de outro canal mas com a versão reserva deste canal pronta
+                       or_(Tarefa.canal.in_(canais),
+                           *([Tarefa.mensagem_whatsapp != ""] if "whatsapp" in canais else []),
+                           *([Tarefa.mensagem_email != ""] if "email" in canais else [])),
+                       # o atrasado que o sistema remarcou aparece em Atrasados mesmo com a vaga nova longe (30/11/2026)
+                       or_(Tarefa.data <= hoje + timedelta(days=7), Tarefa.atrasado_desde.is_not(None))))
+    if alvos is not None:
+        consulta = consulta.where(or_(Campanha.usuario_id.in_(alvos), Lead.vendedor_id.in_(alvos)))
+    if lead_id:
+        consulta = consulta.where(Tarefa.lead_id == lead_id)
+    tarefas = db.execute(consulta.options(selectinload(Tarefa.lead))  # o lead junto: sem 1 consulta por toque
+                         .order_by(*ORDEM_DA_FILA).limit(LIMITE_PENDENTES + 1)).scalars().all()
+    cortou = len(tarefas) > LIMITE_PENDENTES
+    tarefas = tarefas[:LIMITE_PENDENTES]
+    no_horario = mensagens.dentro_do_horario(db)
+    conversaram = campanhas.leads_que_conversaram(db, [t.lead_id for t in tarefas if t.canal == "whatsapp"])
+    email_auto = ler_config(db, "enviar_email_automatico") == "1"
+    whats_auto = ler_config(db, "enviar_whatsapp_automatico") == "1"
+    automaticas = campanhas.campanhas_que_saem_sozinhas(db)
+    com_anterior = campanhas.toques_com_anterior_pendente(db, tarefas)
+    # com a hora do último envio de cada empresa: a tela mostra quando o toque sai (17/11/2026)
+    recentes = campanhas.ultimos_envios_recentes(db, [t.lead_id for t in tarefas if t.canal == "whatsapp"], "whatsapp")
+    espera_whatsapp = campanhas.emails_que_esperam_whatsapp(db, tarefas)
+    recentes_email = campanhas.ultimos_envios_recentes(db, [t.lead_id for t in tarefas if t.canal == "email"], "email")
+    return itens_da_fila(tarefas, hoje, no_horario, conversaram, email_auto, whats_auto, automaticas, com_anterior,
+                         recentes, espera_whatsapp, recentes_email, campanhas.janela_de_envio(db)), cortou
+
+
 def por_hora(itens: list[dict], hoje: date) -> dict:
     """Quantos WhatsApps e quantos e-mails saem em cada hora, dia a dia, pela previsão de saída de cada envio (a mesma
     do "sai amanhã às 08:41"), e quantos não têm hora para sair (esperam um clique ou um ajuste, como o WhatsApp em
@@ -334,21 +376,23 @@ def _no_periodo(p: dict, periodo: str, hoje: date) -> bool:
     return periodo != "atrasados"  # opção desconhecida: sem filtro
 
 
-def _agrupar_por_dia(itens: list[dict], hoje: date) -> list[dict]:
+def _agrupar_por_dia(itens: list[dict], hoje: date, mostrar: int | None = None) -> list[dict]:
     """Atrasados num grupo só (o mais antigo primeiro); depois um grupo por dia (Hoje, Amanhã, Quinta-feira...), na
-    ordem do envio."""
+    ordem do envio. Com mostrar, só os primeiros aparecem, e o "total" de cada grupo conta também os que não couberam."""
+    atrasados, por_dia, total = [], {}, Counter()
+    for n, p in enumerate(itens):
+        # de ontem perto da meia-noite, ainda na folga: fica em Hoje, como no filtro
+        d = None if p["atrasado"] else max(p["t"].data, hoje)
+        total[d] += 1
+        if mostrar is None or n < mostrar:
+            (atrasados if d is None else por_dia.setdefault(d, [])).append(p)
     grupos = []
-    atrasados = sorted((p for p in itens if p["atrasado"]), key=lambda p: p["atrasado_desde"])
     if atrasados:
         grupos.append({"titulo": "Atrasados", "detalhe": "passaram da hora marcada e ainda não saíram", "atrasado": True,
-                       "itens": atrasados})
-    por_dia: dict[date, list] = {}
-    for p in itens:
-        if not p["atrasado"]:  # de ontem perto da meia-noite, ainda na folga: fica em Hoje, como no filtro
-            por_dia.setdefault(max(p["t"].data, hoje), []).append(p)
+                       "itens": sorted(atrasados, key=lambda p: p["atrasado_desde"]), "total": total[None]})
     for d in sorted(por_dia):
         titulo, detalhe = _titulo_do_dia(d, hoje)
-        grupos.append({"titulo": titulo, "detalhe": detalhe, "atrasado": False, "itens": por_dia[d]})
+        grupos.append({"titulo": titulo, "detalhe": detalhe, "atrasado": False, "itens": por_dia[d], "total": total[d]})
     return grupos
 
 
@@ -364,12 +408,13 @@ def _titulo_do_dia(d: date, hoje: date) -> tuple[str, str]:
 
 @rotas.get("/fila")
 def minha_fila(request: Request, de: str = "", canal: str = "", aba: str = "proximos", periodo: str = "todos",
-               situacao: str = "", campanha: str = "", busca: str = "",
+               situacao: str = "", campanha: str = "", busca: str = "", status: str = "",
                usuario: Usuario = Depends(exige("fila.ver")), db: Session = Depends(obter_db)):
     hoje = date.today()
     aba = aba if aba in ABAS else "proximos"
     periodo = periodo if periodo in dict(PERIODOS) else "todos"
     situacao = situacao if situacao in SITUACOES else ""
+    status = status if status in SITUACOES_HISTORICO else ""  # filtro da aba Histórico
     # de quem: a própria pessoa; quem está acima (ou vê tudo, ou a equipe) escolhe uma das pessoas que alcança ou
     # "todos" (hierarquia, 17/11/2026)
     visiveis = autorizacao.donos_visiveis(usuario, "fila.ver")  # None = todas as pessoas
@@ -380,42 +425,8 @@ def minha_fila(request: Request, de: str = "", canal: str = "", aba: str = "prox
     elif escolhe and util.para_int(de) and (visiveis is None or util.para_int(de) in visiveis):
         alvos = {util.para_int(de)}
 
-    def do_alvo_tarefa(q):
-        if alvos is None:
-            return q
-        return q.where(or_(Campanha.usuario_id.in_(alvos), Lead.vendedor_id.in_(alvos)))
-
-    def do_alvo_mensagem(q):
-        if alvos is None:
-            return q
-        return q.where(or_(Mensagem.usuario_id.in_(alvos), Lead.vendedor_id.in_(alvos), Campanha.usuario_id.in_(alvos)))
-
-    canais = [canal] if canal in ("email", "whatsapp") else ["email", "whatsapp"]
-
     # 1) Pendentes: toques das campanhas ativas que ainda não saíram (atrasados, hoje e próximos 7 dias)
-    pend_q = (select(Tarefa).join(Campanha, Tarefa.campanha_id == Campanha.id).outerjoin(Lead, Tarefa.lead_id == Lead.id)
-              .where(Tarefa.status == "pendente", Campanha.status == "ativa",
-                     # toque do canal, ou de outro canal mas com a versão reserva deste canal pronta
-                     or_(Tarefa.canal.in_(canais),
-                         *([Tarefa.mensagem_whatsapp != ""] if "whatsapp" in canais else []),
-                         *([Tarefa.mensagem_email != ""] if "email" in canais else [])),
-                     Tarefa.canal.in_(["email", "whatsapp"]),
-                     # o atrasado que o sistema remarcou aparece em Atrasados mesmo com a vaga nova longe (30/11/2026)
-                     or_(Tarefa.data <= hoje + timedelta(days=7), Tarefa.atrasado_desde.is_not(None))))
-    tarefas = db.execute(do_alvo_tarefa(pend_q).options(selectinload(Tarefa.lead))  # o lead junto: sem 1 consulta por toque
-                         .order_by(*ORDEM_DA_FILA).limit(LIMITE_PENDENTES)).scalars().all()
-    no_horario = mensagens.dentro_do_horario(db)
-    conversaram = campanhas.leads_que_conversaram(db, [t.lead_id for t in tarefas if t.canal == "whatsapp"])
-    email_auto = ler_config(db, "enviar_email_automatico") == "1"
-    whats_auto = ler_config(db, "enviar_whatsapp_automatico") == "1"
-    automaticas = campanhas.campanhas_que_saem_sozinhas(db)
-    com_anterior = campanhas.toques_com_anterior_pendente(db, tarefas)
-    # com a hora do último envio de cada empresa: a tela mostra quando o toque sai (17/11/2026)
-    recentes = campanhas.ultimos_envios_recentes(db, [t.lead_id for t in tarefas if t.canal == "whatsapp"], "whatsapp")
-    espera_whatsapp = campanhas.emails_que_esperam_whatsapp(db, tarefas)
-    recentes_email = campanhas.ultimos_envios_recentes(db, [t.lead_id for t in tarefas if t.canal == "email"], "email")
-    pendentes = itens_da_fila(tarefas, hoje, no_horario, conversaram, email_auto, whats_auto, automaticas, com_anterior,
-                              recentes, espera_whatsapp, recentes_email, campanhas.janela_de_envio(db))
+    pendentes, fila_cortada = proximos_envios(db, hoje, canal, alvos)
 
     # Filtros da aba Próximos envios: campanha e busca valem para tudo; o período e a situação mostram quantos há
     # em cada opção, já com os outros filtros aplicados
@@ -437,7 +448,7 @@ def minha_fila(request: Request, de: str = "", canal: str = "", aba: str = "prox
     opcoes_campanha = sorted(((cid, nomes_camp.get(cid, f"Campanha {cid}"), n) for cid, n in por_campanha.items()),
                              key=lambda o: o[1].lower())
     atuais = {"de": de, "canal": canal, "aba": aba, "periodo": periodo, "situacao": situacao,
-              "campanha": str(camp_id or ""), "busca": busca.strip()}
+              "campanha": str(camp_id or ""), "busca": busca.strip(), "status": status}
 
     def url_fila(**mudancas) -> str:
         """Endereço desta tela com os filtros atuais e as mudanças pedidas (valor padrão fica fora do endereço)."""
@@ -445,56 +456,77 @@ def minha_fila(request: Request, de: str = "", canal: str = "", aba: str = "prox
                   if v and not (k == "aba" and v == "proximos") and not (k == "periodo" and v == "todos")}
         return "/fila" + ("?" + urlencode(params) if params else "")
 
-    # 2) Na fila do WhatsApp agora e 3) histórico (últimos 7 dias): saiu, falhou, foi lida...
+    # 2) Na fila do WhatsApp agora e 3) histórico (últimos 7 dias): saiu, falhou, foi lida... Os números contam todas as
+    # mensagens; cada lista mostra as mais novas, e o filtro de situação do histórico acha as outras
     desde = agora().replace(hour=0, minute=0, second=0) - timedelta(days=7)
     msg_q = (select(Mensagem).outerjoin(Lead, Mensagem.lead_id == Lead.id)
              .outerjoin(Campanha, Mensagem.campanha_id == Campanha.id)
-             .where(Mensagem.canal.in_(canais), Mensagem.status != "recebida", Mensagem.criado_em >= desde))
-    envios = db.execute(do_alvo_mensagem(msg_q).order_by(Mensagem.criado_em.desc(), Mensagem.id.desc())
-                        .limit(300)).scalars().all()
-    na_fila = [m for m in envios if m.status == "na_fila"]
-    historico = [m for m in envios if m.status != "na_fila"]
-
-    # 4) Log dos disparos e testes feitos pela pessoa
-    log_q = select(LogAuditoria).where(or_(LogAuditoria.acao.like("disparou_campanha%"),
-                                           LogAuditoria.acao == "testou_campanha"),
-                                       LogAuditoria.criado_em >= agora() - timedelta(days=30))
+             .where(Mensagem.canal.in_([canal] if canal in ("email", "whatsapp") else ["email", "whatsapp"]),
+                    Mensagem.status != "recebida", Mensagem.criado_em >= desde))
     if alvos is not None:
-        log_q = log_q.where(LogAuditoria.usuario_id.in_(alvos))
-    logs = db.execute(log_q.order_by(LogAuditoria.criado_em.desc()).limit(50)).scalars().all()
+        msg_q = msg_q.where(or_(Mensagem.usuario_id.in_(alvos), Lead.vendedor_id.in_(alvos),
+                                Campanha.usuario_id.in_(alvos)))
+    contas = db.execute(msg_q.with_only_columns(Mensagem.status, Mensagem.criado_em)).all()
+    por_status = Counter(m.status for m in contas)
+
+    def mais_novas(condicao) -> list[Mensagem]:
+        return db.execute(msg_q.where(condicao).order_by(Mensagem.criado_em.desc(), Mensagem.id.desc())
+                          .limit(LIMITE_HISTORICO)).scalars().all()
+
+    na_fila, historico = [], []  # cada lista só é aberta na aba dela
+    if aba == "fila":
+        na_fila = mais_novas(Mensagem.status == "na_fila")
+    elif aba == "historico":
+        historico = mais_novas(Mensagem.status == status if status else Mensagem.status != "na_fila")
+
+    # 4) Log dos disparos e testes feitos pela pessoa (na aba dele)
+    logs, total_logs = [], 0
+    if aba == "registro":
+        log_q = select(LogAuditoria).where(or_(LogAuditoria.acao.like("disparou_campanha%"),
+                                               LogAuditoria.acao == "testou_campanha"),
+                                           LogAuditoria.criado_em >= agora() - timedelta(days=30))
+        if alvos is not None:
+            log_q = log_q.where(LogAuditoria.usuario_id.in_(alvos))
+        total_logs = db.execute(log_q.with_only_columns(func.count(LogAuditoria.id))).scalar()
+        logs = db.execute(log_q.order_by(LogAuditoria.criado_em.desc()).limit(LIMITE_REGISTRO)).scalars().all()
 
     inicio_hoje = agora().replace(hour=0, minute=0, second=0)
     resumo = {
         "hoje": sum(1 for p in pendentes if _no_periodo(p, "hoje", hoje)),  # de hoje, ainda no horário
         "atrasados": sum(1 for p in pendentes if p["atrasado"]),
-        "na_fila": len(na_fila),
-        "enviadas_hoje": sum(1 for m in historico if m.criado_em >= inicio_hoje and m.status != "falhou"),
-        "falharam": sum(1 for m in historico if m.status == "falhou"),
+        "na_fila": por_status["na_fila"], "historico": len(contas) - por_status["na_fila"],
+        "enviadas_hoje": sum(1 for m in contas if m.criado_em >= inicio_hoje and m.status not in ("na_fila", "falhou")),
+        "falharam": por_status["falhou"],
         "email_hoje": mensagens.enviadas_hoje(db, "email"), "email_limite": mensagens.limite_diario(db, "email"),
         "whats_hoje": mensagens.enviadas_hoje(db, "whatsapp", _numero_da_pessoa(db, usuario)),
         "whats_limite": mensagens.limite_diario(db, "whatsapp"),
     }
     ids_t = {m.tarefa_id for m in historico if m.tarefa_id}
     tarefas_por_id = {t.id: t for t in db.execute(select(Tarefa).where(Tarefa.id.in_(ids_t))).scalars()} if ids_t else {}
-    ids = {m.lead_id for m in envios if m.lead_id}
+    ids = {m.lead_id for m in (*na_fila, *historico) if m.lead_id}
     leads_por_id = {l.id: l for l in db.execute(select(Lead).where(Lead.id.in_(ids))).scalars()} if ids else {}
     pessoas = autorizacao.pessoas_visiveis(usuario, "fila.ver", db.execute(
         select(Usuario).where(Usuario.ativo.is_(True)).order_by(Usuario.nome)).scalars().all()) if escolhe else []
     return tela(request, "fila.html", {
-        "pendentes": pendentes, "na_fila": na_fila, "historico": historico, "logs": logs, "resumo": resumo,
+        "pendentes": pendentes, "na_fila": na_fila, "historico": historico, "logs": logs, "total_logs": total_logs,
+        "resumo": resumo,
         "leads_por_id": leads_por_id, "nomes_camp": nomes_camp, "abre_campanha": abre_campanha, "STATUS_ENVIO": STATUS_ENVIO, "hoje": hoje,
-        "no_horario": no_horario, "pessoas": pessoas, "filtro_de": "todos" if (escolhe and de == "todos") else str(next(iter(alvos))),
+        "no_horario": mensagens.dentro_do_horario(db), "pessoas": pessoas, "filtro_de": "todos" if (escolhe and de == "todos") else str(next(iter(alvos))),
         "filtro_canal": canal, "horario": (ler_config(db, "horario_envio_inicio"), ler_config(db, "horario_envio_fim")),
         "CANAIS": config.CANAIS, "canais_do_toque": campanhas.canais_do_toque,
         "texto_do_canal": campanhas.texto_do_canal, "tarefas_por_id": tarefas_por_id,
         # aba Próximos envios: filtros, contagens e grupos por dia
         "aba": aba, "periodo": periodo, "situacao": situacao, "campanha": camp_id, "busca": busca.strip(),
         "PERIODOS": PERIODOS, "SITUACOES": SITUACOES, "contagem_periodo": contagem_periodo,
-        "contagem_situacao": contagem_situacao, "grupos": _agrupar_por_dia(filtrados[:LIMITE_MOSTRAR], hoje),
+        "contagem_situacao": contagem_situacao, "grupos": _agrupar_por_dia(filtrados, hoje, LIMITE_MOSTRAR),
         "por_hora": por_hora(filtrados, hoje),  # quantos saem em cada hora (todos os filtrados, não só os mostrados)
         "limite_mostrar": LIMITE_MOSTRAR, "ids_mostrados": [p["t"].id for p in filtrados[:LIMITE_MOSTRAR]],
         "total_filtrados": len(filtrados), "opcoes_campanha": opcoes_campanha, "url_fila": url_fila,
-        "filtrando": bool(situacao or camp_id or termo or periodo != "todos"),
+        "filtrando": bool(situacao or camp_id or termo or periodo != "todos"), "fila_cortada": fila_cortada,
+        # aba Histórico: o filtro de situação
+        "status": status, "total_historico": por_status[status] if status else resumo["historico"],
+        "op_status": [(k, nome, por_status[k], cor) for k, (nome, cor) in SITUACOES_HISTORICO.items()
+                      if por_status[k] or status == k],
     })
 
 

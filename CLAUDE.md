@@ -78,7 +78,8 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
   de uma marca. A Renovação pode sair pela API oficial da Meta.
 - Vagas (`app/vagas.py`): ao aprovar, cada WhatsApp entra numa vaga do número (pelo ritmo, no horário de envio da
   marca). De hora em hora, os atrasados de dias anteriores e as horas lotadas vão para a próxima vaga.
-- Atrasado x Programado (Envios e Minha fila, `app/rotas/fila.py`): atrasado = passou mais de 30 min da hora marcada
+- Envios e Minha fila contam a fila inteira pela mesma função (`proximos_envios`, em `app/rotas/fila.py`): regra nova
+  sobre o que aparece nelas vai ali. Atrasado x Programado: atrasado = passou mais de 30 min da hora marcada
   (`campanhas.TOLERANCIA_ATRASO`) ou foi remarcado pelo sistema (`Tarefa.atrasado_desde`, gravado por
   `campanhas.guardar_atraso`); filtros Atrasados | Hoje | Amanhã | Próximos dias sem repetir.
 - Telas: Envios (enviados, próximos, regras), Minha fila, Conversas, Oportunidades, Empresas novas, Renovação,

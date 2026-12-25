@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block titulo %}Envios{% endblock %}
 {% block conteudo %}
-{% from "_proximo_envio.html" import estilos_proximos, filtros_chips, linha_proximo, cancelar_mostrados with context %}
+{% from "_proximo_envio.html" import estilos_proximos, filtros_chips, linha_proximo, cancelar_mostrados, aviso_fila_cortada with context %}
 {% from "_link_do_aviso.html" import link_do_aviso, link_da_campanha with context %}
 {{ estilos_proximos() }}
 <style>
@@ -42,6 +42,7 @@
   <div><h1>Envios</h1><div class="suave">Tudo o que {{ marca.frase() }} mandou por e-mail e WhatsApp: para quem, quando e se chegou; e o que ainda vai sair{% if lead_filtro %} · <b>{{ lead_filtro.empresa }}</b> <a href="/envios">(ver todos)</a>{% endif %}.</div></div>
   <a class="btn" href="/fila">Minha fila</a>
 </div>
+{% if fila_cortada %}{{ aviso_fila_cortada(total_proximos) }}{% endif %}
 
 {% set da_ms = ' da MS' if marca.plataforma else '' %}{# fora das marcas, o Admin Master está na MS #}
 <div class="kpis-envio">
@@ -55,11 +56,12 @@
     <div class="barra-limite"><span style="width:{{ [pw, 100]|min }}%"></span></div></a>
   <a class="kpi kpi-link" href="{{ url_envios(aba='proximos', quando='todos', situacao='clique', campanha='', busca='') }}" title="Ver o que espera um clique para sair">
     <div class="rotulo">Aguardando seu clique</div><div class="valor" style="{{ 'color:var(--alerta)' if resumo.clique }}">{{ resumo.clique }}</div><div class="detalhe">WhatsApps de hoje e atrasados</div></a>
-  <a class="kpi kpi-link" href="{{ url_envios(aba='enviados', status='na_fila') }}" title="Ver o que está na fila">
+  {# estes números não seguem a campanha, o canal nem a busca: o clique abre a mesma conta ("Na fila": os 90 dias) #}
+  <a class="kpi kpi-link" href="{{ url_envios(aba='enviados', status='na_fila', periodo='90d', canal='', campanha='', busca='') }}" title="Ver o que está na fila">
     <div class="rotulo">Na fila</div><div class="valor">{{ resumo.na_fila }}</div><div class="detalhe">esperando sair</div></a>
-  <a class="kpi kpi-link" href="{{ url_envios(aba='enviados', status='falhou') }}" title="Ver o que não saiu">
+  <a class="kpi kpi-link" href="{{ url_envios(aba='enviados', status='falhou', canal='', campanha='', busca='') }}" title="Ver o que não saiu">
     <div class="rotulo">Não saíram</div><div class="valor" style="{{ 'color:var(--erro)' if resumo.falharam }}">{{ resumo.falharam }}</div><div class="detalhe">no período</div></a>
-  <a class="kpi kpi-link" href="{{ url_envios(aba='enviados', status='respostas') }}" title="Ver as respostas">
+  <a class="kpi kpi-link" href="{{ url_envios(aba='enviados', status='respostas', canal='', campanha='', busca='') }}" title="Ver as respostas">
     <div class="rotulo">Respostas</div><div class="valor">{{ resumo.respostas }}</div><div class="detalhe">no período</div></a>
 </div>
 
@@ -93,7 +95,7 @@
     {% if total_enviados > limite_lista %}Mostrando os {{ limite_lista }} mais novos de {{ total_enviados }}.{% endif %}</p>
 
   {% for g in grupos_enviados %}
-  <h3 class="dia-fila">{{ g.titulo }} <span class="detalhe-dia">{{ g.detalhe }}</span> <span class="selo">{{ g.itens|length }}</span></h3>
+  <h3 class="dia-fila">{{ g.titulo }} <span class="detalhe-dia">{{ g.detalhe }}</span> <span class="selo">{{ g.total }}</span></h3>
   {% for it in g.itens %}
   {% if it.tipo == 'teste' %}
   <div class="envio teste-campanha">
@@ -151,7 +153,7 @@
   {% set voltar = '/envios' ~ ('?' ~ request.url.query if request.url.query else '') %}
   {% for g in grupos_proximos %}
   <h3 class="dia-fila {{ 'dia-atrasado' if g.atrasado }}">{{ g.titulo }} <span class="detalhe-dia">{{ g.detalhe }}</span>
-    <span class="selo {{ 'selo-erro' if g.atrasado }}">{{ g.itens|length }}</span></h3>
+    <span class="selo {{ 'selo-erro' if g.atrasado }}">{{ g.total }}</span></h3>
   {% for p in g.itens %}{{ linha_proximo(p, voltar) }}{% endfor %}
   {% endfor %}
   {% if not grupos_proximos %}<p class="vazio">{% if filtrando_proximos %}Nenhum envio com esses filtros.{% else %}Nada programado. Aprove uma campanha para começar.{% endif %}</p>{% endif %}

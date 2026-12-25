@@ -4,16 +4,17 @@ e como funcionam os disparos. Cada um vê os envios dos próprios leads; admin e
 Em abas, do mesmo jeito da Minha fila (rotas/fila.py): Enviados (por dia, com os testes da campanha), Próximos
 envios (por dia, com a situação de cada um e o botão certo) e Como funcionam os disparos."""
 
+from collections import Counter
 from datetime import date, timedelta
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from .. import autorizacao, campanhas, marca, mensagens, util
 from ..banco import agora, config_da_ar, ler_config, obter_db
-from ..modelos import Campanha, Lead, LogAuditoria, Mensagem, Tarefa, Usuario
+from ..modelos import Campanha, Lead, LogAuditoria, Mensagem, Usuario
 from ..seguranca import exige
 from ..web import tela
 
@@ -29,8 +30,7 @@ SITUACOES_ENVIO = {"enviada": ("Enviada", "selo-ok"), "entregue": ("Entregue", "
                    "respondeu": ("Teve resposta", "selo-alerta"), "respostas": ("Respostas recebidas", "selo-alerta"),
                    "teste": ("Testes da campanha", "selo-roxo")}
 ABAS = ("enviados", "proximos", "regras")
-LIMITE_LISTA = 300     # envios mostrados de uma vez (os mais novos primeiro)
-LIMITE_BUSCA = 3000    # envios olhados nos 90 dias, para os filtros e as contagens
+LIMITE_LISTA = 300     # envios mostrados de uma vez, os mais novos (os números e os filtros contam todos os 90 dias)
 
 
 def _so_dele(consulta, usuario: Usuario):
@@ -56,8 +56,9 @@ def _teste(g: LogAuditoria) -> dict:
             "quem": g.usuario_nome or ""}
 
 
-def _grupos_do_passado(itens: list[dict], hoje: date) -> list[dict]:
-    """Envios já feitos, um grupo por dia: Hoje, Ontem, depois o dia da semana (o mais novo primeiro)."""
+def _grupos_do_passado(itens: list[dict], hoje: date, por_dia: dict[date, int]) -> list[dict]:
+    """Envios já feitos, um grupo por dia: Hoje, Ontem, depois o dia da semana (o mais novo primeiro). por_dia = quantos
+    há em cada dia, contando os que não couberam na lista (o "total" do grupo)."""
     from .fila import DIAS_SEMANA
 
     grupos: list[dict] = []
@@ -71,7 +72,7 @@ def _grupos_do_passado(itens: list[dict], hoje: date) -> list[dict]:
                 titulo, detalhe = "Ontem", f"{semana}, {d:%d/%m}"
             else:
                 titulo, detalhe = semana.capitalize(), f"{d:%d/%m}"
-            grupos.append({"data": d, "titulo": titulo, "detalhe": detalhe, "itens": []})
+            grupos.append({"data": d, "titulo": titulo, "detalhe": detalhe, "itens": [], "total": por_dia[d]})
         grupos[-1]["itens"].append(item)
     return grupos
 
@@ -95,31 +96,28 @@ def tela_envios(request: Request, canal: str = "", status: str = "", campanha: s
     termo = util.chave_texto(busca)
     ids_visiveis = autorizacao.donos_visiveis(usuario, "envios.ver")
 
-    # ---- Enviados: os envios dos últimos 90 dias são lidos uma vez; filtros e contagens são feitos aqui
+    # ---- Enviados: todos os envios dos últimos 90 dias são lidos uma vez, só com as colunas dos filtros e das
+    # contagens, feitos aqui; o registro inteiro (o texto, o lead) vem depois, só dos que aparecem na lista
     desde_max = inicio_hoje - timedelta(days=90)
-    consulta = (select(Mensagem).outerjoin(Lead, Mensagem.lead_id == Lead.id)
+    consulta = (select(Mensagem.id, Mensagem.campanha_id, Mensagem.canal, Mensagem.status, Mensagem.respondida,
+                       Mensagem.criado_em, Lead.empresa)
+                .select_from(Mensagem).outerjoin(Lead, Mensagem.lead_id == Lead.id)
                 .where(Mensagem.canal.in_(["email", "whatsapp"]), Mensagem.criado_em >= desde_max))
     consulta = _so_dele(consulta, usuario)
     if lead_id:
         consulta = consulta.where(Mensagem.lead_id == lead_id)
-    todas = db.execute(consulta.order_by(Mensagem.criado_em.desc(), Mensagem.id.desc()).limit(LIMITE_BUSCA)).scalars().all()
-    ids_leads = {m.lead_id for m in todas if m.lead_id}
-    leads_por_id = {l.id: l for l in db.execute(select(Lead).where(Lead.id.in_(ids_leads))).scalars()} if ids_leads else {}
+    todas = db.execute(consulta.order_by(Mensagem.criado_em.desc(), Mensagem.id.desc())).all()
 
-    def desde(per: str):
-        return inicio_hoje - timedelta(days=PERIODOS[per][1])
+    inicio = {per: inicio_hoje - timedelta(days=dias) for per, (_, dias) in PERIODOS.items()}
 
-    def passa(m: Mensagem) -> bool:
+    def passa(m) -> bool:
         if canal and m.canal != canal:
             return False
         if camp_id and m.campanha_id != camp_id:
             return False
-        if termo:
-            l = leads_por_id.get(m.lead_id)
-            return bool(l) and termo in util.chave_texto(l.empresa)
-        return True
+        return not termo or termo in util.chave_texto(m.empresa or "")
 
-    def na_situacao(m: Mensagem, st: str) -> bool:
+    def na_situacao(m, st: str) -> bool:
         if st == "respondeu":
             return bool(m.respondida) and m.status != "recebida"
         if st == "respostas":
@@ -141,46 +139,27 @@ def tela_envios(request: Request, canal: str = "", status: str = "", campanha: s
     base = [m for m in todas if passa(m)]
     testes = [t for t in testes if teste_passa(t)]
     com_testes = status in ("", "teste")
-    contagem_periodo = {per: sum(1 for m in base if m.criado_em >= desde(per) and na_situacao(m, status))
-                        + (sum(1 for t in testes if t["quando"] >= desde(per)) if com_testes else 0) for per in PERIODOS}
-    no_periodo = [m for m in base if m.criado_em >= desde(periodo)]
-    testes_periodo = [t for t in testes if t["quando"] >= desde(periodo)]
+    contagem_periodo = {per: sum(1 for m in base if m.criado_em >= inicio[per] and na_situacao(m, status))
+                        + (sum(1 for t in testes if t["quando"] >= inicio[per]) if com_testes else 0) for per in PERIODOS}
+    no_periodo = [m for m in base if m.criado_em >= inicio[periodo]]
+    testes_periodo = [t for t in testes if t["quando"] >= inicio[periodo]]
     contagem_status = {st: (len(testes_periodo) if st == "teste" else sum(1 for m in no_periodo if na_situacao(m, st)))
                        for st in SITUACOES_ENVIO}
-    itens = [{"tipo": "envio", "quando": m.criado_em, "m": m} for m in no_periodo if na_situacao(m, status)]
+    itens = [{"tipo": "envio", "quando": m.criado_em, "id": m.id} for m in no_periodo if na_situacao(m, status)]
     if com_testes:
         itens += testes_periodo
     itens.sort(key=lambda i: i["quando"], reverse=True)
-    total_enviados = len(itens)
-    grupos_enviados = _grupos_do_passado(itens[:LIMITE_LISTA], hoje)
+    total_enviados, por_dia = len(itens), Counter(i["quando"].date() for i in itens)
+    itens = itens[:LIMITE_LISTA] if aba == "enviados" else []  # a lista só é aberta na aba dela
+    ids = [i["id"] for i in itens if i["tipo"] == "envio"]
+    abertos = {m.id: m for m in db.execute(select(Mensagem).where(Mensagem.id.in_(ids))).scalars()} if ids else {}
+    ids_leads = {m.lead_id for m in abertos.values() if m.lead_id}
+    leads_por_id = {l.id: l for l in db.execute(select(Lead).where(Lead.id.in_(ids_leads))).scalars()} if ids_leads else {}
+    grupos_enviados = _grupos_do_passado([{**i, "m": abertos.get(i.get("id"))} for i in itens
+                                          if i["tipo"] == "teste" or i["id"] in abertos], hoje, por_dia)
 
     # ---- Próximos envios: o que ainda vai sair nas campanhas ativas (mesma regra e mesma situação da Minha fila)
-    canais = [canal] if canal else ["email", "whatsapp"]
-    prox_q = (select(Tarefa).join(Campanha, Tarefa.campanha_id == Campanha.id).outerjoin(Lead, Tarefa.lead_id == Lead.id)
-              .where(Tarefa.status == "pendente", Campanha.status == "ativa", Tarefa.canal.in_(["email", "whatsapp"]),
-                     or_(Tarefa.canal.in_(canais),
-                         *([Tarefa.mensagem_whatsapp != ""] if "whatsapp" in canais else []),
-                         *([Tarefa.mensagem_email != ""] if "email" in canais else [])),
-                     # o atrasado que o sistema remarcou aparece em Atrasados mesmo com a vaga nova longe (30/11/2026)
-                     or_(Tarefa.data <= hoje + timedelta(days=7), Tarefa.atrasado_desde.is_not(None))))
-    if ids_visiveis is not None:
-        prox_q = prox_q.where(or_(Lead.vendedor_id.in_(sorted(ids_visiveis)), Campanha.usuario_id.in_(sorted(ids_visiveis))))
-    if lead_id:
-        prox_q = prox_q.where(Tarefa.lead_id == lead_id)
-    tarefas = db.execute(prox_q.options(selectinload(Tarefa.lead)).order_by(*fila.ORDEM_DA_FILA)  # atrasados primeiro
-                         .limit(fila.LIMITE_PENDENTES)).scalars().all()
-    no_horario = mensagens.dentro_do_horario(db)
-    conversaram = campanhas.leads_que_conversaram(db, [t.lead_id for t in tarefas if t.canal == "whatsapp"])
-    email_auto = ler_config(db, "enviar_email_automatico") == "1"
-    whats_auto = ler_config(db, "enviar_whatsapp_automatico") == "1"
-    automaticas = campanhas.campanhas_que_saem_sozinhas(db)
-    com_anterior = campanhas.toques_com_anterior_pendente(db, tarefas)
-    # com a hora do último envio de cada empresa: a tela mostra quando o toque sai (17/11/2026)
-    recentes = campanhas.ultimos_envios_recentes(db, [t.lead_id for t in tarefas if t.canal == "whatsapp"], "whatsapp")
-    espera_whatsapp = campanhas.emails_que_esperam_whatsapp(db, tarefas)
-    recentes_email = campanhas.ultimos_envios_recentes(db, [t.lead_id for t in tarefas if t.canal == "email"], "email")
-    proximos = fila.itens_da_fila(tarefas, hoje, no_horario, conversaram, email_auto, whats_auto, automaticas,
-                                  com_anterior, recentes, espera_whatsapp, recentes_email, campanhas.janela_de_envio(db))
+    proximos, fila_cortada = fila.proximos_envios(db, hoje, canal, ids_visiveis, lead_id)
     prox_base = [p for p in proximos if (not camp_id or p["t"].campanha_id == camp_id)
                  and (not termo or termo in util.chave_texto(p["t"].lead.empresa if p["t"].lead else ""))]
     prox_na_situacao = [p for p in prox_base if not situacao or p["situacao"] == situacao]
@@ -191,8 +170,8 @@ def tela_envios(request: Request, canal: str = "", status: str = "", campanha: s
 
     # ---- Números do topo
     resumo = {
-        "falharam": sum(1 for m in todas if m.status == "falhou" and m.criado_em >= desde(periodo)),
-        "respostas": sum(1 for m in todas if m.status == "recebida" and m.criado_em >= desde(periodo)),
+        "falharam": sum(1 for m in todas if m.status == "falhou" and m.criado_em >= inicio[periodo]),
+        "respostas": sum(1 for m in todas if m.status == "recebida" and m.criado_em >= inicio[periodo]),
         "na_fila": sum(1 for m in todas if m.status == "na_fila"),
         "clique": sum(1 for p in proximos if p["situacao"] == "clique" and p["t"].data <= hoje),
     }
@@ -212,7 +191,9 @@ def tela_envios(request: Request, canal: str = "", status: str = "", campanha: s
         regras["horas_whatsapp"] = campanhas.horas_minimas_automatico(db, "whatsapp")  # a fila automática: nunca < 20 h
         regras["horas_email"] = campanhas.horas_minimas_automatico(db, "email")
         regras["intervalo_whatsapp"] = campanhas.texto_do_intervalo(db, "whatsapp")
-    camp_q = select(Campanha).where(Campanha.arquivada.is_(False)).order_by(Campanha.criado_em.desc()).limit(100)
+    # no filtro: todas as que não foram arquivadas e a escolhida, mesmo arquivada
+    camp_q = (select(Campanha).where(or_(Campanha.arquivada.is_(False), Campanha.id == camp_id))
+              .order_by(Campanha.criado_em.desc()))
     camp_q = autorizacao.filtrar(camp_q, usuario, "envios.ver", Campanha.usuario_id)
     pessoas = {u.id: u.nome for u in db.execute(select(Usuario)).scalars()}
     todas_camp = db.execute(select(Campanha)).scalars().all()
@@ -241,8 +222,8 @@ def tela_envios(request: Request, canal: str = "", status: str = "", campanha: s
                       if contagem_status[k] or status == k],
         "filtrando_enviados": bool(status or camp_id or termo or canal or periodo != "7d"),
         # aba Próximos envios
-        "grupos_proximos": fila._agrupar_por_dia(prox_filtrados[:fila.LIMITE_MOSTRAR], hoje),
-        "total_proximos": len(proximos), "limite_mostrar": fila.LIMITE_MOSTRAR,
+        "grupos_proximos": fila._agrupar_por_dia(prox_filtrados, hoje, fila.LIMITE_MOSTRAR),
+        "total_proximos": len(proximos), "fila_cortada": fila_cortada, "limite_mostrar": fila.LIMITE_MOSTRAR,
         "ids_mostrados": [p["t"].id for p in prox_filtrados[:fila.LIMITE_MOSTRAR]],
         "total_prox_filtrados": len(prox_filtrados),
         "op_quando": [(k, nome, contagem_quando[k], "") for k, nome in fila.PERIODOS],
