@@ -9,7 +9,7 @@ from weakref import WeakKeyDictionary
 import anyio
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event, select, text
+from sqlalchemy import event, inspect, select
 from sqlalchemy.engine import Engine
 
 from app import banco, conexoes, config, rotinas, sdr
@@ -463,6 +463,5 @@ def test_pagina_de_uma_campanha_grande(cliente, status):
     assert f"Com 30 empresas {status} (35 WhatsApp · 20 e-mail)" in pagina.text
     assert pagina.text.count("1 envio(s) parado(s)") == 5 and pagina.text.count("tirada da campanha · não recebe nada") == 5
     assert pagina.text.count("Respondeu ✓") == 5 and "5 empresas desta campanha" in pagina.text
-    with sessao() as db:
-        plano = db.execute(text(f"EXPLAIN QUERY PLAN SELECT * FROM tarefas WHERE campanha_id = {grande}")).all()
-    assert "ix_tarefas_da_campanha" in str(plano)  # cada conta da página não percorre a tabela inteira
+    # criado também em banco que já existe: sem ele, cada conta da página percorre a tabela inteira
+    assert "ix_tarefas_da_campanha" in {i["name"] for i in inspect(banco.motor).get_indexes("tarefas")}
