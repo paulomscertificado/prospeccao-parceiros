@@ -154,3 +154,8 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   quê, e avisa o que segura os envios (número desconectado, envio automático desligado). A fila da equipe, no balão, conta
   todos os atrasados e os dos próximos 7 dias. O balão mostra até 6 opções prontas (eram 5). O manual passou a dizer o
   limite por dia do WhatsApp que vale desde 17/11/2026: 100 por número.
+- 24/12/2026, 21:31: publicada a versão 9a21201, com as vagas de envio no balão, logo acima. O site ficou uns 2 segundos
+  parado, depois do horário de envio, e os números ligados voltaram sem QR code novo. O código do WhatsApp Leads não
+  mudou: ele só reiniciou.
+  Antes, cópia de segurança na hora e ensaio no próprio servidor, com uma cópia do banco e sem internet: em horários e
+  limites por dia diferentes, os números do balão bateram com os dos quadros de vagas de cada marca.
