@@ -240,3 +240,10 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   - quem tem o texto mudado à mão antes do envio sai da conta. A fila, as vagas e os limites de envio não mudaram;
   - simulado antes, com duas versões iguais: de 4% a 12% dos testes apontam uma vencedora à toa (o da pergunta final, de 4% a 10%).
     Para isso, a conta refeita todo dia, nas campanhas diárias, pede uma diferença maior.
+- 25/12/2026, 21:52: publicada a versão d2a5b04, com a correção dos seis defeitos antigos (acima) e um acerto no manual. O
+  teste A/B do 1º contato já estava na `main`, mas ficou de fora, porque ainda esperava o ok para ir ao ar: o
+  `enviar_codigo.sh` aceita a versão exata no fim do comando (`docs/migracao-hostinger.md`). O site ficou uns 2 segundos
+  parado, à noite, num feriado e sem envios até 28/12, e os três números de WhatsApp voltaram sem QR code novo. O código do
+  WhatsApp Leads não mudou: ele só reiniciou. Antes, cópia de segurança na hora e ensaio no próprio servidor, com uma cópia do
+  banco e sem internet: as páginas das campanhas de verdade saíram iguais às da versão que estava no ar, e a maior passou de
+  mais de 2 segundos para menos de 1.
