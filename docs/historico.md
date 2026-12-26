@@ -247,3 +247,10 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   WhatsApp Leads não mudou: ele só reiniciou. Antes, cópia de segurança na hora e ensaio no próprio servidor, com uma cópia do
   banco e sem internet: as páginas das campanhas de verdade saíram iguais às da versão que estava no ar, e a maior passou de
   mais de 2 segundos para menos de 1.
+- 25/12/2026, os mesmos defeitos em outros lugares, achados ao corrigir os seis (acima):
+  - os botões da Minha fila, de Envios, dos leads marcados e do cadastro do cliente também aceitavam um endereço de volta que
+    levava para outro site;
+  - a resposta com o caractere nulo que chegava pelo número oficial da Meta ou por e-mail não entrava, sem aviso. A do e-mail
+    era tentada de novo a cada 5 minutos, por até 3 dias, com a IA a cada vez. Agora o símbolo sai, e a resposta entra;
+  - o histórico do lead dizia só "Mensagem enviada pela tela Conversas", mesmo quando ela não saía. Agora outra linha diz que
+    não saiu, e por quê, também quando o número não tem WhatsApp. A linha do envio fica.

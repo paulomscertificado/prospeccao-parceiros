@@ -1,5 +1,6 @@
 """Seis defeitos antigos achados nos ensaios de 23 e 24/12/2026 com uma cópia do banco e corrigidos em 25/12/2026. Cada teste
-daqui falha na versão de antes. A Meta e o WhatsApp Leads são imitados: nada sai de verdade."""
+daqui falha na versão de antes. No fim, os mesmos defeitos em outros lugares do sistema. A Meta, o WhatsApp Leads e a caixa de
+e-mail são imitados: nada sai de verdade."""
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -12,16 +13,17 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event, inspect, select
 from sqlalchemy.engine import Engine
 
-from app import banco, conexoes, config, rotinas, sdr
+from app import banco, campanhas, conexoes, config, rotinas, sdr
 from app.banco import agora, gravar_config, ler_config, ler_config_int, sessao
-from app.integracoes import email_smtp
+from app.integracoes import email_imap, email_smtp
 from app.leads_servico import limpar_campos
 from app.main import app
-from app.modelos import (ArquivoEnvio, Campanha, Categoria, Lead, LogAuditoria, Mensagem, MensagemWhatsApp, Notificacao,
-                         Oportunidade, PonteWhatsApp, Tarefa, Usuario)
+from app.modelos import (ArquivoEnvio, Campanha, Categoria, Cliente, Historico, Lead, LogAuditoria, Mensagem, MensagemOficial,
+                         MensagemWhatsApp, Notificacao, Oportunidade, PonteWhatsApp, Tarefa, Usuario)
 from app.seguranca import resumir_senha
 from conftest import csrf_de
 from test_muitas_telas import pedidas  # noqa: F401  (as conexões pedidas enquanto o teste roda)
+from test_revisao_sdr_a1 import CaixaFalsa, _email_bruto, _novo_lead as _lead_do_email, caixa_principal  # noqa: F401
 from test_whatsapp_oficial_renovacao import _assinado, _aviso, _botao, _conta, _texto
 
 SENHA = "senhaEnsaio123"
@@ -465,3 +467,174 @@ def test_pagina_de_uma_campanha_grande(cliente, status):
     assert pagina.text.count("Respondeu ✓") == 5 and "5 empresas desta campanha" in pagina.text
     # criado também em banco que já existe: sem ele, cada conta da página percorre a tabela inteira
     assert "ix_tarefas_da_campanha" in {i["name"] for i in inspect(banco.motor).get_indexes("tarefas")}
+
+
+# ---------------------------------------------------------------- Os mesmos defeitos em outros lugares (corrigidos depois)
+
+def test_as_outras_telas_so_voltam_para_o_proprio_sistema(cliente, monkeypatch):
+    """O defeito 5 nos botões da Minha fila (os mesmos de Envios), nas ações dos Leads marcados e no cadastro do cliente."""
+    monkeypatch.setattr(campanhas, "enviar_toque_agora", lambda *a, **k: "o teste não envia")
+    with sessao() as db:
+        dono = db.execute(select(Usuario).where(Usuario.perfil == "admin")).scalars().first()
+        cadastro = Cliente(nome="VOLTA DO CLIENTE LTDA")
+        toques = []
+        for status in ("ativa", "cancelada"):
+            camp = Campanha(nome=f"Volta da fila {status}", status=status, usuario_id=dono.id)
+            db.add_all([camp, cadastro])
+            db.flush()
+            toques.append(Tarefa(tipo="prospeccao", canal="whatsapp", data=date.today(), status="feita", campanha_id=camp.id,
+                                 lead_id=_lead(db, f"VOLTA DA FILA {status} LTDA", "").id))
+        db.add_all(toques)
+        db.flush()
+        ativo, parado, cadastro_id = toques[0].id, toques[1].id, cadastro.id
+    csrf = csrf_de(cliente.get("/minha-conta").text)
+    for tela, padrao, dados in ((f"/fila/enviar/{ativo}", "/fila", {}), (f"/fila/enviar/{parado}", "/fila", {}),
+                                (f"/fila/cancelar/{ativo}", "/fila", {}), ("/fila/cancelar-varios", "/fila", {}),
+                                (f"/fila/mensagem/{ativo}", "/fila", {"canal": "whatsapp", "texto": "Oi"}),
+                                ("/leads/acoes", "/leads", {}),
+                                (f"/clientes/{cadastro_id}", "/clientes", {"nome": "VOLTA DO CLIENTE LTDA"})):
+        for pedido, destino in (("//outro.exemplo.com.br/entrar", padrao), ("https://outro.exemplo.com.br", padrao), ("", padrao),
+                                ("/envios?ver=proximos#fila", "/envios?ver=proximos#fila")):
+            r = cliente.post(tela, data={"csrf": csrf, "voltar_para": pedido, "voltar": pedido, **dados}, follow_redirects=False)
+            assert (r.status_code, r.headers["location"]) == (303, destino), tela
+
+
+def test_resposta_com_o_caractere_nulo_no_numero_oficial(cliente):
+    """O defeito 1 no número oficial da Meta: a resposta dava erro e se perdia, e quem pediu SAIR continuava recebendo. Um pedido
+    malfeito, com níveis demais para a limpeza, continua recusado."""
+    with sessao() as db:
+        ms = _conta(db).tenant_id
+        leads = [_lead(db, "NULO NO OFICIAL LTDA", "(81) 99449-5001"), _lead(db, "SAIR NULO NO OFICIAL LTDA", "(81) 99449-5002")]
+        for lead in leads:
+            lead.tenant_id = ms
+        fica, sai = (lead.id for lead in leads)
+    for telefone, texto in (("5581994495001", "Agora\x00 não posso"), ("5581994495002", "SAIR\x00")):
+        assert _assinado(cliente, _texto(telefone, texto)).status_code == 200
+    assert cliente.post("/api/webhooks/whatsapp", content=b"[" * 1500 + b"]" * 1500).status_code == 403
+    with sessao() as db:
+        assert db.execute(select(Mensagem.corpo).where(Mensagem.lead_id == fica, Mensagem.direcao == "entrada")
+                          ).scalars().all() == ["Agora não posso"]
+        assert db.get(Lead, sai).opt_out and not db.get(Lead, fica).opt_out
+        assert db.execute(select(MensagemOficial.texto).where(MensagemOficial.telefone.in_(["81994495001", "81994495002"]))
+                          .order_by(MensagemOficial.id)).scalars().all() == ["Agora não posso", "SAIR"]
+
+
+def test_resposta_com_o_caractere_nulo_por_email(caixa_principal, monkeypatch):  # noqa: F811
+    """O defeito 1 no e-mail, com o caractere no texto, no assunto, no remetente e no número do e-mail (Message-ID), e um texto em
+    UTF-16 que diz ser UTF-8. A resposta dava erro e não entrava, e era tentada de novo a cada 5 minutos, com a IA, por 3 dias."""
+    with sessao() as db:
+        fica = _lead_do_email(db, "Contabil Nulo No Email", "dono.nulo@exemplo.com.br").id
+        sai = _lead_do_email(db, "Contabil Sair Em UTF-16", "dono.utf16@exemplo.com.br").id
+    monkeypatch.setattr(email_imap.imaplib, "IMAP4_SSL", CaixaFalsa([
+        _email_bruto("Dono\x00 <dono.nulo\x00@exemplo.com.br>", "=?utf-8?Q?Re:_Par=00ceria?=",
+                     "Tenho\x00 interesse, como funciona?", "<nulo\x00-1@cliente>"),
+        _email_bruto("Dono <dono.utf16@exemplo.com.br>", "Re: Parceria", "S\x00A\x00I\x00R\x00", "<nulo-2@cliente>")]))
+    assert rotinas.ler_respostas_por_email() == 2
+    assert rotinas.ler_respostas_por_email() == 0  # a 2ª leitura não repete
+    with sessao() as db:
+        assert db.execute(select(Mensagem.corpo, Mensagem.id_externo).where(
+            Mensagem.lead_id == fica, Mensagem.direcao == "entrada")).all() == [
+            ("Tenho interesse, como funciona?", "<nulo-1@cliente>")]
+        assert db.get(Lead, sai).opt_out and not db.get(Lead, fica).opt_out
+    assert [(para, assunto) for para, assunto, _ in caixa_principal if para == "dono.nulo@exemplo.com.br"] == [
+        ("dono.nulo@exemplo.com.br", "Re: Parceria")]
+
+
+def _linha_do_tempo(lead_id: int) -> dict[str, tuple]:
+    """{texto da linha: (hora dela, quem fez)}"""
+    with sessao() as db:
+        linhas = db.execute(select(Historico.descricao, Historico.criado_em, Historico.usuario_id)
+                            .where(Historico.lead_id == lead_id)).all()
+    assert len({texto for texto, *_ in linhas}) == len(linhas), "linha repetida"
+    return {texto: (hora, quem) for texto, hora, quem in linhas}
+
+
+def test_o_que_nao_saiu_da_tela_conversas_aparece_na_ficha_do_lead(cliente, monkeypatch):
+    """O defeito 2 na linha do tempo do lead: ela dizia só "Mensagem enviada pela tela Conversas". Vale para o que o WhatsApp
+    Leads recusa na hora (a comprida e a proposta) e para o que falha depois, na fila de lá: a Segunda já chega com o erro na
+    cópia da conversa, a Terceira e o contrato estavam "na fila", e a Quarta foi cancelada porque o contato pediu para sair. A
+    Quinta saiu."""
+    _ponte_ligada(monkeypatch)
+    pid, numero = _pessoa("tania.linha@teste.com.br", "Tânia Linha")
+    _numero_conectado(cliente, numero)
+    tania, cab = _entrar("tania.linha@teste.com.br")
+    base, ha_um_mes = 976_000_500, agora() - timedelta(days=30)
+    with sessao() as db:
+        lead_id = _lead(db, "LINHA DO TEMPO LTDA", "(81) 99476-0051").id
+        # uma antiga com o mesmo número da Terceira no WhatsApp Leads (o banco dele voltou de uma cópia): saiu, e fica como está
+        db.add_all([PonteWhatsApp(telefone="5581994760051", texto="Antiga", conexao=numero, manual=True, usuario_id=pid,
+                                  status="na_fila", id_wl=str(base + 1), criado_em=ha_um_mes),
+                    Historico(lead_id=lead_id, tipo="whatsapp", canal="whatsapp", usuario_id=pid, criado_em=ha_um_mes,
+                              descricao="Mensagem enviada pela tela Conversas: Antiga")])
+    comprida = ("Primeira mensagem, comprida. " * 9).strip()
+    for texto in (comprida, "Segunda", "Terceira", "Quarta", "Quinta"):
+        assert tania.post("/conversas/api/enviar", headers=cab, json={
+            "telefone": "81994760051", "numero": numero, "texto": texto}).status_code == 200
+    for nome in ("Proposta", "Contrato"):
+        assert tania.post("/conversas/api/enviar-arquivo", headers=cab,
+                          files={"arquivo": (f"{nome}.pdf", b"%PDF-1.4", "application/pdf")},
+                          data={"telefone": "81994760051", "numero": numero, "texto": nome}).status_code == 200
+    antes = _linha_do_tempo(lead_id)
+    assert len(antes) == 8 and all(quem == pid for _, quem in antes.values())
+
+    ids = {e["texto"]: e["id"] for e in cliente.post("/api/ponte/troca", headers=CAB_PONTE, json={"status": {}}).json()["envios"]}
+    na_fila_de_la = {texto: base + n for n, texto in enumerate(("Segunda", "Terceira", "Quarta", "Quinta", "Contrato"))}
+    motivos = {comprida: "esse número ainda não foi conectado", "Proposta": "o arquivo chegou diferente (tente de novo)",
+               "Segunda": "o número não tem WhatsApp", "Terceira": "o número não tem WhatsApp",
+               "Quarta": "o contato pediu para sair", "Contrato": "o número não tem WhatsApp"}
+
+    def retorno(confirmados=(), mensagens=(), status=()):
+        for _ in range(2):  # o computador repete até dar certo: nada em dobro
+            assert cliente.post("/api/ponte/retorno", headers=CAB_PONTE, json={
+                "confirmados": list(confirmados), "conversas": {"mensagens": list(mensagens), "status": list(status)}}
+                ).status_code == 200
+
+    retorno(confirmados=[*({"id": ids[texto], "erro": motivos[texto]} for texto in (comprida, "Proposta")),
+                         *({"id": ids[texto], "id_wl": id_wl} for texto, id_wl in na_fila_de_la.items())],
+            mensagens=[{"id": id_wl, "telefone": "5581994760051", "conexao": numero, "direcao": "saida", "texto": texto,
+                        "origem": "manual", "criado_em": f"{agora():%Y-%m-%d %H:%M:%S}",
+                        **({"status": "erro", "erro": motivos[texto]} if texto == "Segunda" else {"status": "na_fila"})}
+                       for texto, id_wl in na_fila_de_la.items()])
+    retorno(status=[{"id": na_fila_de_la[texto], "status": como, "erro": motivos.get(texto, "")} for texto, como in (
+        ("Terceira", "erro"), ("Quarta", "cancelada"), ("Quinta", "enviada"), ("Contrato", "erro"))])
+
+    esperadas = {}
+    for texto, motivo in motivos.items():
+        o_que, do_envio = f'A mensagem "{texto}"', f"Mensagem enviada pela tela Conversas: {texto}"
+        if texto in ("Proposta", "Contrato"):
+            o_que, do_envio = f'O arquivo "{texto}.pdf ({texto})"', f"Arquivo enviado pela tela Conversas: {texto}.pdf ({texto})"
+        if texto == comprida:
+            o_que = f'A mensagem "{comprida[:79].rstrip()}…"'
+        # com a hora da linha do envio, e quem anotou foi o sistema
+        esperadas[f"{o_que}, da tela Conversas, não saiu: {motivo}"] = (antes[do_envio][0], None)
+    assert _linha_do_tempo(lead_id) == {**antes, **esperadas}  # as linhas do envio ficam
+    assert "não saiu: o número não tem WhatsApp" in cliente.get(f"/leads/{lead_id}").text
+
+
+def test_a_ficha_que_avisa_e_a_do_lead_que_recebeu_a_mensagem(cliente, monkeypatch):
+    """O mesmo telefone em dois leads: o aviso fica no que tem a linha do envio, mesmo que a última mensagem tenha ido para o
+    outro. A mensagem para quem não é lead e o teste de um botão só ficam na conversa. A que passou dos 6 dias sem confirmação
+    guarda a hora do envio: senão o lead parado pareceria movimentado ("Leads esfriando")."""
+    _ponte_ligada(monkeypatch)
+    pid, numero = _pessoa("ugo.ficha@teste.com.br", "Ugo Ficha")
+    _numero_conectado(cliente, numero)
+    quando = agora() - timedelta(days=7)
+    with sessao() as db:
+        certo, outro = (_lead(db, f"MESMO TELEFONE {n} LTDA", "(81) 99476-0061").id for n in (1, 2))
+        db.add(Mensagem(lead_id=outro, canal="whatsapp", corpo="Oi", status="enviada"))
+        velha = {"conexao": numero, "status": "retirada", "retirada_em": quando, "criado_em": quando, "manual": True,
+                 "usuario_id": pid}
+        db.add_all([PonteWhatsApp(telefone="5581994760061", texto="Bom dia", **velha),
+                    PonteWhatsApp(telefone="5581994760062", texto="Bom dia", **velha),
+                    Historico(lead_id=certo, tipo="whatsapp", canal="whatsapp", usuario_id=pid,
+                              criado_em=quando + timedelta(seconds=1),
+                              descricao="Mensagem enviada pela tela Conversas: Bom dia")])
+    for _ in range(2):
+        assert cliente.post("/api/ponte/troca", headers=CAB_PONTE, json={"status": {}}).status_code == 200
+    novas = {t: linha for t, linha in _linha_do_tempo(certo).items() if "ficou sem confirmação" in t}
+    assert list(novas.values()) == [(quando + timedelta(seconds=1), None)]
+    assert next(iter(novas)).startswith('A mensagem "Bom dia", da tela Conversas, ficou sem confirmação: pode ter saído ou não.')
+    assert not _linha_do_tempo(outro)
+    with sessao() as db:
+        assert len(db.execute(select(MensagemWhatsApp.id).where(
+            MensagemWhatsApp.telefone.in_(["81994760061", "81994760062"]), MensagemWhatsApp.status == "erro")).all()) == 2

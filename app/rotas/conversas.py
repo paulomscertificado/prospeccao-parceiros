@@ -533,6 +533,14 @@ def memoria_da_conversa(request: Request, telefone: str, numero: str = "", usuar
         "pode_escrever": not removido and autorizacao.pode(usuario, "conversas.enviar")})
 
 
+def linha_do_envio(texto: str, arquivo: str = "") -> str:
+    """O que se manda por esta tela, na linha do tempo do lead. Se não sair, é por este texto que se acha a linha, e o lead
+    dela (rotas/api.py, _na_ficha_do_lead)."""
+    if arquivo:
+        return f"Arquivo enviado pela tela Conversas: {arquivo}" + (f" ({texto[:300]})" if texto else "")
+    return f"Mensagem enviada pela tela Conversas: {texto[:300]}"
+
+
 @rotas.post("/conversas/api/enviar", dependencies=[Depends(verificar_csrf)])
 async def enviar(request: Request, usuario: Usuario = Depends(exige("conversas.enviar")), db: Session = Depends(obter_db)):
     dados = await request.json()
@@ -556,7 +564,7 @@ async def enviar(request: Request, usuario: Usuario = Depends(exige("conversas.e
     except whatsapp_leads.ErroWhatsAppLeads as erro:
         return JSONResponse({"erro": str(erro)}, status_code=409)
     if lead:
-        historico(db, lead.id, "whatsapp", f"Mensagem enviada pela tela Conversas: {texto[:300]}", usuario, canal="whatsapp")
+        historico(db, lead.id, "whatsapp", linha_do_envio(texto), usuario, canal="whatsapp")
     if str(dados.get("nome", "")).strip() and not db.get(ContatoWhatsApp, chave):
         _salvar_nome(db, chave, str(dados["nome"]), usuario)  # nome digitado na "Nova mensagem" (se for desta AR)
     db.commit()
@@ -676,8 +684,7 @@ async def enviar_arquivo(request: Request, usuario: Usuario = Depends(exige("con
         db.rollback()
         return JSONResponse({"erro": str(erro)}, status_code=409)
     if lead:
-        historico(db, lead.id, "whatsapp", f"Arquivo enviado pela tela Conversas: {nome}"
-                  + (f" ({texto[:300]})" if texto else ""), usuario, canal="whatsapp")
+        historico(db, lead.id, "whatsapp", linha_do_envio(texto, nome), usuario, canal="whatsapp")
     if digitado and not db.get(ContatoWhatsApp, chave):
         _salvar_nome(db, chave, digitado, usuario)  # nome digitado na "Nova mensagem" (se for desta AR)
     db.commit()

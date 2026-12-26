@@ -21,7 +21,7 @@ from .. import alertas, config, conexoes, mensagens, relogio, sdr, trabalhos, ut
 from ..rotinas import responder_automaticamente, rodada
 from ..banco import agora, gravar_config, ler_config_int, ler_config_json, sessao, usar_config_da_ar, vez_do_pedido
 from ..integracoes import whatsapp_cloud
-from ..modelos import ComandoWhatsApp, Lead, Mensagem, MensagemWhatsApp, Notificacao, PonteWhatsApp, Usuario
+from ..modelos import ComandoWhatsApp, Historico, Lead, Mensagem, MensagemWhatsApp, Notificacao, PonteWhatsApp, Usuario
 from ..seguranca import ip_de, limite_api, registrar_log
 
 rotas = APIRouter(prefix="/api")
@@ -86,8 +86,9 @@ async def webhook_receber(request: Request):
 
 def _receber_eventos(corpo: bytes, assinatura: str):
     try:
-        dados = json.loads(corpo)
-    except json.JSONDecodeError:
+        # sem o caractere nulo, como em ponte_retorno: com ele, a resposta do cliente dava erro e se perdia (25/12/2026)
+        dados = util.sem_nulo(json.loads(corpo))
+    except (json.JSONDecodeError, RecursionError):  # RecursionError: pedido malfeito, com mais de mil níveis
         dados = None
     # com uma conexão das telas: a resposta avisa a equipe por e-mail, e o envio abre outra sessão no meio. Com as duas do
     # mesmo grupo, 8 respostas juntas ficavam uma esperando a outra, e em 30 s uma dava erro (25/12/2026)
@@ -317,12 +318,13 @@ def _nao_saiu(db, item: PonteWhatsApp, aviso: str) -> None:
     """A mensagem que uma pessoa mandou (tela Conversas ou botão de teste) e o WhatsApp Leads recusou ou não confirmou: fica
     na conversa como "não saiu", com o motivo (item.erro), e quem mandou recebe o aviso. Antes ela sumia da conversa e
     ninguém ficava sabendo (25/12/2026). A das campanhas tem o registro dela (Mensagem), que passa a "falhou". O arquivo
-    não fica, só o nome dele."""
+    não fica, só o nome dele. A linha do tempo do lead também avisa (_na_ficha_do_lead)."""
     from ..modelos import ArquivoEnvio
     from .conversas import _chave, tipo_de_anexo
 
     if not item.manual:
         return
+    _na_ficha_do_lead(db, item, aviso)
     try:
         with db.begin_nested():  # à parte, como o arquivo: um erro aqui não segura o retorno
             chave, texto = _chave(item.telefone)[:20], item.texto
@@ -340,6 +342,35 @@ def _nao_saiu(db, item: PonteWhatsApp, aviso: str) -> None:
                                    link="/conversas?" + urlencode({"telefone": chave, "numero": item.conexao})))
     except Exception:  # noqa: BLE001
         log.exception("A mensagem %s da ponte, que não saiu, não ficou na conversa", item.id)
+
+
+def _na_ficha_do_lead(db, item: PonteWhatsApp, aviso: str) -> None:
+    """A mensagem ou o arquivo da tela Conversas que não saiu, na linha do tempo do lead, com o motivo: ela dizia só
+    "Mensagem enviada" (25/12/2026). A linha do envio fica, e o aviso vai com a hora dela: não é um contato novo ("Leads
+    esfriando"). O lead é o dessa linha, porque o mesmo telefone pode estar em vários. Sem ela, não há o que avisar: quem
+    recebeu não é lead, ou era o teste de um botão."""
+    from ..modelos import AnexoWhatsApp, ArquivoEnvio
+    from ..novidades import _curto
+    from .conversas import linha_do_envio
+
+    try:
+        with db.begin_nested():  # à parte, como na conversa: um erro aqui não segura o retorno
+            arquivo = ""
+            if item.arquivo_id:  # o que já estava na fila de lá virou o anexo da mensagem (_arquivo_enviado)
+                arquivo = (db.scalar(select(ArquivoEnvio.nome).where(ArquivoEnvio.id == item.arquivo_id))
+                           or db.scalar(select(AnexoWhatsApp.nome).where(AnexoWhatsApp.id_wl == int(item.id_wl or 0))) or "")
+            linha, telefones = linha_do_envio(item.texto, arquivo), sdr.variantes_do_telefone(item.telefone)
+            envio = db.execute(select(Historico.lead_id, Historico.criado_em).join(Lead, Lead.id == Historico.lead_id).where(
+                Historico.descricao == linha, Historico.usuario_id == item.usuario_id,
+                Historico.criado_em.between(item.criado_em, item.criado_em + timedelta(minutes=1)),
+                or_(Lead.chave_whatsapp.in_(telefones), Lead.chave_telefone.in_(telefones)))
+                .order_by(Historico.id).limit(1)).first()
+            if envio is not None:
+                o_que, texto = "O arquivo" if arquivo else "A mensagem", _curto(linha.split(": ", 1)[1], 80)
+                db.add(Historico(lead_id=envio.lead_id, tipo="whatsapp", canal="whatsapp", criado_em=envio.criado_em,
+                                 descricao=f'{o_que} "{texto}", da tela Conversas, {aviso}'))
+    except Exception:  # noqa: BLE001
+        log.exception("A mensagem %s da ponte, que não saiu, não ficou na ficha do lead", item.id)
 
 
 @rotas.post("/ponte/arte/{pid:int}")
@@ -573,6 +604,9 @@ def _data_wl(valor):
         return None
 
 
+NAO_SAIU = ("erro", "cancelada")  # no WhatsApp Leads, de vez: ele não tenta de novo (com o celular desligado, ela espera)
+
+
 def _guardar_conversas(db, conversas: dict) -> None:
     """Cópia das conversas do WhatsApp Leads (todas as mensagens) para a tela Conversas."""
     from datetime import datetime
@@ -625,7 +659,7 @@ def _guardar_conversas(db, conversas: dict) -> None:
                             _data_wl(s.get("entregue_em")), _data_wl(s.get("visualizada_em")),
                             _data_wl(s.get("apagada_em")))
              for s in conversas.get("status") or []}
-    apagou_alguma = False
+    apagou_alguma, nao_sairam = False, {nova.id_wl: nova.erro for nova in criadas if nova.status in NAO_SAIU}
     if novos:
         for id_, id_wl, atual, erro, entregue, visualizada, apagada in db.execute(
                 select(MensagemWhatsApp.id, MensagemWhatsApp.id_wl, MensagemWhatsApp.status, MensagemWhatsApp.erro,
@@ -633,6 +667,8 @@ def _guardar_conversas(db, conversas: dict) -> None:
                 .where(MensagemWhatsApp.id_wl.in_(list(novos)))).all():
             status, erro_novo, entregue_nova, visualizada_nova, apagada_nova = novos[id_wl]
             valores = {"status": status, "erro": erro_novo} if (atual, erro or "") != (status, erro_novo) else {}
+            if status in NAO_SAIU and atual not in NAO_SAIU:
+                nao_sairam[id_wl] = erro_novo
             if entregue_nova and entregue_nova != entregue:
                 valores["entregue_em"] = entregue_nova
             if visualizada_nova and visualizada_nova != visualizada:
@@ -646,6 +682,12 @@ def _guardar_conversas(db, conversas: dict) -> None:
         from .conversas import _mudou
 
         _mudou(db)
+    if nao_sairam:  # a escrita por uma pessoa (o número não tem WhatsApp, por exemplo): a ficha do lead também avisa
+        itens = db.execute(select(PonteWhatsApp).where(
+            PonteWhatsApp.manual.is_(True), PonteWhatsApp.id_wl.in_([str(id_wl) for id_wl in nao_sairam]))
+            .order_by(PonteWhatsApp.id)).scalars()
+        for item in {i.id_wl: i for i in itens}.values():  # uma só: o id de lá pode repetir o de uma antiga
+            _na_ficha_do_lead(db, item, f"não saiu: {nao_sairam[int(item.id_wl)] or 'sem motivo'}")
     if "ultimo_id" in conversas:
         gravar_config(db, "wl_conv_ultimo_id", str(int(conversas["ultimo_id"])))
     gravar_config(db, "wl_conv_pendente", "1" if len(mensagens) >= 300 else "0")

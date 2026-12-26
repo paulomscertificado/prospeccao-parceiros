@@ -16,6 +16,7 @@ from ..vendas_servico import (calcular, certificados_visiveis, descrever_regra, 
                               processar_vencimentos, registrar_venda)
 from ..web import avisar, tela, voltar
 from .renovacao import _na_busca as _certificado_na_busca  # a mesma pesquisa da tela Renovação
+from .sdr import _destino_seguro
 
 rotas = APIRouter()
 LIMITE_TAMBEM = 50  # linhas da Renovação e dos Leads na busca de Clientes (a tela mostra o total)
@@ -265,7 +266,7 @@ async def cliente_salvar(request: Request, cid: int, usuario: Usuario = Depends(
         db.add(c)
     db.commit()
     avisar(request, "Cliente salvo.")
-    return voltar(str(form.get("voltar_para") or "/clientes"))
+    return voltar(_destino_seguro(str(form.get("voltar_para") or ""), "/clientes"))
 
 
 # ---------------------------------------------------------------- Vendas

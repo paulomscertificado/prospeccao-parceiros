@@ -150,7 +150,10 @@ Vale também no servidor (desde 17/11/2026), onde o WhatsApp Leads roda ao lado 
    voltava a cada troca. E a mensagem que uma pessoa mandou (`manual`: a tela Conversas e os testes) e voltou com erro, ou
    ficou sem confirmação, vira uma linha "não saiu" na conversa (`api._nao_saiu`: `MensagemWhatsApp` com `status` "erro", o
    motivo e `id_wl` = menos o id da ponte) e um aviso para quem mandou. Se a confirmação ainda chegar, essa linha sai e fica
-   a cópia que vem de lá. Testes: `testes/test_defeitos_do_ensaio.py`.
+   a cópia que vem de lá. O histórico do lead também ganha uma linha (`api._na_ficha_do_lead`), com o motivo e a hora da
+   linha "enviada pela tela Conversas", que fica e é por onde se acha o lead. Isso vale também para a mensagem que entrou na
+   fila de lá e falhou ou foi cancelada depois (o número não tem WhatsApp, por exemplo): a notícia vem na cópia das
+   conversas (`api._guardar_conversas`). Testes: `testes/test_defeitos_do_ensaio.py`.
 
 **Tela WhatsApp** (`rotas/whatsapp.py`, menu "WhatsApp"): a mesma tela do WhatsApp Leads (situação, QR code,
 modo teste, pausar, desligar, regras de envio). Cada botão vira um pedido na tabela `comandos_whatsapp`; a troca

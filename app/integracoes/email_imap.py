@@ -35,17 +35,20 @@ def _assunto(valor) -> str:
         texto = str(make_header(decode_header(valor or "")))
     except (LookupError, UnicodeError, ValueError, HeaderParseError):
         texto = str(valor or "")
-    return " ".join(texto.split())
+    return " ".join(texto.replace("\x00", "").split())
 
 
 def _decodificar(parte) -> str:
     """O texto de uma parte do e-mail. Charset que não existe (spam, programa antigo) dava LookupError e parava a
-    leitura: lê como UTF-8 (o que não der vira �)."""
+    leitura: lê como UTF-8 (o que não der vira �). O caractere nulo sai daqui, do assunto, do remetente e do Message-ID:
+    o PostgreSQL recusa gravar com ele, e a resposta não entrava e voltava a cada leitura, com a IA, por 3 dias
+    (25/12/2026)."""
     dados = parte.get_payload(decode=True) or b""
     try:
-        return dados.decode(parte.get_content_charset() or "utf-8", "replace")
+        texto = dados.decode(parte.get_content_charset() or "utf-8", "replace")
     except LookupError:
-        return dados.decode("utf-8", "replace")
+        texto = dados.decode("utf-8", "replace")
+    return texto.replace("\x00", "")
 
 
 def _texto(msg) -> str:
@@ -93,7 +96,7 @@ def id_da_mensagem(cab) -> str:
     """Message-ID (até 120 letras, o tamanho do campo). Sem ele: uma marca feita do remetente, data e assunto."""
     ids = _ids(cab.get("Message-ID", ""))
     if ids:
-        return ids[0][:120]
+        return ids[0].replace("\x00", "")[:120]
     base = f"{cab.get('From', '')}|{cab.get('Date', '')}|{cab.get('Subject', '')}"
     return "sem-id:" + hashlib.sha1(base.encode("utf-8", "replace")).hexdigest()[:24]
 
@@ -170,7 +173,7 @@ def ler_respostas(emails_de_leads: set[str], enviados: set[str] | None = None, j
                     quando = _quando(cab)
                     if quando and quando < inicio:
                         continue
-                    remetente = email.utils.parseaddr(de)[1].lower()
+                    remetente = email.utils.parseaddr(de)[1].replace("\x00", "").lower()
                     responde_a = [i[:120] for i in _ids(cab.get("In-Reply-To", "")) + _ids(cab.get("References", ""))]
                     if remetente not in emails_de_leads and not any(i in enviados for i in responde_a):
                         continue  # não é de lead nem responde a um e-mail nosso

@@ -201,6 +201,8 @@ CNPJá (Empresas novas), API oficial do WhatsApp (Meta), SMTP e IMAP.
 - Rota `async def` que fala com a rede (sites, APIs, SMTP, IMAP) trava o site inteiro enquanto espera: use
   `await run_in_threadpool(...)` ou uma rota `def` comum (exemplos: "Enviar agora" da Minha fila, as ações da
   campanha em `rotas/sdr.py` e o webhook da Meta em `rotas/api.py`).
+- Endereço de volta que vem da tela (`voltar_para`): só por `_destino_seguro` (`rotas/sdr.py`), senão leva para outro site.
+  Texto que chega de fora entra no banco sem o caractere nulo (`util.sem_nulo`): o PostgreSQL recusa.
 - As filas e as vagas leem `Tarefa.data`/`hora`; `vagas.replanejar` regrava data e hora dos atrasados de hora em hora.
 - O planejador de vagas conta pelo ritmo (6 por hora no horário de envio), não pelos limites por dia do número (total e
   contatos frios) nem pelo da campanha, que a fila respeita: o que passa disso sobra para o dia seguinte.

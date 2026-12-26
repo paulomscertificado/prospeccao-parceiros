@@ -51,8 +51,9 @@ publicar uma versão nova: [`docs/migracao-hostinger.md`](docs/migracao-hostinge
   dele: dá para abrir outra e voltar (também com o celular e o nome da **+ Nova mensagem**). Se uma mensagem não sair, a
   tela avisa de quem era. A que for recusada depois (ex.: o contato pediu para não receber mensagens, ou o arquivo não
   chegou inteiro) fica na conversa com **⚠️ não saiu** (o motivo aparece com o mouse em cima), e quem escreveu recebe um
-  aviso com o motivo, em **Avisos**, que abre a conversa (desde 25/12/2026; antes ela sumia da conversa). Sair da tela com
-  algo escrito e não enviado perde o texto: o navegador pergunta antes.
+  aviso com o motivo, em **Avisos**, que abre a conversa (desde 25/12/2026; antes ela sumia da conversa). O **Histórico** da
+  ficha do lead também diz que ela não saiu, e por quê, inclusive quando o número não tem WhatsApp. Sair da tela com algo
+  escrito e não enviado perde o texto: o navegador pergunta antes.
   O celular aparece sempre com o 9 na frente, mesmo quando o WhatsApp entrega o número antigo sem ele; a busca
   acha o contato digitando o número com ou sem o 9.
   A tela se atualiza sozinha enquanto está aberta: mensagem nova aparece em até uns 15 segundos. Para gastar pouco

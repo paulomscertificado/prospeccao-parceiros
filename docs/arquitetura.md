@@ -64,7 +64,8 @@ para 86 e 1 s.
 
 **O que o PostgreSQL recusa, nos testes**: o SQLite aceita um texto maior que o `String(n)` da coluna (23/12/2026) e o
 caractere nulo, `\x00`, em qualquer texto (25/12/2026). O `testes/conftest.py` põe as duas conferências no banco dos testes:
-o texto que o servidor não aceitaria falha no teste, e não só lá.
+o texto que o servidor não aceitaria falha no teste, e não só lá. No sistema, o caractere nulo sai do que chega de fora: da
+ponte e do webhook da Meta (`util.sem_nulo`, em `rotas/api.py`) e dos e-mails (`email_imap._decodificar` e `_assunto`).
 
 ## Fluxo principal
 

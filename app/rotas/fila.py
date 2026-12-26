@@ -530,6 +530,13 @@ def minha_fila(request: Request, de: str = "", canal: str = "", aba: str = "prox
     })
 
 
+def _de_volta(form) -> str:
+    """Para onde a tela volta depois de um botão da Minha fila (os mesmos de Envios): só para uma tela do próprio sistema."""
+    from .sdr import _destino_seguro  # aqui dentro: rotas/sdr.py também importa desta tela
+
+    return _destino_seguro(str(form.get("voltar_para") or ""), "/fila")
+
+
 @rotas.post("/fila/enviar/{tid:int}", dependencies=[Depends(verificar_csrf)])
 async def enviar_agora(request: Request, tid: int, usuario: Usuario = Depends(exige("fila.enviar")), db: Session = Depends(obter_db)):
     """Botão "Enviar agora" (pendente) ou "Enviar de novo" (não saiu) da Minha fila."""
@@ -543,7 +550,7 @@ async def enviar_agora(request: Request, tid: int, usuario: Usuario = Depends(ex
         raise HTTPException(404)
     if t.status not in ("pendente", "feita") or camp.status != "ativa":
         avisar(request, "Este toque não pode mais ser enviado (campanha parada ou toque cancelado).", "erro")
-        return voltar(str(form.get("voltar_para") or "/fila"))
+        return voltar(_de_volta(form))
     canal = str(form.get("canal") or "")
     canal = canal if canal in ("email", "whatsapp") else ""
     texto, saiu = str(form.get("texto") or "").strip(), False
@@ -559,7 +566,7 @@ async def enviar_agora(request: Request, tid: int, usuario: Usuario = Depends(ex
                       f"1 envio manual ({lead.empresa if lead else ''})", request)
         avisar(request, ("Mensagem colocada na fila do WhatsApp." if t.canal == "whatsapp" else "E-mail enviado.") + fora)
     db.commit()
-    return voltar(str(form.get("voltar_para") or "/fila"))
+    return voltar(_de_volta(form))
 
 
 def _toque_permitido(db, usuario: Usuario, tid: int) -> Tarefa | None:
@@ -579,7 +586,7 @@ async def cancelar_envio(request: Request, tid: int, usuario: Usuario = Depends(
                          db: Session = Depends(obter_db)):
     """Botão Cancelar de um envio que ainda não saiu (Minha fila e Envios)."""
     form = await request.form()
-    destino = str(form.get("voltar_para") or "/fila")
+    destino = _de_volta(form)
     t = _toque_permitido(db, usuario, tid)
     if t is None:
         raise HTTPException(404)
@@ -599,7 +606,7 @@ async def cancelar_varios(request: Request, usuario: Usuario = Depends(exige("fi
                           db: Session = Depends(obter_db)):
     """Botão "Cancelar os N envios mostrados": cancela os envios que estão na tela com os filtros escolhidos."""
     form = await request.form()
-    destino = str(form.get("voltar_para") or "/fila")
+    destino = _de_volta(form)
     ids = [i for i in (util.para_int(x) for x in str(form.get("ids") or "").split(",")) if i][:LIMITE_MOSTRAR]
     tarefas = [t for t in (_toque_permitido(db, usuario, i) for i in ids) if t is not None and t.status == "pendente"]
     total = campanhas.cancelar_toques(db, tarefas, usuario)
@@ -625,7 +632,7 @@ async def editar_mensagem(request: Request, tid: int, usuario: Usuario = Depends
         raise HTTPException(404)
     canal = str(form.get("canal") or "")
     texto = str(form.get("texto") or "")
-    destino = str(form.get("voltar_para") or "/fila")
+    destino = _de_volta(form)
     if canal not in ("email", "whatsapp") or t.status not in ("pendente", "rascunho"):
         avisar(request, "Esta mensagem não pode mais ser alterada (já saiu ou foi cancelada).", "erro")
         return voltar(destino)

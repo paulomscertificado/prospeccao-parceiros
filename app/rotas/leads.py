@@ -16,6 +16,7 @@ from ..leads_servico import filtrar_por_usuario, historico, pode_ver
 from ..modelos import Busca, Cadencia, Campanha, Categoria, Historico, Lead, Mensagem, Tarefa, Template, Usuario
 from ..seguranca import exige, registrar_log, ve_tudo, verificar_csrf
 from ..web import avisar, pedaco, tela, voltar
+from .sdr import _destino_seguro
 
 rotas = APIRouter()
 POR_PAGINA = 50
@@ -110,7 +111,7 @@ async def acoes_em_lote(request: Request, usuario: Usuario = Depends(exige("lead
     acao = form.get("acao", "")
     marcados = [l for l in db.execute(select(Lead).where(Lead.id.in_(ids))).scalars() if pode_ver(usuario, l)]
     leads = [l for l in marcados if pode_ver(usuario, l, "leads.editar")]  # só os que a pessoa pode mexer (veja _lead)
-    voltar_para = form.get("voltar") or "/leads"
+    voltar_para = _destino_seguro(str(form.get("voltar") or ""), "/leads")
     if not leads:
         avisar(request, "Nada foi alterado: você pode ver os leads marcados, mas não mexer neles (são de outras "
                         "pessoas)." if marcados else "Marque pelo menos um lead na lista.", "alerta")
