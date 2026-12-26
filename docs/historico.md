@@ -280,3 +280,18 @@ O que mudou na operação e quando. Saiu da ficha (`CLAUDE.md`) em 16/12/2026: a
   - o follow-up padrão de WhatsApp do 4º dia perguntava se a pessoa "conseguiu ver minha mensagem". Agora traz uma informação nova
     (os vencimentos dos clientes do escritório) e termina com uma pergunta. O modelo que alguém já tinha mudado fica como está
     (`modelos.trocar_o_followup_antigo`).
+- 26/12/2026, 05:49: publicada a versão 95f8cad, com o que está acima desde a publicação de 25/12, 21:52: o teste A/B do 1º
+  contato, a leitura da resposta, os dois textos que a IA SDR manda e os mesmos defeitos antigos em outros lugares. O teste A/B
+  nasce desligado em cada marca. O site ficou uns 2 segundos parado, num sábado e sem envios até 28/12, e os três números de
+  WhatsApp voltaram sem QR code novo. O código do WhatsApp Leads não mudou: ele só reiniciou. Os 7.400 toques que esperam na fila
+  ficaram iguais, com os mesmos textos, dias e horas. Antes, cópia de segurança na hora e ensaio no próprio servidor, com uma cópia
+  do banco e sem internet:
+  - a segunda-feira, 28/12, simulada nas duas versões manda as mesmas 82 mensagens, nos mesmos horários e com os mesmos textos;
+  - o teste A/B, ligado pelas telas com empresas inventadas (100 na MS e 40 no Grupo Certy), deu metade para cada versão, e cada
+    empresa recebeu só a dela;
+  - das 99 telas abertas com os dados de verdade, só mudaram as que tinham de mudar (Empresas novas, Nova campanha e Inteligência);
+  - a versão que estava no ar abre o banco depois do teste, se for preciso voltar;
+  - à parte, com a internet e um banco vazio, a IA de verdade leu 76 frases inventadas com a instrução nova (menos de 1 dólar).
+    Ninguém saiu da lista sem pedir, e nenhum pedido para sair foi tomado por robô. Em 4 frases de robô ela preferiu que uma pessoa
+    lesse, e "1 - Sim / 2 - Não", que uma pessoa também pode escrever, ela tomou por robô: essa a versão de antes também deixava
+    para ela.
